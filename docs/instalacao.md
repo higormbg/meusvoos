@@ -19,9 +19,9 @@ Use a planilha **Meus Voos** criada no seu Google Drive (já com seus voos). Cop
 
 ## 3. Apps Script (API)
 
-1. Em <https://script.google.com>, **Novo projeto** com o nome `Meus Voos API`.
-2. Em **Configurações do projeto**, marque "Mostrar o arquivo de manifesto appsscript.json".
-3. Crie os arquivos de `api/` com o mesmo nome e cole o conteúdo de cada um (ou use o deploy automático do passo 5).
+1. Em <https://script.google.com>, **Novo projeto** (por exemplo `meusvoos`).
+2. Abra <https://higormbg.github.io/meusvoos/instalar/codigo.txt>, copie tudo (Ctrl+A, Ctrl+C) e cole no lugar do conteúdo de `Código.gs`. Salve (Ctrl+S).
+3. Em **Configurações do projeto** (engrenagem), marque "Mostrar o arquivo de manifesto appsscript.json". Volte ao editor, abra `appsscript.json` e troque o conteúdo pelo de <https://higormbg.github.io/meusvoos/instalar/manifesto.txt>. Salve. (Isso já liga o serviço do Gmail, só leitura.)
 4. Em **Configurações do projeto › Propriedades do script**, adicione:
 
 | Propriedade | Valor |

@@ -3,7 +3,7 @@ name: Deploy GitHub Pages
 on:
   push:
     branches: [main]
-    paths: ["web/**", ".github/workflows/pages.yml"]
+    paths: ["web/**", "api/**", ".github/workflows/pages.yml"]
   workflow_dispatch:
 
 permissions:
@@ -39,6 +39,12 @@ jobs:
           BUILD=$(TZ=America/Sao_Paulo date -d "@$(git log -1 --format=%ct)" '+%d/%m/%Y %H:%M')
           sed -i "s|BUILD: ''|BUILD: '${BUILD}'|" web/js/config.js
           grep -q "BUILD: '${BUILD}'" web/js/config.js
+      # Código do Apps Script num arquivo só, para colar no editor (instalação manual).
+      - name: Juntar o código do Apps Script
+        run: |
+          mkdir -p web/instalar
+          for f in $(ls api/*.gs | sort); do printf '// ===== %s =====\n' "$(basename "$f")"; cat "$f"; printf '\n'; done > web/instalar/codigo.txt
+          cp api/appsscript.json web/instalar/manifesto.txt
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: web
