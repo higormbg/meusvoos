@@ -2,14 +2,14 @@
 // Cada tela devolve { html, depois(raiz) }: o HTML é montado de uma vez e "depois" liga o que
 // precisa de JavaScript (globo, larguras das barras, campos com sugestão).
 
-import { CONFIG } from './config.js?v=0.3.0';
-import { api } from './api.js?v=0.3.0';
-import { esc, icon, dataCurta, diaSemana, duracao, num, toast } from './ui.js?v=0.3.0';
+import { CONFIG } from './config.js?v=0.3.1';
+import { api } from './api.js?v=0.3.1';
+import { esc, icon, dataCurta, diaSemana, duracao, num, toast } from './ui.js?v=0.3.1';
 import {
   aero, buscarAeroportos, enriquecer, ordenarPorData, viagens, diasAte, estatisticas, paraGlobo, partesVoo,
   nomeAeronave, nomePais, STATUS, utcDe,
-} from './dados.js?v=0.3.0';
-import { criarGlobo } from './globo.js?v=0.3.0';
+} from './dados.js?v=0.3.1';
+import { criarGlobo } from './globo.js?v=0.3.1';
 
 let globoAtivo = null;
 export function limparTela() { if (globoAtivo) { globoAtivo.destruir(); globoAtivo = null; } }
