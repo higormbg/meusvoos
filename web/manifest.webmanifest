@@ -1,0 +1,17 @@
+{
+  "name": "Meus Voos",
+  "short_name": "Voos",
+  "description": "Seus voos, o histórico e os avisos de mudança, num lugar só.",
+  "lang": "pt-BR",
+  "start_url": "./#/proximos",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#06080d",
+  "theme_color": "#06080d",
+  "icons": [
+    { "src": "assets/icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "assets/icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "assets/icons/icon-512-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

@@ -1,0 +1,36 @@
+// Voos FICTÍCIOS do modo demonstração. Nenhum dado real fica no repositório.
+
+function dataDaqui(dias) {
+  const d = new Date();
+  d.setDate(d.getDate() + dias);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+export function vooDemo() {
+  const v = (id, dias, voo, origem, destino, extra = {}) => ({ id, data: dataDaqui(dias), voo, origem, destino, status: dias < 0 ? 'realizado' : 'programado', fonte: 'demo', ...extra });
+  return [
+    v('d1', -420, 'G3 1500', 'POA', 'GRU', { duracao: 95, aeronave: 'B738' }),
+    v('d2', -416, 'G3 1503', 'GRU', 'POA', { duracao: 98, aeronave: 'B38M' }),
+    v('d3', -300, 'CM 724', 'POA', 'PTY', { duracao: 445, aeronave: 'B38M' }),
+    v('d4', -300, 'CM 216', 'PTY', 'CUN', { duracao: 125, aeronave: 'B738' }),
+    v('d5', -292, 'CM 217', 'CUN', 'PTY', { duracao: 130, aeronave: 'B738' }),
+    v('d6', -292, 'CM 725', 'PTY', 'POA', { duracao: 430, aeronave: 'B38M' }),
+    v('d7', -200, 'LA 3000', 'POA', 'CGH', { duracao: 92, aeronave: 'A320' }),
+    v('d8', -198, 'LA 3001', 'CGH', 'POA', { duracao: 99, aeronave: 'A20N' }),
+    v('d9', -120, 'AD 4000', 'POA', 'VCP', { duracao: 96, aeronave: 'A20N' }),
+    v('d10', -117, 'AD 4001', 'VCP', 'POA', { duracao: 97, aeronave: 'E295' }),
+    v('d11', -60, 'LA 700', 'GRU', 'SCL', { duracao: 255, aeronave: 'A321' }),
+    v('d12', -55, 'LA 701', 'SCL', 'GRU', { duracao: 230, aeronave: 'A20N' }),
+    v('d13', 9, 'LA 3100', 'POA', 'GRU', { partida: '07:10', chegada: '08:50', duracao: 100 }),
+    v('d14', 9, 'LA 8000', 'GRU', 'LIS', { partida: '11:40', chegada: '01:55', dias: 1, aeronave: 'B789', api_portao: '' }),
+    v('d15', 23, 'LA 8001', 'LIS', 'GRU', { partida: '10:20', chegada: '18:05', status: 'alterado' }),
+    v('d16', 23, 'LA 3101', 'GRU', 'POA', { partida: '20:40', chegada: '22:25', status: 'cancelado' }),
+  ];
+}
+
+export function avisosDemo() {
+  return [
+    { quando: new Date(Date.now() - 3 * 3600e3).toISOString(), voo: 'LA 3101', tipo: 'cancelado', mensagem: 'A companhia cancelou o voo LA 3101 (GRU → POA). Confira a reacomodação.', fonte: 'api' },
+    { quando: new Date(Date.now() - 26 * 3600e3).toISOString(), voo: 'LA 8001', tipo: 'horario', mensagem: 'Partida mudou de 09:50 para 10:20.', fonte: 'email' },
+  ];
+}

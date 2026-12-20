@@ -1,0 +1,234 @@
+// Dados de referência (aeroportos, companhias, aeronaves) e todos os cálculos do app:
+// distância, duração, fusos, estatísticas do Passaporte e agrupamento de viagens.
+// Tudo roda no aparelho; a API só guarda e devolve os voos.
+
+import { hojeIso } from './ui.js?v=0.1.0';
+
+let AEROS = null;
+let carregando = null;
+
+/** Base de aeroportos (data/aeroportos.json): IATA → [nome, cidade, país, lat, lon, fuso]. */
+export function carregarAeroportos() {
+  if (AEROS) return Promise.resolve(AEROS);
+  if (!carregando) {
+    carregando = fetch('data/aeroportos.json')
+      .then((r) => { if (!r.ok) throw new Error('aeroportos'); return r.json(); })
+      .then((j) => { AEROS = j; return j; })
+      .catch((e) => { carregando = null; throw e; });
+  }
+  return carregando;
+}
+
+export function aero(code) {
+  const c = String(code || '').trim().toUpperCase();
+  const a = AEROS && AEROS[c];
+  if (!a) return null;
+  return { iata: c, nome: a[0], cidade: a[1] || c, pais: a[2], lat: a[3], lon: a[4], tz: a[5] };
+}
+
+/** Busca por código, cidade ou nome (para o campo de origem/destino). */
+export function buscarAeroportos(texto, max = 6) {
+  if (!AEROS) return [];
+  const q = semAcento(String(texto || '').trim().toLowerCase());
+  if (q.length < 2) return [];
+  const exato = [], cidade = [], resto = [];
+  for (const [k, a] of Object.entries(AEROS)) {
+    const kk = k.toLowerCase();
+    if (kk === q) exato.push(k);
+    else if (semAcento(String(a[1]).toLowerCase()).startsWith(q)) cidade.push(k);
+    else if (q.length >= 3 && semAcento(String(a[0]).toLowerCase()).includes(q)) resto.push(k);
+    if (exato.length + cidade.length >= max * 3) break;
+  }
+  return [...exato, ...cidade, ...resto].slice(0, max).map(aero);
+}
+
+const semAcento = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+
+const PAISES = (() => {
+  try { return new Intl.DisplayNames(['pt-BR'], { type: 'region' }); } catch { return null; }
+})();
+export const nomePais = (cc) => (PAISES && cc ? PAISES.of(cc) : cc) || cc;
+
+export const CIAS = {
+  LA: 'LATAM', JJ: 'LATAM Brasil', G3: 'GOL', AD: 'Azul', '2Z': 'Voepass', TP: 'TAP', CM: 'Copa', AR: 'Aerolíneas Argentinas',
+  H2: 'Sky', JA: 'JetSMART', AV: 'Avianca', AA: 'American', UA: 'United', DL: 'Delta', B6: 'JetBlue', NK: 'Spirit', WN: 'Southwest',
+  AM: 'Aeroméxico', IB: 'Iberia', UX: 'Air Europa', AF: 'Air France', KL: 'KLM', LH: 'Lufthansa', AZ: 'ITA Airways', BA: 'British Airways',
+  EK: 'Emirates', QR: 'Qatar Airways', TK: 'Turkish Airlines', ET: 'Ethiopian', LX: 'Swiss', VY: 'Vueling', FR: 'Ryanair', U2: 'easyJet',
+  P5: 'Wingo', '4M': 'LATAM Argentina', XL: 'LATAM Equador', O6: 'Avianca Brasil', DM: 'Arajet', ZP: 'Paranair', '5Z': 'Cem Air',
+};
+
+export const AERONAVES = {
+  A319: 'Airbus A319', A320: 'Airbus A320', A20N: 'Airbus A320neo', A321: 'Airbus A321', A21N: 'Airbus A321neo',
+  A332: 'Airbus A330-200', A333: 'Airbus A330-300', A339: 'Airbus A330-900neo', A359: 'Airbus A350-900', A35K: 'Airbus A350-1000',
+  A388: 'Airbus A380', B737: 'Boeing 737-700', B738: 'Boeing 737-800', B38M: 'Boeing 737 MAX 8', B39M: 'Boeing 737 MAX 9',
+  B763: 'Boeing 767-300', B772: 'Boeing 777-200', B77W: 'Boeing 777-300ER', B788: 'Boeing 787-8', B789: 'Boeing 787-9',
+  B78X: 'Boeing 787-10', B744: 'Boeing 747-400', B748: 'Boeing 747-8', E190: 'Embraer E190', E195: 'Embraer E195',
+  E295: 'Embraer E195-E2', E290: 'Embraer E190-E2', AT76: 'ATR 72-600', AT72: 'ATR 72', AT45: 'ATR 42-500', BCS3: 'Airbus A220-300',
+};
+
+/** "la9001" / "LA 9001" → { cia: 'LA', numero: '9001', texto: 'LA 9001' } */
+export function partesVoo(v) {
+  const m = /^\s*([A-Z0-9]{2})\s*0*(\d{1,4})\s*$/i.exec(String(v || ''));
+  if (!m) return null;
+  const cia = m[1].toUpperCase();
+  return { cia, numero: m[2], texto: `${cia} ${m[2]}` };
+}
+
+export const nomeCia = (cia) => CIAS[cia] || cia;
+export const nomeAeronave = (t) => AERONAVES[String(t || '').toUpperCase()] || t || '';
+
+// ---------- Geometria ----------
+
+const RAD = Math.PI / 180;
+export function distKm(a, b) {
+  if (!a || !b) return 0;
+  const dLat = (b.lat - a.lat) * RAD, dLon = (b.lon - a.lon) * RAD;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * RAD) * Math.cos(b.lat * RAD) * Math.sin(dLon / 2) ** 2;
+  return 2 * 6371 * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+
+// ---------- Fusos ----------
+
+const fmtCache = {};
+function offsetMs(tz, ms) {
+  let f = fmtCache[tz];
+  if (!f) {
+    f = fmtCache[tz] = new Intl.DateTimeFormat('en-US', {
+      timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit',
+    });
+  }
+  const p = Object.fromEntries(f.formatToParts(new Date(ms)).map((x) => [x.type, x.value]));
+  return Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour % 24, +p.minute, +p.second) - Math.floor(ms / 1000) * 1000;
+}
+
+/** Hora local ("13:00") de uma data num fuso IANA → milissegundos UTC. */
+export function utcDe(dataIso, hhmm, tz, diasMais = 0) {
+  const [y, m, d] = String(dataIso || '').split('-').map(Number);
+  const [h, mi] = String(hhmm || '').split(':').map(Number);
+  if (!y || !Number.isFinite(h)) return null;
+  const guess = Date.UTC(y, m - 1, d + Number(diasMais || 0), h, mi || 0);
+  if (!tz) return guess + 3 * 3600e3; // sem fuso: assume Brasília
+  try {
+    let t = guess - offsetMs(tz, guess);
+    t = guess - offsetMs(tz, t);
+    return t;
+  } catch { return guess + 3 * 3600e3; }
+}
+
+// ---------- Voo enriquecido ----------
+
+export const STATUS = {
+  programado: { txt: 'Programado', cls: 'ok' },
+  realizado: { txt: 'Realizado', cls: 'neutro' },
+  cancelado: { txt: 'Cancelado', cls: 'ruim' },
+  alterado: { txt: 'Horário alterado', cls: 'atencao' },
+  atrasado: { txt: 'Atrasado', cls: 'atencao' },
+  desviado: { txt: 'Desviado', cls: 'ruim' },
+  verificar: { txt: 'Conferir', cls: 'atencao' },
+  embarque: { txt: 'Embarque', cls: 'ok' },
+  'em voo': { txt: 'Em voo', cls: 'ok' },
+};
+
+/** Acrescenta ao voo: aeroportos, distância, duração, horários UTC, companhia e situação. */
+export function enriquecer(v, agora = Date.now()) {
+  const o = aero(v.origem), d = aero(v.destino);
+  const p = partesVoo(v.voo);
+  const km = distKm(o, d);
+  const depUtc = v.partida_utc ? Date.parse(v.partida_utc) : (v.partida ? utcDe(v.data, v.partida, o && o.tz) : null);
+  let arrUtc = v.chegada_utc ? Date.parse(v.chegada_utc) : (v.chegada ? utcDe(v.data, v.chegada, d && d.tz, v.dias) : null);
+  let dur = Number(v.duracao) || 0, durAprox = false;
+  if (!dur && depUtc && arrUtc && arrUtc > depUtc) dur = Math.round((arrUtc - depUtc) / 60000);
+  if (!dur && km) { dur = Math.round(km / 780 * 60 + 28); durAprox = true; }
+  if (!arrUtc && depUtc && dur) arrUtc = depUtc + dur * 60000;
+  // Sem horário: usa o fim do dia da partida para decidir se já passou.
+  const refFim = arrUtc || (utcDe(v.data, '23:59', o && o.tz) ?? 0);
+  let status = String(v.status || '').toLowerCase() || 'programado';
+  const passou = refFim < agora;
+  if (passou && ['programado', 'atrasado', 'alterado', 'verificar', 'embarque', 'em voo'].includes(status)) status = 'realizado';
+  return {
+    ...v, o, d, km, dur, durAprox, depUtc, arrUtc, status, passou,
+    cia: p ? p.cia : '', vooTxt: p ? p.texto : String(v.voo || ''), ciaNome: p ? nomeCia(p.cia) : '',
+    ano: String(v.data || '').slice(0, 4),
+    conta: status !== 'cancelado',
+  };
+}
+
+export function ordenarPorData(voos, desc = false) {
+  const chave = (v) => v.depUtc || Date.parse(`${v.data}T12:00:00Z`) || 0;
+  return [...voos].sort((a, b) => (desc ? chave(b) - chave(a) : chave(a) - chave(b)));
+}
+
+/**
+ * Próximos voos agrupados em viagens: um trecho entra na mesma viagem quando sai do aeroporto
+ * (ou da mesma cidade) onde o anterior chegou, em até 24 h. Devolve conexões calculadas.
+ */
+export function viagens(voos) {
+  const futuros = ordenarPorData(voos.filter((v) => !v.passou));
+  const grupos = [];
+  for (const v of futuros) {
+    const g = grupos[grupos.length - 1];
+    const ult = g && g.trechos[g.trechos.length - 1];
+    const mesmaCidade = ult && (ult.destino === v.origem || (ult.d && v.o && ult.d.cidade === v.o.cidade));
+    const perto = ult && ult.arrUtc && v.depUtc && v.depUtc - ult.arrUtc < 24 * 3600e3 && v.depUtc >= ult.arrUtc - 3600e3;
+    if (g && mesmaCidade && perto) {
+      g.conexoes.push({ apos: ult.id, min: Math.round((v.depUtc - ult.arrUtc) / 60000), em: v.origem, troca: ult.destino !== v.origem });
+      g.trechos.push(v);
+    } else {
+      grupos.push({ trechos: [v], conexoes: [] });
+    }
+  }
+  return grupos;
+}
+
+/** Dias inteiros até a data (no calendário do aparelho). */
+export function diasAte(dataIso) {
+  const [y, m, d] = String(dataIso).split('-').map(Number);
+  const [hy, hm, hd] = hojeIso().split('-').map(Number);
+  return Math.round((Date.UTC(y, m - 1, d) - Date.UTC(hy, hm - 1, hd)) / 86400e3);
+}
+
+/** Estatísticas do Passaporte (só voos realizados; cancelados ficam de fora). */
+export function estatisticas(voos) {
+  const feitos = voos.filter((v) => v.passou && v.conta);
+  const conta = (f) => {
+    const m = new Map();
+    feitos.forEach((v) => { const k = f(v); if (k) m.set(k, (m.get(k) || 0) + 1); });
+    return [...m.entries()].sort((a, b) => b[1] - a[1]);
+  };
+  const aeroportos = new Map();
+  feitos.forEach((v) => [v.origem, v.destino].forEach((c) => aeroportos.set(c, (aeroportos.get(c) || 0) + 1)));
+  const paises = new Set();
+  feitos.forEach((v) => [v.o, v.d].forEach((a) => a && paises.add(a.pais)));
+  const km = feitos.reduce((s, v) => s + v.km, 0);
+  const min = feitos.reduce((s, v) => s + v.dur, 0);
+  const porDist = [...feitos].filter((v) => v.km).sort((a, b) => b.km - a.km);
+  return {
+    voos: feitos.length,
+    km,
+    voltas: km / 40075,
+    horas: min / 60,
+    aprox: feitos.some((v) => v.durAprox),
+    aeroportos: [...aeroportos.entries()].sort((a, b) => b[1] - a[1]),
+    paises: [...paises],
+    cias: conta((v) => v.ciaNome),
+    aeronaves: conta((v) => v.aeronave && nomeAeronave(v.aeronave)),
+    rotas: conta((v) => [v.origem, v.destino].sort().join(' ⇄ ')),
+    maisLongo: porDist[0] || null,
+    maisCurto: porDist[porDist.length - 1] || null,
+    porAno: conta((v) => v.ano).sort((a, b) => a[0].localeCompare(b[0])),
+  };
+}
+
+/** Rotas e aeroportos para o globo. */
+export function paraGlobo(voos) {
+  const rotas = new Map(), pts = new Map();
+  voos.filter((v) => v.conta && v.o && v.d).forEach((v) => {
+    const k = [v.origem, v.destino].sort().join('-');
+    const r = rotas.get(k) || { a: v.o, b: v.d, n: 0, futura: true };
+    r.n += 1;
+    if (v.passou) r.futura = false;
+    rotas.set(k, r);
+    [v.o, v.d].forEach((a) => pts.set(a.iata, a));
+  });
+  return { rotas: [...rotas.values()], pontos: [...pts.values()] };
+}

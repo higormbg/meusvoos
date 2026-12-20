@@ -1,0 +1,166 @@
+// Casco do app: login, roteador e eventos. As telas ficam em telas.js.
+
+import { CONFIG } from './config.js?v=0.1.0';
+import { api } from './api.js?v=0.1.0';
+import { esc, icon, toast } from './ui.js?v=0.1.0';
+import { carregarAeroportos } from './dados.js?v=0.1.0';
+import {
+  telaProximos, telaHistorico, telaPassaporte, telaVoo, telaForm, telaMais, limparTela, dicaAero, buscarVooNoForm, ligarPush, desligarPush, preencherDoHistorico,
+} from './telas.js?v=0.1.0';
+
+const $view = document.getElementById('view');
+const $top = document.getElementById('topbar');
+const $tabs = document.getElementById('tabbar');
+
+(() => {
+  const instalado = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  document.documentElement.classList.toggle('is-standalone', instalado);
+})();
+
+const ABAS = [
+  { rota: 'proximos', txt: 'Próximos', ico: 'plane' },
+  { rota: 'historico', txt: 'Histórico', ico: 'list' },
+  { rota: 'passaporte', txt: 'Passaporte', ico: 'globe' },
+  { rota: 'mais', txt: 'Mais', ico: 'more' },
+];
+const TITULOS = { proximos: 'Próximos', historico: 'Histórico', passaporte: 'Passaporte', mais: 'Mais', voo: 'Voo', novo: 'Novo voo', editar: 'Editar voo' };
+
+function rota() {
+  const partes = (location.hash.replace(/^#\/?/, '') || 'proximos').split('/').map(decodeURIComponent);
+  return { nome: partes[0] || 'proximos', arg: partes[1] || '' };
+}
+
+function barras(nome) {
+  const aba = ['voo', 'novo', 'editar'].includes(nome) ? '' : nome;
+  $top.innerHTML = `<h1 class="titulo">${esc(TITULOS[nome] || CONFIG.APP_NAME)}</h1>
+    ${api.mode === 'demo' ? '<span class="demo-tag">demonstração</span>' : ''}
+    ${['proximos', 'historico'].includes(nome) ? `<a class="btn-redondo" href="#/novo" aria-label="Adicionar voo">${icon('plus')}</a>` : ''}`;
+  $tabs.innerHTML = ABAS.map((a) => `<a href="#/${a.rota}" class="aba ${a.rota === aba ? 'is-on' : ''}" ${a.rota === aba ? 'aria-current="page"' : ''}>${icon(a.ico)}<span>${a.txt}</span></a>`).join('');
+}
+
+let buscaAtual = '';
+let renderId = 0;
+
+async function render() {
+  if (!api.isAuthenticated()) { telaLogin(); return; }
+  document.body.classList.remove('is-login');
+  const { nome, arg } = rota();
+  const meu = ++renderId;
+  limparTela();
+  barras(nome);
+  if (!$view.firstElementChild || $view.dataset.rota !== nome) $view.innerHTML = '<div class="carregando" role="status"><span class="spinner"></span></div>';
+  try {
+    await carregarAeroportos();
+    let t;
+    if (nome === 'historico') t = await telaHistorico(arg || 'todos', buscaAtual);
+    else if (nome === 'passaporte') t = await telaPassaporte(arg || 'todos');
+    else if (nome === 'voo') t = await telaVoo(arg);
+    else if (nome === 'novo') t = await telaForm('');
+    else if (nome === 'editar') t = await telaForm(arg);
+    else if (nome === 'mais') t = await telaMais();
+    else t = await telaProximos();
+    if (meu !== renderId) return;
+    $view.dataset.rota = nome;
+    $view.innerHTML = t.html;
+    if (t.depois) t.depois($view);
+  } catch (e) {
+    if (meu !== renderId) return;
+    if (!api.isAuthenticated()) { telaLogin(); return; }
+    $view.innerHTML = `<div class="vazio">${icon('alert', 'ico ico-xl')}<h1>Não deu para carregar</h1><p class="muted">${esc(e.message || 'Erro')}</p><button class="btn" data-action="recarregar">${icon('refresh')} Tentar de novo</button></div>`;
+  }
+}
+
+function telaLogin() {
+  limparTela();
+  document.body.classList.add('is-login');
+  $top.innerHTML = ''; $tabs.innerHTML = '';
+  $view.innerHTML = `<div class="login">
+    <div class="login-logo"><img src="assets/icons/icon-192.png" alt="" width="88" height="88"></div>
+    <h1>${esc(CONFIG.APP_NAME)}</h1>
+    <p class="muted">Seus voos, o histórico e os avisos de mudança, num lugar só.</p>
+    ${CONFIG.MODE === 'demo'
+    ? '<button class="btn btn-pri" data-action="entrar-demo">Ver a demonstração</button><p class="fine muted">Demonstração com voos fictícios.</p>'
+    : `<div id="gsi"></div><p class="fine muted">${icon('lock', 'ico ico-sm')} Acesso restrito a usuários autorizados.</p>`}
+    <p class="fine muted">v${esc(CONFIG.VERSION)} · ${esc(CONFIG.AUTHOR)}</p></div>`;
+  if (CONFIG.MODE === 'live') iniciarGoogle();
+}
+
+function iniciarGoogle() {
+  const s = document.createElement('script');
+  s.src = 'https://accounts.google.com/gsi/client';
+  s.async = true;
+  s.onload = () => {
+    window.google.accounts.id.initialize({
+      client_id: CONFIG.GOOGLE_CLIENT_ID, ux_mode: 'popup',
+      callback: async ({ credential }) => {
+        $view.innerHTML = '<div class="carregando" role="status"><span class="spinner"></span>Entrando…</div>';
+        try { await api.loginWithGoogle(credential); render(); } catch (e) { telaLogin(); toast(e.code === 'FORBIDDEN' ? 'Este e-mail não tem acesso.' : 'Não foi possível entrar.'); }
+      },
+    });
+    window.google.accounts.id.renderButton(document.getElementById('gsi'), { theme: 'outline', size: 'large', shape: 'pill', text: 'signin_with', locale: 'pt-BR' });
+  };
+  document.head.appendChild(s);
+}
+
+// ---------- Eventos (um ouvinte por tipo) ----------
+
+const ACOES = {
+  'entrar-demo': async () => { await api.loginDemo(); render(); },
+  recarregar: async () => { await api.listar({ forcar: true }).catch(() => {}); render(); },
+  voltar: (el, ev) => { if (history.length > 1) { ev.preventDefault(); history.back(); } },
+  'buscar-voo': () => buscarVooNoForm($view),
+  'escolher-aero': (el) => {
+    const i = $view.querySelector(`#f-${el.dataset.campo}`);
+    i.value = el.dataset.iata;
+    dicaAero($view, el.dataset.campo);
+  },
+  excluir: () => { const c = $view.querySelector('#confirmar'); c.hidden = false; c.scrollIntoView({ block: 'center', behavior: 'smooth' }); },
+  'excluir-nao': () => { $view.querySelector('#confirmar').hidden = true; },
+  'excluir-sim': async (el) => {
+    el.disabled = true;
+    try { await api.excluir(el.dataset.id); toast('Voo excluído.'); location.hash = '#/historico'; } catch (e) { el.disabled = false; toast(e.message); }
+  },
+  verificar: async (el) => {
+    el.disabled = true; el.textContent = 'Consultando…';
+    try {
+      const r = await api.verificar(el.dataset.id);
+      toast(r && r.mudancas && r.mudancas.length ? r.mudancas.join(' · ') : 'Consultado: nada mudou.');
+      render();
+    } catch (e) { toast(e.message); el.disabled = false; el.textContent = 'Consultar agora'; }
+  },
+  'push-ligar': async () => { try { await ligarPush(); toast('Avisos ligados.'); render(); } catch (e) { toast(e.message || 'Não deu para ligar os avisos.'); } },
+  'push-desligar': async () => { await desligarPush(); toast('Avisos desligados.'); render(); },
+  'push-teste': async () => { try { const r = await api.push('teste'); toast(r.enviados ? 'Teste enviado.' : 'Nenhum aparelho recebeu.'); } catch (e) { toast(e.message); } },
+  sair: async () => { await api.logout(); location.hash = '#/proximos'; render(); },
+};
+
+document.addEventListener('click', (ev) => {
+  const el = ev.target.closest('[data-action]');
+  if (!el || el.tagName === 'INPUT') return;
+  const fn = ACOES[el.dataset.action];
+  if (fn) fn(el, ev);
+});
+
+let buscaTimer = null;
+document.addEventListener('input', (ev) => {
+  const el = ev.target;
+  if (el.dataset.action === 'buscar') {
+    buscaAtual = el.value;
+    clearTimeout(buscaTimer);
+    buscaTimer = setTimeout(render, 220);
+  } else if (el.dataset.action === 'aero') {
+    dicaAero($view, el.name);
+  } else if (el.dataset.action === 'voo-num') {
+    clearTimeout(buscaTimer);
+    buscaTimer = setTimeout(() => preencherDoHistorico($view), 500);
+  }
+});
+
+window.addEventListener('hashchange', () => { if (rota().nome !== 'historico') buscaAtual = ''; render(); window.scrollTo(0, 0); });
+api.onChange((t) => { if (t === 'data' || t === 'auth') render(); });
+
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  navigator.serviceWorker.register('sw.js').catch(() => { /* segue sem offline */ });
+}
+
+render();

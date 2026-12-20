@@ -1,0 +1,27 @@
+# Dados pessoais e exportações: nunca versionar (web/data/ é público: aeroportos e mapa)
+*.xlsx
+*.xls
+*.csv
+*.ofx
+*.qfx
+*.pdf
+/data/
+/dados/
+exports/
+
+# Segredos e configurações pessoais
+.env
+.env.*
+*.pem
+*.key
+.clasp.json
+.clasprc.json
+credentials*.json
+service-account*.json
+
+# Sistema e editores
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+node_modules/

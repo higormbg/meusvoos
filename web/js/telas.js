@@ -1,0 +1,437 @@
+// Telas: Próximos, Histórico, Passaporte, detalhe do voo, cadastro e Mais.
+// Cada tela devolve { html, depois(raiz) }: o HTML é montado de uma vez e "depois" liga o que
+// precisa de JavaScript (globo, larguras das barras, campos com sugestão).
+
+import { CONFIG } from './config.js?v=0.1.0';
+import { api } from './api.js?v=0.1.0';
+import { esc, icon, dataCurta, diaSemana, duracao, num, toast } from './ui.js?v=0.1.0';
+import {
+  aero, buscarAeroportos, enriquecer, ordenarPorData, viagens, diasAte, estatisticas, paraGlobo, partesVoo,
+  nomeAeronave, nomePais, STATUS, utcDe,
+} from './dados.js?v=0.1.0';
+import { criarGlobo } from './globo.js?v=0.1.0';
+
+let globoAtivo = null;
+export function limparTela() { if (globoAtivo) { globoAtivo.destruir(); globoAtivo = null; } }
+
+// ---------- Peças ----------
+
+const pill = (status) => {
+  const s = STATUS[status] || STATUS.programado;
+  return `<span class="pill pill-${s.cls}">${esc(s.txt)}</span>`;
+};
+
+const badge = (v) => `<span class="cia" aria-hidden="true">${esc(v.cia || '✈')}</span>`;
+
+function chips(v) {
+  return [v.dur ? duracao(v.dur, v.durAprox) : '', v.aeronave ? String(v.aeronave).toUpperCase() : '', v.matricula || '']
+    .filter(Boolean).map((c) => `<span class="chip">${esc(c)}</span>`).join('');
+}
+
+function linhaVoo(v) {
+  const cidadeO = v.o ? v.o.cidade : v.origem, cidadeD = v.d ? v.d.cidade : v.destino;
+  return `<a class="linha ${v.status === 'cancelado' ? 'is-cancelado' : ''}" href="#/voo/${encodeURIComponent(v.id)}">
+    ${badge(v)}
+    <span class="linha-meio">
+      <span class="linha-topo"><b>${esc(v.vooTxt)}</b> ${esc(v.origem)} → ${esc(v.destino)}</span>
+      <span class="linha-cidades">${esc(cidadeO)} → ${esc(cidadeD)}</span>
+      <span class="chips">${chips(v)}${v.status !== 'realizado' && v.status !== 'programado' ? pill(v.status) : ''}</span>
+    </span>
+    <span class="linha-data">${esc(dataCurta(v.data))}</span>
+  </a>`;
+}
+
+function quando(v) {
+  const n = diasAte(v.data);
+  if (v.depUtc) {
+    const h = (v.depUtc - Date.now()) / 3600e3;
+    if (h > 0 && h < 20) return `em ${h < 1 ? `${Math.max(1, Math.round(h * 60))} min` : `${Math.round(h)} h`}`;
+  }
+  if (n === 0) return 'hoje';
+  if (n === 1) return 'amanhã';
+  return n > 0 ? `em ${num(n)} dias` : '';
+}
+
+const hora = (t) => esc(t || '--:--');
+
+function cartaoTrecho(v, grande = false) {
+  const cancelado = v.status === 'cancelado';
+  const portao = [v.api_terminal && `Terminal ${v.api_terminal}`, v.api_portao && `Portão ${v.api_portao}`].filter(Boolean).join(' · ');
+  return `<a class="trecho ${grande ? 'trecho-grande' : ''} ${cancelado ? 'is-cancelado' : ''}" href="#/voo/${encodeURIComponent(v.id)}">
+    <div class="trecho-cab">${badge(v)}<span><b>${esc(v.vooTxt)}</b> · ${esc(v.ciaNome)}</span><span class="trecho-data">${esc(diaSemana(v.data))}, ${esc(dataCurta(v.data))}</span></div>
+    <div class="trecho-rota">
+      <div><span class="iata">${esc(v.origem)}</span><span class="cidade">${esc(v.o ? v.o.cidade : '')}</span><span class="horario ${cancelado ? 'riscado' : ''}">${hora(v.partida)}</span></div>
+      <div class="trecho-linha"><span>${esc(v.dur ? duracao(v.dur, v.durAprox) : '')}</span>${icon('plane', 'ico aviao')}</div>
+      <div class="dir"><span class="iata">${esc(v.destino)}</span><span class="cidade">${esc(v.d ? v.d.cidade : '')}</span><span class="horario ${cancelado ? 'riscado' : ''}">${hora(v.chegada)}${Number(v.dias) ? `<sup>+${esc(v.dias)}</sup>` : ''}</span></div>
+    </div>
+    <div class="trecho-pe">${pill(v.status)}${portao ? `<span class="muted">${esc(portao)}</span>` : ''}${v.api_partida && v.status === 'atrasado' ? `<span class="muted">Nova partida ${esc(v.api_partida)}</span>` : ''}</div>
+  </a>`;
+}
+
+function anos(voos) {
+  return [...new Set(voos.map((v) => v.ano).filter(Boolean))].sort().reverse();
+}
+
+function seletorAno(lista, atual, rota) {
+  return `<div class="anos scroll" role="tablist">${['todos', ...lista].map((a) => `<a role="tab" class="ano ${a === atual ? 'is-on' : ''}" ${a === atual ? 'aria-selected="true"' : ''} href="#/${rota}/${a}">${a === 'todos' ? 'Todos' : esc(a)}</a>`).join('')}</div>`;
+}
+
+function avisosHtml(avisos) {
+  if (!avisos || !avisos.length) return '';
+  const fmt = (iso) => { const d = new Date(iso); return Number.isNaN(+d) ? '' : d.toLocaleString('pt-BR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }); };
+  return `<section class="bloco"><h2>Avisos recentes</h2><ul class="avisos">${avisos.slice(0, 6).map((a) => `
+    <li class="aviso aviso-${esc(a.tipo)}">${icon(a.fonte === 'email' ? 'mail' : 'alert')}<div><b>${esc(a.voo || 'Voo')}</b> ${esc(a.mensagem)}<span class="muted">${esc(fmt(a.quando))} · ${a.fonte === 'email' ? 'e-mail da companhia' : 'API de voos'}</span></div></li>`).join('')}</ul></section>`;
+}
+
+// ---------- Próximos ----------
+
+export async function telaProximos() {
+  const d = await api.listar();
+  const voos = d.voos.map((v) => enriquecer(v));
+  const grupos = viagens(voos);
+  if (!grupos.length) {
+    return { html: `<div class="vazio">${icon('plane', 'ico ico-xl')}<h1>Nenhum voo pela frente</h1><p class="muted">Cadastre o próximo voo e o app passa a acompanhar status, horário e portão.</p><a class="btn btn-pri" href="#/novo">${icon('plus')} Adicionar voo</a></div>${avisosHtml(d.avisos)}` };
+  }
+  const [prox, ...resto] = grupos;
+  const temCancelado = grupos.some((g) => g.trechos.some((t) => t.status === 'cancelado'));
+  const viagemHtml = (g, destaque) => {
+    const ult = g.trechos[g.trechos.length - 1];
+    const titulo = g.trechos.length > 1 ? `${g.trechos[0].o ? g.trechos[0].o.cidade : g.trechos[0].origem} → ${ult.d ? ult.d.cidade : ult.destino}` : '';
+    return `<section class="viagem ${destaque ? 'viagem-prox' : ''}">
+      ${destaque ? `<p class="contagem"><b>${esc(quando(g.trechos[0]))}</b>${esc(titulo)}</p>` : `<h3>${esc(dataCurta(g.trechos[0].data))}${titulo ? ` · ${esc(titulo)}` : ''} <span class="muted">${esc(quando(g.trechos[0]))}</span></h3>`}
+      ${g.trechos.map((t, i) => {
+        const c = g.conexoes[i - 1];
+        const conexao = c ? `<div class="conexao ${c.min < 60 ? 'is-curta' : ''}">${esc(duracao(c.min))} em ${esc(c.em)}${c.troca ? ' (troca de aeroporto)' : ''}</div>` : '';
+        return conexao + cartaoTrecho(t, destaque && i === 0);
+      }).join('')}
+    </section>`;
+  };
+  return {
+    html: `
+      ${temCancelado ? `<div class="alerta">${icon('alert')}<div><b>Há trecho cancelado pela companhia.</b> Confira a reacomodação no app ou site da companhia e atualize o voo aqui.</div></div>` : ''}
+      ${viagemHtml(prox, true)}
+      ${resto.length ? `<section class="bloco"><h2>Depois</h2>${resto.map((g) => viagemHtml(g, false)).join('')}</section>` : ''}
+      ${avisosHtml(d.avisos)}`,
+  };
+}
+
+// ---------- Histórico ----------
+
+export async function telaHistorico(ano = 'todos', busca = '') {
+  const d = await api.listar();
+  const voos = d.voos.map((v) => enriquecer(v));
+  const q = busca.trim().toLowerCase();
+  const filtrados = ordenarPorData(voos.filter((v) => (ano === 'todos' || v.ano === ano)
+    && (!q || [v.vooTxt, v.origem, v.destino, v.o && v.o.cidade, v.d && v.d.cidade, v.ciaNome, v.matricula, v.aeronave].join(' ').toLowerCase().includes(q))), true);
+  const porAno = new Map();
+  filtrados.forEach((v) => { if (!porAno.has(v.ano)) porAno.set(v.ano, []); porAno.get(v.ano).push(v); });
+  return {
+    html: `
+      ${seletorAno(anos(voos), ano, 'historico')}
+      <label class="busca">${icon('search')}<input id="busca" type="search" placeholder="Voo, cidade, companhia, matrícula" value="${esc(busca)}" data-action="buscar" autocomplete="off"></label>
+      ${filtrados.length ? [...porAno.entries()].map(([a, vs]) => `
+        <section class="grupo-ano"><h2><span>${esc(a)}</span><span class="muted">${((n) => `${n} voo${n === 1 ? '' : 's'}`)(vs.filter((v) => v.conta).length)}</span></h2>
+        ${vs.map(linhaVoo).join('')}</section>`).join('') : `<p class="vazio-curto muted">Nenhum voo encontrado.</p>`}`,
+    depois(raiz) {
+      const i = raiz.querySelector('#busca');
+      if (busca && i) { i.focus(); i.setSelectionRange(busca.length, busca.length); }
+    },
+  };
+}
+
+// ---------- Passaporte ----------
+
+export async function telaPassaporte(ano = 'todos') {
+  const d = await api.listar();
+  const todos = d.voos.map((v) => enriquecer(v));
+  const voos = todos.filter((v) => ano === 'todos' || v.ano === ano);
+  const e = estatisticas(voos);
+  const g = paraGlobo(voos);
+  const barras = (titulo, lista, fmt = (k) => k) => (lista.length ? `<section class="bloco"><h2>${esc(titulo)}</h2><div class="barras">${lista.slice(0, 5).map(([k, n]) => `
+    <div class="barra"><span class="barra-nome">${esc(fmt(k))}</span><span class="barra-trilho"><span class="barra-cheia" data-w="${(n / lista[0][1]) * 100}"></span></span><span class="barra-n">${n}</span></div>`).join('')}</div></section>` : '');
+  const recorde = (rot, v) => (v ? `<a class="recorde" href="#/voo/${encodeURIComponent(v.id)}"><span class="muted">${esc(rot)}</span><b>${esc(v.origem)} → ${esc(v.destino)}</b><span>${num(v.km)} km · ${esc(duracao(v.dur, v.durAprox))}</span></a>` : '');
+  return {
+    html: `
+      ${seletorAno(anos(todos), ano, 'passaporte')}
+      <div class="globo-caixa"><canvas id="globo" class="globo" aria-label="Globo com ${g.rotas.length} rotas voadas"></canvas><p class="globo-dica muted">Arraste para girar · pinça para aproximar</p></div>
+      <div class="numeros">
+        <div class="numero numero-destaque"><b>${num(e.voos)}</b><span>voos</span></div>
+        <div class="numero"><b>${num(e.km)}</b><span>km · ${num(e.voltas, 1)} volta${e.voltas >= 1.95 ? 's' : ''} na Terra</span></div>
+        <div class="numero"><b>${e.aprox ? '~' : ''}${num(e.horas)} h</b><span>no ar</span></div>
+        <div class="numero"><b>${num(e.aeroportos.length)}</b><span>aeroportos</span></div>
+        <div class="numero"><b>${num(e.paises.length)}</b><span>${esc(e.paises.map(nomePais).join(', ') || 'países')}</span></div>
+        <div class="numero"><b>${num(e.cias.length)}</b><span>companhias</span></div>
+      </div>
+      ${e.voos ? `<div class="recordes">${recorde('Mais longo', e.maisLongo)}${e.maisCurto !== e.maisLongo ? recorde('Mais curto', e.maisCurto) : ''}</div>` : '<p class="vazio-curto muted">Nenhum voo realizado neste período.</p>'}
+      ${barras('Companhias', e.cias)}
+      ${barras('Rotas', e.rotas)}
+      ${barras('Aeroportos', e.aeroportos, (k) => { const a = aero(k); return a ? `${k} · ${a.cidade}` : k; })}
+      ${barras('Aeronaves', e.aeronaves)}
+      ${ano === 'todos' ? barras('Voos por ano', [...e.porAno].reverse()) : ''}
+      ${e.aprox ? '<p class="nota muted">~ Alguns voos sem horário ou duração: tempo estimado pela distância.</p>' : ''}`,
+    depois(raiz) {
+      raiz.querySelectorAll('[data-w]').forEach((el) => { el.style.width = `${Math.max(2, Number(el.dataset.w))}%`; });
+      const c = raiz.querySelector('#globo');
+      if (c) globoAtivo = criarGlobo(c, g);
+    },
+  };
+}
+
+// ---------- Detalhe ----------
+
+export async function telaVoo(id) {
+  const d = await api.listar();
+  const cru = d.voos.find((v) => String(v.id) === String(id));
+  if (!cru) return { html: `<p class="vazio-curto">Voo não encontrado. <a href="#/historico">Voltar ao histórico</a></p>` };
+  const v = enriquecer(cru);
+  const fmtData = (iso) => { if (!iso) return ''; const x = new Date(iso); return Number.isNaN(+x) ? esc(iso) : x.toLocaleString('pt-BR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }); };
+  const campo = (rot, val) => (val ? `<div class="campo"><span class="muted">${esc(rot)}</span><span>${esc(val)}</span></div>` : '');
+  const g = v.o && v.d ? { rotas: [{ a: v.o, b: v.d, n: 1, futura: !v.passou }], pontos: [v.o, v.d] } : null;
+  const monitorado = !v.passou && v.status !== 'cancelado';
+  return {
+    html: `
+      <div class="voo-cab"><a class="voltar" href="#/historico" data-action="voltar">${icon('back')}<span>Voltar</span></a></div>
+      ${cartaoTrecho(v, true)}
+      ${g ? '<div class="globo-caixa globo-mini"><canvas id="globo" class="globo" aria-label="Mapa da rota"></canvas></div>' : ''}
+      <section class="bloco campos">
+        ${campo('Companhia', v.ciaNome)}
+        ${campo('Origem', v.o ? `${v.o.nome} · ${v.o.cidade}, ${nomePais(v.o.pais)}` : v.origem)}
+        ${campo('Destino', v.d ? `${v.d.nome} · ${v.d.cidade}, ${nomePais(v.d.pais)}` : v.destino)}
+        ${campo('Distância', v.km ? `${num(v.km)} km` : '')}
+        ${campo('Duração', v.dur ? duracao(v.dur, v.durAprox) : '')}
+        ${campo('Aeronave', v.aeronave ? `${nomeAeronave(v.aeronave)}${nomeAeronave(v.aeronave) !== v.aeronave ? ` (${v.aeronave})` : ''}` : '')}
+        ${campo('Matrícula', v.matricula)}
+        ${campo('Assento', v.assento)}
+        ${campo('Classe', v.classe)}
+        ${campo('Reserva', v.reserva)}
+        ${campo('Notas', v.notas)}
+      </section>
+      ${monitorado || v.api_checado ? `<section class="bloco">
+        <h2>Acompanhamento</h2>
+        <div class="campos">
+          ${campo('Situação na API', v.api_status || (v.api_checado ? '' : 'Ainda não consultado'))}
+          ${campo('Partida prevista', v.api_partida)}
+          ${campo('Chegada prevista', v.api_chegada)}
+          ${campo('Terminal', v.api_terminal)}
+          ${campo('Portão', v.api_portao)}
+          ${campo('Última consulta', fmtData(v.api_checado))}
+          ${monitorado ? campo('Próxima consulta automática', fmtData(v.api_proxima) || 'na próxima rodada') : ''}
+        </div>
+        ${monitorado && api.mode === 'live' ? `<button class="btn" data-action="verificar" data-id="${esc(v.id)}">${icon('refresh')} Consultar agora</button>` : ''}
+      </section>` : ''}
+      <div class="acoes">
+        <a class="btn" href="#/editar/${encodeURIComponent(v.id)}">${icon('edit')} Editar</a>
+        <button class="btn btn-perigo" data-action="excluir" data-id="${esc(v.id)}">${icon('trash')} Excluir</button>
+      </div>
+      <div id="confirmar" class="confirmar" hidden><p>Excluir ${esc(v.vooTxt)} de ${esc(dataCurta(v.data))}? Não dá para desfazer.</p><div class="acoes"><button class="btn" data-action="excluir-nao">Cancelar</button><button class="btn btn-perigo" data-action="excluir-sim" data-id="${esc(v.id)}">Excluir</button></div></div>`,
+    depois(raiz) {
+      const c = raiz.querySelector('#globo');
+      if (c && g) globoAtivo = criarGlobo(c, g);
+    },
+  };
+}
+
+// ---------- Cadastro ----------
+
+const CLASSES = ['', 'Econômica', 'Premium Economy', 'Executiva', 'Primeira'];
+const STATUS_FORM = ['programado', 'realizado', 'alterado', 'atrasado', 'cancelado', 'desviado', 'verificar'];
+
+export async function telaForm(id) {
+  const d = await api.listar();
+  const v = id ? d.voos.find((x) => String(x.id) === String(id)) : null;
+  if (id && !v) return { html: '<p class="vazio-curto">Voo não encontrado.</p>' };
+  const x = v || { status: 'programado' };
+  const durTxt = x.duracao ? `${Math.floor(x.duracao / 60)}:${String(x.duracao % 60).padStart(2, '0')}` : '';
+  const inp = (nome, rot, attrs = '', val = x[nome]) => `<label class="f"><span>${rot}</span><input id="f-${nome}" name="${nome}" value="${esc(val ?? '')}" ${attrs}></label>`;
+  return {
+    html: `
+      <div class="voo-cab"><a class="voltar" href="${v ? `#/voo/${encodeURIComponent(v.id)}` : '#/proximos'}" data-action="voltar">${icon('back')}<span>Voltar</span></a></div>
+      <form id="form-voo" class="form" novalidate>
+        <div class="f-linha">
+          ${inp('voo', 'Voo', 'placeholder="LA 9001" autocapitalize="characters" autocomplete="off" data-action="voo-num" required')}
+          ${inp('data', 'Data', 'type="date" required')}
+        </div>
+        ${api.mode === 'live' ? `<button type="button" class="btn btn-sec" data-action="buscar-voo">${icon('search')} Preencher pelo número do voo</button><p class="fine muted">Só com número e data já dá para salvar: o app busca origem, destino, horários e aeronave na API de voos.</p>` : ''}
+        <div class="f-linha">
+          <label class="f f-aero"><span>De</span><input id="f-origem" name="origem" value="${esc(x.origem || '')}" placeholder="POA" autocapitalize="characters" autocomplete="off" maxlength="40" data-action="aero" required><span class="f-dica" id="d-origem"></span><span class="sugestoes" id="s-origem"></span></label>
+          <label class="f f-aero"><span>Para</span><input id="f-destino" name="destino" value="${esc(x.destino || '')}" placeholder="GRU" autocapitalize="characters" autocomplete="off" maxlength="40" data-action="aero" required><span class="f-dica" id="d-destino"></span><span class="sugestoes" id="s-destino"></span></label>
+        </div>
+        <div class="f-linha f-3">
+          ${inp('partida', 'Partida', 'type="time"')}
+          ${inp('chegada', 'Chegada', 'type="time"')}
+          <label class="f"><span>Dia chegada</span><select id="f-dias" name="dias">${[0, 1, 2].map((n) => `<option value="${n}" ${Number(x.dias || 0) === n ? 'selected' : ''}>${n ? `+${n}` : 'Mesmo'}</option>`).join('')}</select></label>
+        </div>
+        <div class="f-linha">
+          ${inp('duracao', 'Duração (h:mm)', 'placeholder="1:35" inputmode="numeric"', durTxt)}
+          <label class="f"><span>Situação</span><select id="f-status" name="status">${STATUS_FORM.map((s) => `<option value="${s}" ${String(x.status || 'programado') === s ? 'selected' : ''}>${esc(STATUS[s].txt)}</option>`).join('')}</select></label>
+        </div>
+        <div class="f-linha">
+          ${inp('aeronave', 'Aeronave (código)', 'placeholder="A320" autocapitalize="characters" maxlength="30"')}
+          ${inp('matricula', 'Matrícula', 'placeholder="PR-XXX" autocapitalize="characters" maxlength="12"')}
+        </div>
+        <div class="f-linha f-3">
+          ${inp('assento', 'Assento', 'placeholder="12A" maxlength="6"')}
+          <label class="f"><span>Classe</span><select id="f-classe" name="classe">${CLASSES.map((c) => `<option value="${esc(c)}" ${String(x.classe || '') === c ? 'selected' : ''}>${esc(c || '—')}</option>`).join('')}</select></label>
+          ${inp('reserva', 'Reserva', 'maxlength="10" autocapitalize="characters"')}
+        </div>
+        <label class="f"><span>Notas</span><textarea id="f-notas" name="notas" rows="2" maxlength="500">${esc(x.notas || '')}</textarea></label>
+        <input type="hidden" name="id" value="${esc(x.id || '')}">
+        <p id="form-erro" class="erro" role="alert" hidden></p>
+        <button class="btn btn-pri" type="submit">${v ? 'Salvar alterações' : 'Adicionar voo'}</button>
+      </form>`,
+    depois(raiz) {
+      ['origem', 'destino'].forEach((k) => dicaAero(raiz, k));
+      raiz.querySelector('#form-voo').addEventListener('submit', (e) => { e.preventDefault(); salvarForm(raiz, x); });
+    },
+  };
+}
+
+/** Voo que você já fez com o mesmo número: preenche rota e horários sem gastar API. */
+export async function preencherDoHistorico(raiz) {
+  const i = raiz.querySelector('#f-voo');
+  const p = partesVoo(i && i.value);
+  if (!p) return;
+  const d = await api.listar();
+  const igual = ordenarPorData(d.voos.map((v) => enriquecer(v)).filter((v) => v.vooTxt === p.texto && v.origem && v.destino), true)[0];
+  if (!igual) return;
+  let mudou = false;
+  ['origem', 'destino', 'partida', 'chegada', 'aeronave'].forEach((k) => {
+    const el = raiz.querySelector(`#f-${k}`);
+    if (el && !el.value && igual[k]) { el.value = igual[k]; mudou = true; }
+  });
+  const dias = raiz.querySelector('#f-dias');
+  if (mudou && dias && igual.dias) dias.value = String(igual.dias);
+  if (mudou) {
+    ['origem', 'destino'].forEach((k) => dicaAero(raiz, k));
+    toast(`Preenchido com o ${p.texto} de ${dataCurta(igual.data)}. Confira o horário.`);
+  }
+}
+
+export function dicaAero(raiz, campo) {
+  const i = raiz.querySelector(`#f-${campo}`), dica = raiz.querySelector(`#d-${campo}`), sug = raiz.querySelector(`#s-${campo}`);
+  if (!i) return;
+  const a = aero(i.value);
+  dica.textContent = a ? `${a.cidade} · ${a.nome}` : '';
+  const lista = a ? [] : buscarAeroportos(i.value);
+  sug.innerHTML = lista.map((x) => `<button type="button" class="sug" data-action="escolher-aero" data-campo="${campo}" data-iata="${esc(x.iata)}"><b>${esc(x.iata)}</b> ${esc(x.cidade)} <span class="muted">${esc(x.nome)}</span></button>`).join('');
+}
+
+function lerForm(raiz) {
+  const f = Object.fromEntries(new FormData(raiz.querySelector('#form-voo')).entries());
+  Object.keys(f).forEach((k) => { f[k] = String(f[k]).trim(); });
+  return f;
+}
+
+async function salvarForm(raiz, original) {
+  let f = lerForm(raiz);
+  const erroEl = raiz.querySelector('#form-erro');
+  const falha = (m) => { erroEl.textContent = m; erroEl.hidden = false; erroEl.scrollIntoView({ block: 'center', behavior: 'smooth' }); };
+  const p = partesVoo(f.voo);
+  if (!p) return falha('Número do voo inválido. Use o código da companhia e o número, como LA 9001.');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(f.data)) return falha('Informe a data do voo.');
+  // Só número e data: busca o resto na API antes de salvar.
+  if ((!aero(f.origem) || !aero(f.destino)) && api.mode === 'live' && !f.origem && !f.destino) {
+    const achou = await buscarVooNoForm(raiz);
+    if (!achou) return falha('A API ainda não tem esse voo nessa data. Preencha origem e destino e salve; o monitor completa o resto perto do dia.');
+    f = lerForm(raiz);
+  }
+  const o = aero(f.origem), dd = aero(f.destino);
+  if (!o) return falha('Aeroporto de origem não encontrado. Use o código de 3 letras (ex.: POA).');
+  if (!dd) return falha('Aeroporto de destino não encontrado. Use o código de 3 letras (ex.: GRU).');
+  if (o.iata === dd.iata) return falha('Origem e destino iguais.');
+  let duracaoMin = '';
+  if (f.duracao) {
+    const m = /^(\d{1,2})[:h ]?(\d{2})?m?$/.exec(f.duracao.replace(/\s/g, ''));
+    if (!m) return falha('Duração no formato h:mm (ex.: 1:35).');
+    duracaoMin = Number(m[1]) * 60 + Number(m[2] || 0);
+  }
+  const voo = {
+    ...original,
+    id: f.id || undefined, voo: p.texto, data: f.data, origem: o.iata, destino: dd.iata,
+    partida: f.partida, chegada: f.chegada, dias: Number(f.dias || 0), duracao: duracaoMin,
+    aeronave: f.aeronave.toUpperCase(), matricula: f.matricula.toUpperCase(), assento: f.assento.toUpperCase(),
+    classe: f.classe, reserva: f.reserva.toUpperCase(), status: f.status, notas: f.notas, fonte: original.fonte || 'app',
+  };
+  // Horários em UTC (o servidor usa para decidir quando consultar a API).
+  const dep = f.partida ? utcDe(f.data, f.partida, o.tz) : null;
+  const arr = f.chegada ? utcDe(f.data, f.chegada, dd.tz, voo.dias) : null;
+  voo.partida_utc = dep ? new Date(dep).toISOString() : '';
+  voo.chegada_utc = arr ? new Date(arr).toISOString() : '';
+  const btn = raiz.querySelector('button[type="submit"]');
+  btn.disabled = true; btn.textContent = 'Salvando…';
+  try {
+    const salvo = await api.salvar(voo);
+    toast(original.id ? 'Voo atualizado.' : 'Voo adicionado.');
+    location.hash = `#/voo/${encodeURIComponent(salvo.id)}`;
+  } catch (e) {
+    btn.disabled = false; btn.textContent = original.id ? 'Salvar alterações' : 'Adicionar voo';
+    falha(e.message || 'Não foi possível salvar.');
+  }
+}
+
+/** Preenche o formulário com o que a API de voos devolveu. */
+export async function buscarVooNoForm(raiz) {
+  const f = lerForm(raiz);
+  const p = partesVoo(f.voo);
+  if (!p || !f.data) { toast('Informe o número do voo e a data.'); return false; }
+  toast('Consultando…');
+  try {
+    const r = await api.consultar(p.texto, f.data);
+    if (!r || !r.encontrado) { toast('A API não encontrou esse voo nessa data.'); return false; }
+    const set = (k, val) => { const el = raiz.querySelector(`#f-${k}`); if (el && val !== undefined && val !== null && val !== '') el.value = val; };
+    set('origem', r.origem); set('destino', r.destino); set('partida', r.partida); set('chegada', r.chegada);
+    set('dias', String(r.dias || 0)); set('aeronave', r.aeronave); set('matricula', r.matricula);
+    if (r.duracao) set('duracao', `${Math.floor(r.duracao / 60)}:${String(r.duracao % 60).padStart(2, '0')}`);
+    ['origem', 'destino'].forEach((k) => dicaAero(raiz, k));
+    toast(r.status === 'cancelado' ? 'Atenção: a API marca esse voo como cancelado.' : 'Dados preenchidos. Confira e salve.');
+    return true;
+  } catch (e) { toast(e.message || 'Consulta falhou.'); return false; }
+}
+
+// ---------- Mais ----------
+
+const pushSuportado = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+
+export async function telaMais() {
+  const d = await api.listar();
+  const uso = d.uso || {};
+  const pct = uso.limite ? Math.min(100, (uso.unidades / uso.limite) * 100) : 0;
+  let pushHtml;
+  if (api.mode !== 'live') pushHtml = '<p class="muted">Disponível quando o app estiver ligado à API.</p>';
+  else if (!pushSuportado()) pushHtml = '<p class="muted">Neste aparelho, instale o app na tela de início (Safari › Compartilhar › Adicionar à Tela de Início) para receber avisos.</p>';
+  else {
+    const reg = await navigator.serviceWorker.getRegistration();
+    const sub = reg && await reg.pushManager.getSubscription();
+    pushHtml = sub
+      ? `<p>Avisos ligados neste aparelho.</p><div class="acoes"><button class="btn" data-action="push-teste">Mandar um teste</button><button class="btn" data-action="push-desligar">Desligar</button></div>`
+      : `<p class="muted">Receba no celular quando um voo for cancelado, mudar de horário, atrasar ou ganhar portão.</p><button class="btn btn-pri" data-action="push-ligar">${icon('bell')} Ligar avisos</button>`;
+  }
+  return {
+    html: `
+      <section class="bloco"><h2>Avisos no celular</h2>${pushHtml}<p class="fine muted">Os detalhes também chegam por e-mail.</p></section>
+      <section class="bloco"><h2>API de voos este mês</h2>
+        <div class="barra"><span class="barra-nome">${num(uso.unidades || 0)} de ${num(uso.limite || 0)} ${esc(uso.rotulo || 'unidades')}</span><span class="barra-trilho"><span class="barra-cheia" data-w="${pct}"></span></span></div>
+        <p class="fine muted">Plano grátis${uso.fornecedor && uso.fornecedor !== 'demo' ? ` (${esc(uso.fornecedor)})` : ''}, sem cartão. O app espaça as consultas (semanal quando falta muito, de hora em hora no dia do voo) e para sozinho antes do limite.</p>
+      </section>
+      <section class="bloco"><h2>Sobre</h2><p class="muted">${esc(CONFIG.APP_NAME)} v${esc(CONFIG.VERSION)}${CONFIG.BUILD ? ` · ${esc(CONFIG.BUILD)}` : ''} · ${api.mode === 'demo' ? 'demonstração com voos fictícios' : 'dados na planilha privada do Google'}</p></section>
+      <button class="btn" data-action="sair">${icon('out')} Sair</button>`,
+    depois(raiz) { raiz.querySelectorAll('[data-w]').forEach((el) => { el.style.width = `${Math.max(2, Number(el.dataset.w))}%`; }); },
+  };
+}
+
+export async function ligarPush() {
+  const { chave } = await api.push('chave');
+  const perm = await Notification.requestPermission();
+  if (perm !== 'granted') throw new Error('Permissão de notificação negada.');
+  const reg = await navigator.serviceWorker.ready;
+  const raw = atob(chave.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((chave.length + 3) % 4));
+  const bytes = Uint8Array.from(raw, (c) => c.charCodeAt(0));
+  const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes });
+  await api.push('assinar', { endpoint: sub.endpoint });
+}
+
+export async function desligarPush() {
+  const reg = await navigator.serviceWorker.getRegistration();
+  const sub = reg && await reg.pushManager.getSubscription();
+  if (sub) { await api.push('cancelar', { endpoint: sub.endpoint }).catch(() => {}); await sub.unsubscribe(); }
+}

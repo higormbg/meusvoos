@@ -1,0 +1,140 @@
+// Camada de dados. As telas só falam com este módulo.
+// Modo 'demo': voos fictícios em memória. Modo 'live': API do Apps Script (POST text/plain +
+// sessão assinada, mesmo esquema do Minhas Despesas). O app guarda a última lista no aparelho
+// (só com sessão válida) para abrir rápido; quem decide acesso é sempre a API.
+
+import { CONFIG } from './config.js?v=0.1.0';
+import { vooDemo, avisosDemo } from './demo.js?v=0.1.0';
+
+const SESSION_KEY = 'mv_session';
+const CACHE_KEY = 'mv_cache';
+const DEMO = CONFIG.MODE === 'demo';
+let demoLogado = false;
+let demo = null;
+let dados = null;
+const ouvintes = new Set();
+const emitir = (t) => ouvintes.forEach((f) => { try { f(t); } catch { /* tela trata */ } });
+
+const ler = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
+const gravar = (k, v) => { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch { /* sem storage */ } };
+
+function sessaoExpMs() {
+  const tok = ler(SESSION_KEY);
+  if (!tok) return 0;
+  try { return Number(JSON.parse(atob(tok.split('.')[0].replace(/-/g, '+').replace(/_/g, '/'))).exp) * 1000 || 0; } catch { return 0; }
+}
+const sessaoValida = () => sessaoExpMs() > Date.now();
+function limparLocal() { gravar(SESSION_KEY, null); gravar(CACHE_KEY, null); dados = null; }
+if (!DEMO && ler(SESSION_KEY) && !sessaoValida()) limparLocal();
+
+function erro(code, message) { const e = new Error(message); e.code = code; return e; }
+
+async function request(action, params = {}, limiteMs = 30000) {
+  if (!CONFIG.API_URL) throw erro('MISCONFIGURED', 'API_URL não configurada.');
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), limiteMs);
+  let data;
+  try {
+    // text/plain evita o preflight de CORS, que o Apps Script não trata.
+    const res = await fetch(CONFIG.API_URL, {
+      method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, redirect: 'follow', signal: ctrl.signal,
+      body: JSON.stringify({ action, params, session: ler(SESSION_KEY) }),
+    });
+    const txt = await res.text();
+    try { data = JSON.parse(txt); } catch { throw erro('BAD_RESPONSE', 'Resposta inesperada do servidor. Tente de novo em instantes.'); }
+  } catch (e) {
+    if (e.code) throw e;
+    if (e.name === 'AbortError') throw erro('TIMEOUT', 'O servidor não respondeu a tempo. Tente de novo.');
+    throw erro('OFFLINE', 'Sem conexão com o servidor.');
+  } finally { clearTimeout(timer); }
+  if (data.ok && typeof data.session === 'string' && data.session.length < 2048) gravar(SESSION_KEY, data.session);
+  if (!data.ok) {
+    if (data.error === 'UNAUTHENTICATED' || data.error === 'FORBIDDEN') { limparLocal(); emitir('auth'); }
+    throw erro(data.error, data.message || 'Erro na API');
+  }
+  return data.result;
+}
+
+function idNovo() {
+  return Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+export const api = {
+  mode: CONFIG.MODE,
+  onChange(fn) { ouvintes.add(fn); return () => ouvintes.delete(fn); },
+  isAuthenticated() { return DEMO ? demoLogado : sessaoValida(); },
+
+  async loginDemo() { demoLogado = true; },
+  async loginWithGoogle(idToken) {
+    const r = await request('auth.login', { idToken });
+    gravar(SESSION_KEY, r.session);
+    return r;
+  },
+  async logout() {
+    if (DEMO) { demoLogado = false; return; }
+    try { await request('auth.logout'); } catch { /* ignora */ }
+    limparLocal();
+  },
+
+  /** Voos + avisos + uso da API de voos. Abre com a cópia do aparelho e atualiza em seguida. */
+  async listar({ forcar = false } = {}) {
+    if (DEMO) {
+      if (!demo) demo = { voos: vooDemo(), avisos: avisosDemo(), uso: { unidades: 38, limite: 380, rotulo: 'unidades', fornecedor: 'demo' } };
+      return demo;
+    }
+    if (!forcar && dados) return dados;
+    if (!forcar) {
+      const c = ler(CACHE_KEY);
+      if (c && sessaoValida()) {
+        try {
+          dados = JSON.parse(c);
+          this.atualizarEmSegundoPlano();
+          return dados;
+        } catch { /* refaz */ }
+      }
+    }
+    dados = await request('voos.listar');
+    gravar(CACHE_KEY, JSON.stringify(dados));
+    return dados;
+  },
+  atualizarEmSegundoPlano() {
+    request('voos.listar').then((d) => {
+      const mudou = JSON.stringify(d) !== JSON.stringify(dados);
+      dados = d; gravar(CACHE_KEY, JSON.stringify(d));
+      if (mudou) emitir('data');
+    }).catch(() => emitir('offline'));
+  },
+
+  async salvar(voo) {
+    if (DEMO) {
+      await this.listar();
+      const v = { ...voo, id: voo.id || idNovo() };
+      demo.voos = [...demo.voos.filter((x) => x.id !== v.id), v];
+      return v;
+    }
+    const v = await request('voos.salvar', { voo });
+    await this.listar({ forcar: true });
+    return v;
+  },
+  async excluir(id) {
+    if (DEMO) { demo.voos = demo.voos.filter((x) => x.id !== id); return; }
+    await request('voos.excluir', { id });
+    await this.listar({ forcar: true });
+  },
+  /** Consulta a API de voos agora para este voo e grava o que mudou. */
+  async verificar(id) {
+    if (DEMO) throw erro('DEMO', 'Na demonstração não há consulta à API de voos.');
+    const r = await request('voos.verificar', { id }, 45000);
+    await this.listar({ forcar: true });
+    return r;
+  },
+  /** Busca origem, destino e horários pelo número e data (para preencher o cadastro). */
+  async consultar(voo, data) {
+    if (DEMO) throw erro('DEMO', 'Na demonstração não há consulta à API de voos.');
+    return request('voos.consultar', { voo, data }, 45000);
+  },
+  async push(acao, params = {}) {
+    if (DEMO) throw erro('DEMO', 'Indisponível na demonstração.');
+    return request(`push.${acao}`, params);
+  },
+};

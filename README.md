@@ -1,0 +1,62 @@
+# Meus Voos
+
+App web (PWA) para acompanhar voos: próximos voos com contagem regressiva e conexões, histórico ilimitado por ano, Passaporte com globo e estatísticas, e **avisos automáticos** (push no iPhone + e-mail) quando um voo é cancelado, muda de horário, atrasa ou ganha portão.
+
+> **Este repositório é público e contém apenas o código.** Nenhum voo real, chave de API, e-mail ou ID de planilha fica aqui. Os voos ficam numa planilha privada no Google e a API só responde a usuários autorizados. Veja [SECURITY.md](SECURITY.md).
+
+Custo zero: GitHub Pages, Google Apps Script e plano grátis (sem cartão) de uma API de voos.
+
+## Arquitetura
+
+| Camada | Onde | Papel |
+|---|---|---|
+| Interface (PWA) | GitHub Pages (`web/`) | Telas, globo, estatísticas. Sem dados. |
+| API | Google Apps Script (`api/`) | Login Google, lista de acesso, lê e grava a planilha. |
+| Dados | Google Sheets (privado) | Abas Voos, Avisos e Auditoria. |
+| Monitor | Apps Script, gatilho de hora em hora | Consulta a API de voos no ritmo certo e avisa quando muda algo. |
+| E-mails das companhias | Apps Script, gatilho a cada 6 h | Lê (só leitura) e-mails de alteração/cancelamento e cruza com os voos. |
+| Avisos | Web Push (sem conteúdo) + e-mail | Mesmo esquema do Minhas Despesas. |
+
+### Ritmo das consultas (para caber no plano grátis)
+
+| Falta para a partida | AeroDataBox | Aviationstack Free |
+|---|---|---|
+| mais de 30 dias | 1 vez por semana | não consulta |
+| 7 a 30 dias | a cada 3 dias | não consulta |
+| 2 a 7 dias | 1 vez por dia | não consulta |
+| 12 a 48 h | a cada 6 h | a cada 6 h (a partir de 30 h) |
+| 3 a 12 h | a cada 2 h | a cada 3 h |
+| últimas 3 h e em voo | de hora em hora | de hora em hora |
+
+Com 70% da cota gasta, só consulta voos das próximas 24 h. O app para sozinho antes do limite.
+
+## Estrutura
+
+```
+web/                 PWA publicada no GitHub Pages
+  js/config.js       Configuração pública (modo, Client ID, URL da API)
+  js/api.js          Camada de dados: demo (fictício) ou live (API)
+  js/dados.js        Aeroportos, fusos, distâncias, estatísticas, viagens e conexões
+  js/globo.js        Globo 3D em canvas (sem bibliotecas)
+  js/telas.js        Próximos, Histórico, Passaporte, Voo, Cadastro, Mais
+  js/app.js          Login, roteador e eventos
+  data/aeroportos.json  ~4.500 aeroportos (OurAirports + OpenFlights, domínio público / ODbL)
+  data/terra.png     Máscara de terra para o globo (Natural Earth, domínio público)
+api/                 Apps Script (Main, Auth, Voos, Monitor, Gmail, Push, Setup)
+tools/testes/        Testes do monitor com respostas fictícias da API
+docs/instalacao.md   Passo a passo da instalação
+```
+
+## Rodar localmente
+
+```bash
+python3 -m http.server 8080 --directory web   # abre em modo demonstração
+node --test tools/testes/*.test.mjs           # testes
+```
+
+## Modos
+
+- `demo` (padrão): voos fictícios, sem login.
+- `live`: API do Apps Script. Exige `API_URL` em `web/js/config.js`.
+
+Instalação completa em [docs/instalacao.md](docs/instalacao.md).
