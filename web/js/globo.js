@@ -3,7 +3,8 @@
 // Arrastar gira o globo; dois dedos (ou a roda do mouse) aproximam.
 
 const RAD = Math.PI / 180;
-let MASCARA = null; // { w, h, bits: Uint8Array }
+let MASCARA = null; // { w, h, bits: Uint8Array, linhaDe: Uint16Array }
+const LUT = 8192; // tabela seno da latitude → linha da máscara (evita um asin por pixel)
 let carregandoMascara = null;
 
 function carregarMascara() {
@@ -19,7 +20,12 @@ function carregarMascara() {
         const px = g.getImageData(0, 0, c.width, c.height).data;
         const bits = new Uint8Array(c.width * c.height);
         for (let i = 0; i < bits.length; i++) bits[i] = px[i * 4] > 127 ? 1 : 0;
-        MASCARA = { w: c.width, h: c.height, bits };
+        const linhaDe = new Uint16Array(LUT + 1);
+        for (let k = 0; k <= LUT; k++) {
+          const lat = Math.asin(k / LUT * 2 - 1);
+          linhaDe[k] = Math.min(c.height - 1, Math.floor((90 - lat / RAD) / 180 * c.height));
+        }
+        MASCARA = { w: c.width, h: c.height, bits, linhaDe };
         resolve(MASCARA);
       };
       img.onerror = () => { carregandoMascara = null; reject(new Error('mapa')); };
@@ -78,7 +84,7 @@ const ESTRELAS = (() => {
 export function criarGlobo(canvas, { rotas = [], pontos = [], rotulos = true } = {}) {
   const ctx = canvas.getContext('2d');
   const c0 = centroDe(pontos);
-  const st = { lon: c0.lon, lat: Math.max(-60, Math.min(60, c0.lat)), zoom: 1, arrastando: false, pedido: false, img: null, imgKey: '' };
+  const st = { lon: c0.lon, lat: Math.max(-60, Math.min(60, c0.lat)), zoom: 1, arrastando: false, pedido: false, img: null, imgKey: '', buf: null };
   let W = 0, H = 0, dpr = 1, cor = cores();
   const arcos = rotas.map((r) => ({ ...r, pts: arco(r.a, r.b) }));
   // Zoom inicial: aproxima quando todas as rotas são regionais.
@@ -103,23 +109,26 @@ export function criarGlobo(canvas, { rotas = [], pontos = [], rotulos = true } =
     const lado = Math.ceil(2 * R * escala) + 2;
     const key = `${lado}|${st.lon.toFixed(2)}|${st.lat.toFixed(2)}|${cor.escuro}`;
     if (st.img && st.imgKey === key) return st.img;
-    const img = ctx.createImageData(lado, lado);
-    const d = img.data, { w, h, bits } = MASCARA;
+    // Reaproveita o mesmo buffer enquanto o tamanho não muda (menos memória e coleta de lixo no arraste).
+    const img = st.buf && st.buf.width === lado ? st.buf : (st.buf = ctx.createImageData(lado, lado));
+    const d = img.data, { w, bits, linhaDe } = MASCARA;
+    const lw = w / 360;
     const p0 = st.lat * RAD, sp = Math.sin(p0), cp = Math.cos(p0), l0 = st.lon * RAD;
     const r = R * escala, meio = lado / 2;
     const [mr, mg, mb] = cor.mar, [tr, tg, tb] = cor.terra;
     for (let j = 0; j < lado; j++) {
       const y = (meio - j - 0.5) / r;
+      const ycp = y * cp, ysp = y * sp, y2 = y * y;
       for (let i = 0; i < lado; i++) {
         const x = (i + 0.5 - meio) / r;
-        const rho2 = x * x + y * y;
-        if (rho2 > 1.0004) continue;
+        const rho2 = x * x + y2;
+        if (rho2 > 1.0004) { d[(j * lado + i) * 4 + 3] = 0; continue; } // fora da esfera (o buffer é reaproveitado)
         const z = Math.sqrt(Math.max(0, 1 - rho2));
-        const lat = Math.asin(Math.max(-1, Math.min(1, y * cp + z * sp)));
-        let lon = l0 + Math.atan2(x, z * cp - y * sp);
+        const sl = Math.max(-1, Math.min(1, ycp + z * sp));
+        let lon = l0 + Math.atan2(x, z * cp - ysp);
         lon = ((lon / RAD + 540) % 360) - 180;
-        const u = Math.min(w - 1, Math.floor((lon + 180) / 360 * w));
-        const v = Math.min(h - 1, Math.floor((90 - lat / RAD) / 180 * h));
+        const u = Math.min(w - 1, Math.floor((lon + 180) * lw));
+        const v = linhaDe[Math.round((sl + 1) * 0.5 * LUT)];
         const terra = bits[v * w + u];
         const luz = cor.escuro ? 0.55 + 0.45 * z : 0.82 + 0.18 * z;
         const o = (j * lado + i) * 4;
@@ -152,10 +161,12 @@ export function criarGlobo(canvas, { rotas = [], pontos = [], rotulos = true } =
     ctx.fillStyle = halo;
     ctx.beginPath(); ctx.arc(cx, cy, R * 1.08, 0, Math.PI * 2); ctx.fill();
 
-    const escala = st.arrastando ? Math.min(1, dpr) * 0.6 : dpr;
+    // A máscara tem ~5,7 px por grau: pintar a esfera acima de 1,5× não mostra mais detalhe, só
+    // custa tempo. Rotas e rótulos continuam na resolução da tela.
+    const escala = st.arrastando ? Math.min(1, dpr) * 0.6 : Math.min(dpr, 1.5);
     const img = pintarEsfera(R, cx, cy, escala);
     if (img) {
-      tmp.width = img.width; tmp.height = img.height;
+      if (tmp.width !== img.width) { tmp.width = img.width; tmp.height = img.height; }
       tctx.putImageData(img, 0, 0);
       ctx.imageSmoothingEnabled = true;
       ctx.drawImage(tmp, cx - img.width / escala / 2, cy - img.height / escala / 2, img.width / escala, img.height / escala);
@@ -247,7 +258,7 @@ export function criarGlobo(canvas, { rotas = [], pontos = [], rotulos = true } =
   const soltar = (e) => {
     toques.delete(e.pointerId);
     if (toques.size < 2) pinca = 0;
-    if (!toques.size) { st.arrastando = false; st.img = null; pedir(); }
+    if (!toques.size) { st.arrastando = false; st.img = null; setTimeout(pedir, 60); }
   };
   canvas.addEventListener('pointerup', soltar);
   canvas.addEventListener('pointercancel', soltar);
@@ -265,6 +276,6 @@ export function criarGlobo(canvas, { rotas = [], pontos = [], rotulos = true } =
   medir();
 
   return {
-    destruir() { ro.disconnect(); mq.removeEventListener('change', trocouTema); },
+    destruir() { ro.disconnect(); mq.removeEventListener('change', trocouTema); st.buf = null; st.img = null; },
   };
 }

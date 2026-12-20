@@ -38,9 +38,12 @@ function handlers_() {
 
 function doPost(e) {
   try {
-    var body = JSON.parse((e && e.postData && e.postData.contents) || '{}');
+    var bruto = (e && e.postData && e.postData.contents) || '{}';
+    if (bruto.length > 64000) throw apiError_('BAD_REQUEST', 'Requisição grande demais.');
+    var body = JSON.parse(bruto);
+    if (!body || typeof body !== 'object') throw apiError_('BAD_REQUEST', 'Requisição inválida.');
     var action = String(body.action || '');
-    var params = body.params || {};
+    var params = body.params && typeof body.params === 'object' ? body.params : {};
     var handler = handlers_()[action];
     if (!handler) throw apiError_('NOT_FOUND', 'Ação desconhecida.');
     var email = null, session = null;

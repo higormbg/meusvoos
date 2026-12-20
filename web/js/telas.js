@@ -2,17 +2,26 @@
 // Cada tela devolve { html, depois(raiz) }: o HTML é montado de uma vez e "depois" liga o que
 // precisa de JavaScript (globo, larguras das barras, campos com sugestão).
 
-import { CONFIG } from './config.js?v=0.3.1';
-import { api } from './api.js?v=0.3.1';
-import { esc, icon, dataCurta, diaSemana, duracao, num, toast } from './ui.js?v=0.3.1';
+import { CONFIG } from './config.js?v=0.4.0';
+import { api } from './api.js?v=0.4.0';
+import { esc, icon, dataCurta, diaSemana, duracao, num, toast } from './ui.js?v=0.4.0';
 import {
   aero, buscarAeroportos, enriquecer, ordenarPorData, viagens, diasAte, estatisticas, paraGlobo, partesVoo,
   nomeAeronave, nomePais, STATUS, utcDe,
-} from './dados.js?v=0.3.1';
-import { criarGlobo } from './globo.js?v=0.3.1';
+} from './dados.js?v=0.4.0';
+import { criarGlobo } from './globo.js?v=0.4.0';
 
 let globoAtivo = null;
 export function limparTela() { if (globoAtivo) { globoAtivo.destruir(); globoAtivo = null; } }
+
+// Voos enriquecidos: calculados uma vez por versão dos dados e refeitos a cada minuto
+// (o que "já passou" muda com o relógio).
+let memo = { base: null, t: 0, voos: [] };
+function enriquecidos(d) {
+  const agora = Date.now();
+  if (memo.base !== d.voos || agora - memo.t > 60e3) memo = { base: d.voos, t: agora, voos: d.voos.map((v) => enriquecer(v, agora)) };
+  return memo.voos;
+}
 
 // ---------- Peças ----------
 
@@ -73,7 +82,7 @@ function anos(voos) {
 }
 
 function seletorAno(lista, atual, rota) {
-  return `<div class="anos scroll" role="tablist">${['todos', ...lista].map((a) => `<a role="tab" class="ano ${a === atual ? 'is-on' : ''}" ${a === atual ? 'aria-selected="true"' : ''} href="#/${rota}/${a}">${a === 'todos' ? 'Todos' : esc(a)}</a>`).join('')}</div>`;
+  return `<nav class="anos scroll" aria-label="Filtrar por ano">${['todos', ...lista].map((a) => `<a class="ano ${a === atual ? 'is-on' : ''}" ${a === atual ? 'aria-current="page"' : ''} href="#/${rota}/${encodeURIComponent(a)}">${a === 'todos' ? 'Todos' : esc(a)}</a>`).join('')}</nav>`;
 }
 
 function avisosHtml(avisos) {
@@ -87,7 +96,7 @@ function avisosHtml(avisos) {
 
 export async function telaProximos() {
   const d = await api.listar();
-  const voos = d.voos.map((v) => enriquecer(v));
+  const voos = enriquecidos(d);
   const grupos = viagens(voos);
   if (!grupos.length) {
     return { html: `<div class="vazio">${icon('plane', 'ico ico-xl')}<h1>Nenhum voo pela frente</h1><p class="muted">Cadastre o próximo voo e o app passa a acompanhar status, horário e portão.</p><a class="btn btn-pri" href="#/novo">${icon('plus')} Adicionar voo</a></div>${avisosHtml(d.avisos)}` };
@@ -119,7 +128,11 @@ export async function telaProximos() {
 
 export async function telaHistorico(ano = 'todos', busca = '') {
   const d = await api.listar();
-  const voos = d.voos.map((v) => enriquecer(v));
+  // Histórico é só o que já aconteceu; o que vem pela frente fica em Próximos.
+  const voos = enriquecidos(d).filter((v) => v.passou);
+  if (!voos.length) {
+    return { html: `<div class="vazio">${icon('list', 'ico ico-xl')}<h1>Nenhum voo no histórico</h1><p class="muted">Os voos aparecem aqui depois que acontecem. Para registrar um voo antigo, toque em +.</p></div>` };
+  }
   const q = busca.trim().toLowerCase();
   const filtrados = ordenarPorData(voos.filter((v) => (ano === 'todos' || v.ano === ano)
     && (!q || [v.vooTxt, v.origem, v.destino, v.o && v.o.cidade, v.d && v.d.cidade, v.ciaNome, v.matricula, v.aeronave].join(' ').toLowerCase().includes(q))), true);
@@ -151,7 +164,7 @@ function diasHoras(min) {
 
 export async function telaPassaporte(ano = 'todos') {
   const d = await api.listar();
-  const todos = d.voos.map((v) => enriquecer(v));
+  const todos = enriquecidos(d).filter((v) => v.passou);
   const voos = todos.filter((v) => ano === 'todos' || v.ano === ano);
   const e = estatisticas(voos);
   const g = paraGlobo(voos);
@@ -234,21 +247,22 @@ export async function telaPassaporte(ano = 'todos') {
 export async function telaVoo(id) {
   const d = await api.listar();
   const cru = d.voos.find((v) => String(v.id) === String(id));
-  if (!cru) return { html: `<p class="vazio-curto">Voo não encontrado. <a href="#/historico">Voltar ao histórico</a></p>` };
-  const v = enriquecer(cru);
+  if (!cru) return { html: `<p class="vazio-curto">Voo não encontrado. <a class="voltar" href="#/historico">Ir para o histórico</a></p>` };
+  const v = enriquecidos(d).find((x) => x.id === cru.id) || enriquecer(cru);
+  const aba = v.passou ? '#/historico' : '#/proximos';
   const fmtData = (iso) => { if (!iso) return ''; const x = new Date(iso); return Number.isNaN(+x) ? esc(iso) : x.toLocaleString('pt-BR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }); };
   const campo = (rot, val) => (val ? `<div class="campo"><span class="muted">${esc(rot)}</span><span>${esc(val)}</span></div>` : '');
   const g = v.o && v.d ? { rotas: [{ a: v.o, b: v.d, n: 1, futura: !v.passou }], pontos: [v.o, v.d] } : null;
   const monitorado = !v.passou && v.status !== 'cancelado';
   return {
+    volta: aba,
     html: `
-      <div class="voo-cab"><a class="voltar" href="#/historico" data-action="voltar">${icon('back')}<span>Voltar</span></a></div>
       ${cartaoTrecho(v, true)}
       ${g ? '<div class="globo-caixa globo-mini"><canvas id="globo" class="globo" aria-label="Mapa da rota"></canvas></div>' : ''}
       <section class="bloco campos">
         ${campo('Companhia', v.ciaNome)}
-        ${campo('Origem', v.o ? `${v.o.nome} · ${v.o.cidade}, ${nomePais(v.o.pais)}` : v.origem)}
-        ${campo('Destino', v.d ? `${v.d.nome} · ${v.d.cidade}, ${nomePais(v.d.pais)}` : v.destino)}
+        ${campo('Origem', v.o ? `${v.o.nome !== v.o.cidade ? `${v.o.nome} · ` : ''}${v.o.cidade}, ${nomePais(v.o.pais)}` : v.origem)}
+        ${campo('Destino', v.d ? `${v.d.nome !== v.d.cidade ? `${v.d.nome} · ` : ''}${v.d.cidade}, ${nomePais(v.d.pais)}` : v.destino)}
         ${campo('Distância', v.km ? `${num(v.km)} km` : '')}
         ${campo('Duração', v.dur ? duracao(v.dur, v.durAprox) : '')}
         ${campo('Aeronave', v.aeronave ? `${nomeAeronave(v.aeronave)}${nomeAeronave(v.aeronave) !== v.aeronave ? ` (${v.aeronave})` : ''}` : '')}
@@ -275,7 +289,7 @@ export async function telaVoo(id) {
         <a class="btn" href="#/editar/${encodeURIComponent(v.id)}">${icon('edit')} Editar</a>
         <button class="btn btn-perigo" data-action="excluir" data-id="${esc(v.id)}">${icon('trash')} Excluir</button>
       </div>
-      <div id="confirmar" class="confirmar" hidden><p>Excluir ${esc(v.vooTxt)} de ${esc(dataCurta(v.data))}? Não dá para desfazer.</p><div class="acoes"><button class="btn" data-action="excluir-nao">Cancelar</button><button class="btn btn-perigo" data-action="excluir-sim" data-id="${esc(v.id)}">Excluir</button></div></div>`,
+      <div id="confirmar" class="confirmar" hidden><p>Excluir ${esc(v.vooTxt)} de ${esc(dataCurta(v.data))}? Não dá para desfazer.</p><div class="acoes"><button class="btn" data-action="excluir-nao">Cancelar</button><button class="btn btn-perigo" data-action="excluir-sim" data-id="${esc(v.id)}" data-volta="${aba}">Excluir</button></div></div>`,
     depois(raiz) {
       const c = raiz.querySelector('#globo');
       if (c && g) globoAtivo = criarGlobo(c, g);
@@ -296,8 +310,8 @@ export async function telaForm(id) {
   const durTxt = x.duracao ? `${Math.floor(x.duracao / 60)}:${String(x.duracao % 60).padStart(2, '0')}` : '';
   const inp = (nome, rot, attrs = '', val = x[nome]) => `<label class="f"><span>${rot}</span><input id="f-${nome}" name="${nome}" value="${esc(val ?? '')}" ${attrs}></label>`;
   return {
+    volta: v ? `#/voo/${encodeURIComponent(v.id)}` : '#/proximos',
     html: `
-      <div class="voo-cab"><a class="voltar" href="${v ? `#/voo/${encodeURIComponent(v.id)}` : '#/proximos'}" data-action="voltar">${icon('back')}<span>Voltar</span></a></div>
       <form id="form-voo" class="form" novalidate>
         <div class="f-linha">
           ${inp('voo', 'Voo', 'placeholder="LA 9001" autocapitalize="characters" autocomplete="off" data-action="voo-num" required')}
@@ -344,7 +358,7 @@ export async function preencherDoHistorico(raiz) {
   const p = partesVoo(i && i.value);
   if (!p) return;
   const d = await api.listar();
-  const igual = ordenarPorData(d.voos.map((v) => enriquecer(v)).filter((v) => v.vooTxt === p.texto && v.origem && v.destino), true)[0];
+  const igual = ordenarPorData(enriquecidos(d).filter((v) => v.vooTxt === p.texto && v.origem && v.destino), true)[0];
   if (!igual) return;
   let mudou = false;
   ['origem', 'destino', 'partida', 'chegada', 'aeronave'].forEach((k) => {
@@ -464,7 +478,7 @@ export async function telaMais() {
     html: `
       <section class="bloco"><h2>Avisos no celular</h2>${pushHtml}<p class="fine muted">Os detalhes também chegam por e-mail.</p></section>
       <section class="bloco"><h2>API de voos este mês</h2>
-        <div class="barra"><span class="barra-nome">${num(uso.unidades || 0)} de ${num(uso.limite || 0)} ${esc(uso.rotulo || 'unidades')}</span><span class="barra-trilho"><span class="barra-cheia" data-w="${pct}"></span></span></div>
+        <div class="painel"><div class="barra"><span class="barra-nome">${num(uso.unidades || 0)} de ${num(uso.limite || 0)} ${esc(uso.rotulo || 'unidades')}</span><span class="barra-trilho"><span class="barra-cheia" data-w="${pct}"></span></span></div></div>
         <p class="fine muted">Plano grátis${uso.fornecedor && uso.fornecedor !== 'demo' ? ` (${esc(uso.fornecedor)})` : ''}, sem cartão. ${uso.fornecedor === 'aerodatabox' ? 'O app espaça as consultas: semanal quando falta muito, de hora em hora no dia do voo.' : 'A API acompanha o voo a partir da véspera, de hora em hora perto da partida. Cancelamentos com antecedência chegam pelos e-mails da companhia.'} O app para sozinho antes do limite.</p>
       </section>
       <section class="bloco"><h2>Sobre</h2><p class="muted">${esc(CONFIG.APP_NAME)} v${esc(CONFIG.VERSION)}${CONFIG.BUILD ? ` · ${esc(CONFIG.BUILD)}` : ''} · ${api.mode === 'demo' ? 'demonstração com voos fictícios' : 'dados na planilha privada do Google'}</p></section>

@@ -2,7 +2,7 @@
 // Nunca guarda respostas da API.
 
 // Mantenha igual a CONFIG.VERSION (js/config.js). Mudar este valor publica uma versão nova.
-const VERSION = 'mv-0.3.1';
+const VERSION = 'mv-0.4.0';
 const SHELL = [
   './', './index.html', './manifest.webmanifest', './css/app.css', './fonts/inter.woff2',
   './js/app.js', './js/telas.js', './js/dados.js', './js/globo.js', './js/api.js', './js/ui.js', './js/config.js', './js/demo.js',

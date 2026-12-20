@@ -2,12 +2,15 @@
 // distância, duração, fusos, estatísticas do Passaporte e agrupamento de viagens.
 // Tudo roda no aparelho; a API só guarda e devolve os voos.
 
-import { hojeIso } from './ui.js?v=0.3.1';
+import { hojeIso } from './ui.js?v=0.4.0';
 
 let AEROS = null;
 let carregando = null;
 
-/** Base de aeroportos (data/aeroportos.json): IATA → [nome, cidade, país, lat, lon, fuso]. */
+/**
+ * Base de aeroportos (data/aeroportos.json): IATA → [nome, cidade, país, lat, lon, fuso, UF].
+ * Para ficar leve: nome vazio quando é igual à cidade; UF só nos aeroportos do Brasil.
+ */
 export function carregarAeroportos() {
   if (AEROS) return Promise.resolve(AEROS);
   if (!carregando) {
@@ -23,7 +26,7 @@ export function aero(code) {
   const c = String(code || '').trim().toUpperCase();
   const a = AEROS && AEROS[c];
   if (!a) return null;
-  return { iata: c, nome: a[0], cidade: a[1] || c, pais: a[2], lat: a[3], lon: a[4], tz: a[5], uf: a[6] || '' };
+  return { iata: c, nome: a[0] || a[1] || c, cidade: a[1] || c, pais: a[2], lat: a[3], lon: a[4], tz: a[5], uf: a[6] || '' };
 }
 
 /** Busca por código, cidade ou nome (para o campo de origem/destino). */
@@ -36,7 +39,7 @@ export function buscarAeroportos(texto, max = 6) {
     const kk = k.toLowerCase();
     if (kk === q) exato.push(k);
     else if (semAcento(String(a[1]).toLowerCase()).startsWith(q)) cidade.push(k);
-    else if (q.length >= 3 && semAcento(String(a[0]).toLowerCase()).includes(q)) resto.push(k);
+    else if (q.length >= 3 && semAcento(String(a[0] || a[1]).toLowerCase()).includes(q)) resto.push(k);
     if (exato.length + cidade.length >= max * 3) break;
   }
   return [...exato, ...cidade, ...resto].slice(0, max).map(aero);

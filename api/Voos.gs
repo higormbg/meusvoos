@@ -19,6 +19,12 @@ var STATUS_VALIDOS = ['programado', 'realizado', 'alterado', 'atrasado', 'cancel
 // ---------- Utilitários ----------
 
 function str_(v) { return v === null || v === undefined ? '' : String(v); }
+/**
+ * Texto que vai para a planilha. Começando com = + - @ o Sheets trataria como fórmula
+ * (dados vindos da API de voos ou de e-mails podem trazer qualquer coisa): o apóstrofo inicial
+ * guarda como texto e não aparece na célula nem na leitura.
+ */
+function seguro_(v) { var s = str_(v); return /^[=+\-@\t\r]/.test(s) ? "'" + s : s; }
 function iso_(d) { return Utilities.formatDate(d, TZ, 'yyyy-MM-dd'); }
 function agoraIso_() { return new Date().toISOString(); }
 
@@ -66,7 +72,7 @@ function lerVoos_() {
 function gravarVoo_(v) {
   var sh = aba_('Voos', COLS);
   var cab = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].map(str_);
-  var linha = cab.map(function (c) { return str_(v[c]); });
+  var linha = cab.map(function (c) { return seguro_(v[c]); });
   if (v._linha) sh.getRange(v._linha, 1, 1, cab.length).setValues([linha]);
   else { sh.appendRow(linha); v._linha = sh.getLastRow(); }
 }
@@ -80,7 +86,7 @@ function publico_(v) {
 function registrarAvisos_(avisos) {
   if (!avisos.length) return;
   var sh = aba_('Avisos', COLS_AVISOS);
-  var linhas = avisos.map(function (a) { return COLS_AVISOS.map(function (c) { return str_(a[c]); }); });
+  var linhas = avisos.map(function (a) { return COLS_AVISOS.map(function (c) { return seguro_(a[c]); }); });
   sh.getRange(sh.getLastRow() + 1, 1, linhas.length, COLS_AVISOS.length).setValues(linhas);
 }
 
@@ -99,7 +105,7 @@ function ultimosAvisos_(n) {
 function audit_(email, acao, detalhe) {
   try {
     var sh = aba_('Auditoria', COLS_AUDITORIA);
-    sh.appendRow([agoraIso_(), str_(email), str_(acao), str_(detalhe).slice(0, 500)]);
+    sh.appendRow([agoraIso_(), seguro_(email), seguro_(acao), seguro_(str_(detalhe).slice(0, 500))]);
   } catch (e) {
     console.warn('Auditoria falhou: ' + e);
   }

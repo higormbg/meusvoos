@@ -18,6 +18,16 @@ Mesmo modelo do Minhas Despesas: o repositório é público e nenhuma decisão d
 - Toda escrita valida os campos no servidor, usa `LockService` e é registrada na aba Auditoria.
 - Limite de requisições por usuário (`CacheService`).
 - A chave da API de voos só é usada no servidor; o app nunca a vê.
+- Requisições acima de 64 KB ou fora do formato são recusadas antes de qualquer processamento.
+- Texto que começa com `=`, `+`, `-` ou `@` é gravado na planilha como texto, nunca como fórmula (dados da API de voos e de e-mails podem trazer qualquer coisa).
+
+## App (navegador)
+
+- CSP em meta tag: scripts só do próprio site e do login Google; sem estilos inline; conexões só com a API do Apps Script e o Google.
+- Todo texto vindo da planilha passa por escape antes de entrar na tela.
+- O app se recusa a abrir dentro de moldura de outro site (proteção contra clickjacking, já que o GitHub Pages não permite o cabeçalho `frame-ancestors`).
+- A sessão e a cópia local dos voos ficam no aparelho só enquanto a sessão vale; sair apaga as duas e desliga os avisos daquele aparelho.
+- O service worker guarda só o casco do app (HTML, CSS, JS, ícones, mapa, aeroportos), nunca respostas da API.
 
 ## Gmail
 

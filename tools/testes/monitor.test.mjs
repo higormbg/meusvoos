@@ -150,3 +150,13 @@ test('aviationstack: hora local e atraso', () => {
   const r = ctx.consultarApi_('LA 9001', '2030-03-10');
   assert.equal(r.voos[0].partida, '13:00'); assert.equal(r.voos[0].rev_partida, '13:40'); assert.equal(r.voos[0].atraso, 40);
 });
+
+test('texto que parece fórmula vai para a planilha como texto', () => {
+  const { ctx } = ambiente([]);
+  assert.equal(ctx.seguro_('=IMPORTXML("x")'), `'=IMPORTXML("x")`);
+  assert.equal(ctx.seguro_('+55'), "'+55");
+  assert.equal(ctx.seguro_('@x'), "'@x");
+  assert.equal(ctx.seguro_('LA 9001'), 'LA 9001');
+  assert.equal(ctx.seguro_('05:30'), '05:30');
+  assert.equal(ctx.seguro_(''), '');
+});

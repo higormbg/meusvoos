@@ -1,12 +1,19 @@
 // Casco do app: login, roteador e eventos. As telas ficam em telas.js.
 
-import { CONFIG } from './config.js?v=0.3.1';
-import { api } from './api.js?v=0.3.1';
-import { esc, icon, toast } from './ui.js?v=0.3.1';
-import { carregarAeroportos } from './dados.js?v=0.3.1';
+import { CONFIG } from './config.js?v=0.4.0';
+import { api } from './api.js?v=0.4.0';
+import { esc, icon, toast } from './ui.js?v=0.4.0';
+import { carregarAeroportos } from './dados.js?v=0.4.0';
 import {
   telaProximos, telaHistorico, telaPassaporte, telaVoo, telaForm, telaMais, limparTela, dicaAero, buscarVooNoForm, ligarPush, desligarPush, preencherDoHistorico,
-} from './telas.js?v=0.3.1';
+} from './telas.js?v=0.4.0';
+
+// Não abre dentro de moldura de outro site (proteção contra clickjacking; o GitHub Pages não
+// permite o cabeçalho frame-ancestors).
+if (window.top !== window.self) {
+  document.documentElement.textContent = '';
+  throw new Error('Meus Voos não abre dentro de outra página.');
+}
 
 const $view = document.getElementById('view');
 const $top = document.getElementById('topbar');
@@ -24,6 +31,7 @@ const ABAS = [
   { rota: 'mais', txt: 'Mais', ico: 'more' },
 ];
 const TITULOS = { proximos: 'Próximos', historico: 'Histórico', passaporte: 'Passaporte', mais: 'Mais', voo: 'Voo', novo: 'Novo voo', editar: 'Editar voo' };
+const SUB = ['voo', 'novo', 'editar'];
 
 function rota() {
   const partes = (location.hash.replace(/^#\/?/, '') || 'proximos').split('/').map(decodeURIComponent);
@@ -31,8 +39,12 @@ function rota() {
 }
 
 function barras(nome) {
-  const aba = ['voo', 'novo', 'editar'].includes(nome) ? '' : nome;
-  $top.innerHTML = `<h1 class="titulo">${esc(TITULOS[nome] || CONFIG.APP_NAME)}</h1>
+  const sub = SUB.includes(nome);
+  const aba = sub ? '' : nome;
+  $top.classList.toggle('topbar-sub', sub);
+  $top.innerHTML = sub
+    ? `<a class="voltar" href="#/proximos" data-action="voltar">${icon('back')}<span>Voltar</span></a><h1 class="titulo">${esc(TITULOS[nome])}</h1><span class="lado"></span>`
+    : `<h1 class="titulo">${esc(TITULOS[nome] || CONFIG.APP_NAME)}</h1>
     ${api.mode === 'demo' ? '<span class="demo-tag">demonstração</span>' : ''}
     ${['proximos', 'historico'].includes(nome) ? `<a class="btn-redondo" href="#/novo" aria-label="Adicionar voo">${icon('plus')}</a>` : ''}`;
   $tabs.innerHTML = ABAS.map((a) => `<a href="#/${a.rota}" class="aba ${a.rota === aba ? 'is-on' : ''}" ${a.rota === aba ? 'aria-current="page"' : ''}>${icon(a.ico)}<span>${a.txt}</span></a>`).join('');
@@ -61,6 +73,8 @@ async function render() {
     else t = await telaProximos();
     if (meu !== renderId) return;
     $view.dataset.rota = nome;
+    const volta = $top.querySelector('.voltar');
+    if (volta && t.volta) volta.setAttribute('href', t.volta);
     $view.innerHTML = t.html;
     if (t.depois) t.depois($view);
   } catch (e) {
@@ -118,7 +132,7 @@ const ACOES = {
   'excluir-nao': () => { $view.querySelector('#confirmar').hidden = true; },
   'excluir-sim': async (el) => {
     el.disabled = true;
-    try { await api.excluir(el.dataset.id); toast('Voo excluído.'); location.hash = '#/historico'; } catch (e) { el.disabled = false; toast(e.message); }
+    try { await api.excluir(el.dataset.id); toast('Voo excluído.'); location.hash = el.dataset.volta || '#/historico'; } catch (e) { el.disabled = false; toast(e.message); }
   },
   verificar: async (el) => {
     el.disabled = true; el.textContent = 'Consultando…';
@@ -131,7 +145,8 @@ const ACOES = {
   'push-ligar': async () => { try { await ligarPush(); toast('Avisos ligados.'); render(); } catch (e) { toast(e.message || 'Não deu para ligar os avisos.'); } },
   'push-desligar': async () => { await desligarPush(); toast('Avisos desligados.'); render(); },
   'push-teste': async () => { try { const r = await api.push('teste'); toast(r.enviados ? 'Teste enviado.' : 'Nenhum aparelho recebeu.'); } catch (e) { toast(e.message); } },
-  sair: async () => { await api.logout(); location.hash = '#/proximos'; render(); },
+  // Sair também desliga os avisos deste aparelho: ele deixa de estar ligado à conta.
+  sair: async () => { if (api.mode === 'live') await desligarPush().catch(() => {}); await api.logout(); location.hash = '#/proximos'; render(); },
 };
 
 document.addEventListener('click', (ev) => {
@@ -160,6 +175,15 @@ window.addEventListener('hashchange', () => { if (rota().nome !== 'historico') b
 api.onChange((t) => { if (t === 'data' || t === 'auth') render(); });
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  // Versão nova publicada: o service worker novo assume e o app recarrega sozinho, a não ser
+  // no meio de um cadastro (aí recarrega na próxima troca de tela).
+  const jaTinha = !!navigator.serviceWorker.controller;
+  let recarregar = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!jaTinha) return;
+    if (['novo', 'editar'].includes(rota().nome)) recarregar = true; else location.reload();
+  });
+  window.addEventListener('hashchange', () => { if (recarregar) location.reload(); });
   navigator.serviceWorker.register('sw.js').catch(() => { /* segue sem offline */ });
 }
 
