@@ -18,6 +18,7 @@ var STATUS_VALIDOS = ['programado', 'realizado', 'alterado', 'atrasado', 'cancel
 
 // ---------- Utilitários ----------
 
+function hojeIso_() { return Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd'); }
 function str_(v) { return v === null || v === undefined ? '' : String(v); }
 /**
  * Texto que vai para a planilha. Começando com = + - @ o Sheets trataria como fórmula
@@ -149,10 +150,19 @@ function validarVoo_(entrada, existente) {
     var t = str_(e[k]);
     v[k] = t && !isNaN(Date.parse(t)) ? new Date(t).toISOString() : '';
   });
-  // Campos do monitor: mantém o que já havia; zera a agenda se data, voo ou horário mudaram.
+  // Campos do monitor: mantém o que já havia; se o voo ou a data mudaram, é outro voo: começa do zero.
   var base = existente || {};
-  ['api_status', 'api_partida', 'api_chegada', 'api_terminal', 'api_portao', 'api_checado', 'api_proxima', 'api_falhas', 'criado'].forEach(function (k) { v[k] = str_(base[k]); });
-  if (!existente || existente.voo !== v.voo || existente.data !== v.data || existente.partida_utc !== v.partida_utc) v.api_proxima = '';
+  var outro = !existente || existente.voo !== v.voo || existente.data !== v.data;
+  ['api_status', 'api_partida', 'api_chegada', 'api_terminal', 'api_portao', 'api_checado', 'api_proxima', 'api_falhas', 'criado'].forEach(function (k) {
+    v[k] = outro && k !== 'criado' ? '' : str_(base[k]);
+  });
+  if (existente && existente.partida_utc !== v.partida_utc) v.api_proxima = '';
+  // Reacomodação: voo cancelado trocado por outro número ou data volta a ser Programado e a nota guarda o anterior.
+  if (existente && outro && existente.status === 'cancelado' && v.status === 'cancelado' && v.data >= hojeIso_()) v.status = 'programado';
+  if (existente && outro && existente.status === 'cancelado' && v.status !== 'cancelado' && v.notas.indexOf('antes ' + existente.voo) < 0) {
+    v.notas = (v.notas ? v.notas + '; ' : '') + 'reacomodado (antes ' + existente.voo + ' ' + dataBr_(existente.data) + (existente.partida ? ' ' + existente.partida : '') + ')';
+    v.notas = v.notas.slice(0, 500);
+  }
   return v;
 }
 

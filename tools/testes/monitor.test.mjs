@@ -160,3 +160,28 @@ test('texto que parece fórmula vai para a planilha como texto', () => {
   assert.equal(ctx.seguro_('05:30'), '05:30');
   assert.equal(ctx.seguro_(''), '');
 });
+
+test('voo longe demais: AeroDataBox usa o mesmo voo na semana como modelo', () => {
+  const perto = [{ number: 'G3 9001', status: 'Expected', departure: { airport: { iata: 'POA' }, scheduledTime: { local: '2030-03-14 20:20-03:00', utc: '2030-03-14 23:20Z' } }, arrival: { airport: { iata: 'CGH' }, scheduledTime: { local: '2030-03-14 22:00-03:00', utc: '2030-03-15 01:00Z' } }, aircraft: { model: 'Boeing 737-700' } }];
+  const { ctx } = ambiente([{ code: 204 }, { code: 200, body: perto }]);
+  const r = ctx.consultarApi_('G3 9001', '2030-11-07', { modelo: true });
+  assert.equal(r.encontrado, true);
+  const f = r.voos[0];
+  assert.equal(f.origem, 'POA'); assert.equal(f.destino, 'CGH'); assert.equal(f.partida, '20:20'); assert.equal(f.data, '2030-11-07');
+  assert.ok(f.modelo); assert.equal(f.partida_utc.slice(0, 10), '2030-11-07');
+  // Sem a opção de modelo (monitor), não inventa nada.
+  const { ctx: c2 } = ambiente([{ code: 204 }]);
+  assert.equal(c2.consultarApi_('G3 9001', '2030-11-07').encontrado, false);
+});
+
+test('edição: voo cancelado trocado por outro volta a Programado e zera o acompanhamento', () => {
+  const { ctx } = ambiente([]);
+  const antes = { voo: 'LA 9001', data: '2099-06-12', partida: '13:00', status: 'cancelado', notas: 'Viagem', api_status: 'Canceled', api_checado: 'x', api_proxima: 'y', api_falhas: '2', criado: 'c' };
+  const v = ctx.validarVoo_({ voo: 'LA 9002', data: '2099-06-12', partida: '13:45', status: 'cancelado', notas: 'Viagem' }, antes);
+  assert.equal(v.status, 'programado');
+  assert.equal(v.api_status, ''); assert.equal(v.api_proxima, ''); assert.equal(v.api_falhas, ''); assert.equal(v.criado, 'c');
+  assert.match(v.notas, /reacomodado \(antes LA 9001 12\/06 13:00\)/);
+  // Mesmo voo, só mudou a nota: mantém a situação e o acompanhamento.
+  const w = ctx.validarVoo_({ voo: 'LA 9001', data: '2099-06-12', status: 'cancelado', notas: 'x' }, antes);
+  assert.equal(w.status, 'cancelado'); assert.equal(w.api_status, 'Canceled');
+});

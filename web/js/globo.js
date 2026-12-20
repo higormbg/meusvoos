@@ -90,7 +90,8 @@ export function criarGlobo(canvas, { rotas = [], pontos = [], rotulos = true } =
   // Zoom inicial: aproxima quando todas as rotas são regionais.
   const maxAng = pontos.reduce((m, p) => Math.max(m, Math.acos(Math.max(-1, Math.min(1,
     Math.sin(p.lat * RAD) * Math.sin(st.lat * RAD) + Math.cos(p.lat * RAD) * Math.cos(st.lat * RAD) * Math.cos((p.lon - st.lon) * RAD))))), 0);
-  st.zoom = Math.max(1, Math.min(2.4, 1 / Math.max(0.42, Math.sin(Math.min(Math.PI / 2, maxAng + 0.12)))));
+  // A rota ocupa uns 60% do quadro: voo curto (POA–GRU) aproxima bem; volta ao mundo fica inteira.
+  st.zoom = Math.max(1, Math.min(6, 0.6 / Math.max(0.02, Math.sin(Math.min(Math.PI / 2, maxAng)))));
 
   function projetar(lat, lon, h = 0) {
     const la = lat * RAD, dl = (lon - st.lon) * RAD, p0 = st.lat * RAD;
@@ -103,26 +104,31 @@ export function criarGlobo(canvas, { rotas = [], pontos = [], rotulos = true } =
 
   function raio() { return Math.min(W, H) * 0.46 * st.zoom; }
 
-  /** Pinta o globo (mar, terra, luz) pixel a pixel. Em arraste, usa resolução menor. */
-  function pintarEsfera(R, cx, cy, escala) {
+  /**
+   * Pinta o globo (mar, terra, luz) pixel a pixel, só na parte que aparece na tela (com zoom alto,
+   * a esfera é bem maior que o canvas). Em arraste, usa resolução menor.
+   */
+  function pintarEsfera(R, escala) {
     if (!MASCARA) return null;
     const lado = Math.ceil(2 * R * escala) + 2;
-    const key = `${lado}|${st.lon.toFixed(2)}|${st.lat.toFixed(2)}|${cor.escuro}`;
+    const iw = Math.min(lado, Math.ceil(W * escala) + 2), ih = Math.min(lado, Math.ceil(H * escala) + 2);
+    const key = `${iw}x${ih}|${lado}|${st.lon.toFixed(2)}|${st.lat.toFixed(2)}|${cor.escuro}`;
     if (st.img && st.imgKey === key) return st.img;
     // Reaproveita o mesmo buffer enquanto o tamanho não muda (menos memória e coleta de lixo no arraste).
-    const img = st.buf && st.buf.width === lado ? st.buf : (st.buf = ctx.createImageData(lado, lado));
+    const img = st.buf && st.buf.width === iw && st.buf.height === ih ? st.buf : (st.buf = ctx.createImageData(iw, ih));
     const d = img.data, { w, bits, linhaDe } = MASCARA;
     const lw = w / 360;
     const p0 = st.lat * RAD, sp = Math.sin(p0), cp = Math.cos(p0), l0 = st.lon * RAD;
-    const r = R * escala, meio = lado / 2;
+    const r = R * escala, mx = iw / 2, my = ih / 2;
     const [mr, mg, mb] = cor.mar, [tr, tg, tb] = cor.terra;
-    for (let j = 0; j < lado; j++) {
-      const y = (meio - j - 0.5) / r;
+    for (let j = 0; j < ih; j++) {
+      const y = (my - j - 0.5) / r;
       const ycp = y * cp, ysp = y * sp, y2 = y * y;
-      for (let i = 0; i < lado; i++) {
-        const x = (i + 0.5 - meio) / r;
+      for (let i = 0; i < iw; i++) {
+        const x = (i + 0.5 - mx) / r;
         const rho2 = x * x + y2;
-        if (rho2 > 1.0004) { d[(j * lado + i) * 4 + 3] = 0; continue; } // fora da esfera (o buffer é reaproveitado)
+        const o = (j * iw + i) * 4;
+        if (rho2 > 1.0004) { d[o + 3] = 0; continue; } // fora da esfera (o buffer é reaproveitado)
         const z = Math.sqrt(Math.max(0, 1 - rho2));
         const sl = Math.max(-1, Math.min(1, ycp + z * sp));
         let lon = l0 + Math.atan2(x, z * cp - ysp);
@@ -131,7 +137,6 @@ export function criarGlobo(canvas, { rotas = [], pontos = [], rotulos = true } =
         const v = linhaDe[Math.round((sl + 1) * 0.5 * LUT)];
         const terra = bits[v * w + u];
         const luz = cor.escuro ? 0.55 + 0.45 * z : 0.82 + 0.18 * z;
-        const o = (j * lado + i) * 4;
         d[o] = (terra ? tr : mr) * luz; d[o + 1] = (terra ? tg : mg) * luz; d[o + 2] = (terra ? tb : mb) * luz;
         // Borda suave (antisserrilhado)
         const borda = (1 - Math.sqrt(rho2)) * r;
@@ -164,9 +169,9 @@ export function criarGlobo(canvas, { rotas = [], pontos = [], rotulos = true } =
     // A máscara tem ~5,7 px por grau: pintar a esfera acima de 1,5× não mostra mais detalhe, só
     // custa tempo. Rotas e rótulos continuam na resolução da tela.
     const escala = st.arrastando ? Math.min(1, dpr) * 0.6 : Math.min(dpr, 1.5);
-    const img = pintarEsfera(R, cx, cy, escala);
+    const img = pintarEsfera(R, escala);
     if (img) {
-      if (tmp.width !== img.width) { tmp.width = img.width; tmp.height = img.height; }
+      if (tmp.width !== img.width || tmp.height !== img.height) { tmp.width = img.width; tmp.height = img.height; }
       tctx.putImageData(img, 0, 0);
       ctx.imageSmoothingEnabled = true;
       ctx.drawImage(tmp, cx - img.width / escala / 2, cy - img.height / escala / 2, img.width / escala, img.height / escala);
@@ -246,7 +251,7 @@ export function criarGlobo(canvas, { rotas = [], pontos = [], rotulos = true } =
     if (toques.size === 2) {
       const [a, b] = [...toques.values()];
       const dist = Math.hypot(a.x - b.x, a.y - b.y);
-      if (pinca) st.zoom = Math.max(0.8, Math.min(4, st.zoom * dist / pinca));
+      if (pinca) st.zoom = Math.max(0.8, Math.min(8, st.zoom * dist / pinca));
       pinca = dist;
     } else {
       const R = raio();
@@ -264,7 +269,7 @@ export function criarGlobo(canvas, { rotas = [], pontos = [], rotulos = true } =
   canvas.addEventListener('pointercancel', soltar);
   canvas.addEventListener('wheel', (e) => {
     e.preventDefault();
-    st.zoom = Math.max(0.8, Math.min(4, st.zoom * (e.deltaY < 0 ? 1.1 : 0.9)));
+    st.zoom = Math.max(0.8, Math.min(8, st.zoom * (e.deltaY < 0 ? 1.1 : 0.9)));
     st.img = null; pedir();
   }, { passive: false });
 

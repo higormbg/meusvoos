@@ -30,6 +30,8 @@ jobs:
         with:
           node-version: '22'
       # Não publica o app se algum teste falhar.
+      - name: Checar módulos do app
+        run: for f in web/js/*.js; do node --experimental-default-type=module --check "$f"; done
       - name: Testes do monitor (dados fictícios)
         run: node --test tools/testes/*.test.mjs
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0

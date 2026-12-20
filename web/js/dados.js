@@ -2,7 +2,7 @@
 // distância, duração, fusos, estatísticas do Passaporte e agrupamento de viagens.
 // Tudo roda no aparelho; a API só guarda e devolve os voos.
 
-import { hojeIso } from './ui.js?v=0.4.0';
+import { hojeIso } from './ui.js?v=0.5.0';
 
 let AEROS = null;
 let carregando = null;
@@ -76,11 +76,43 @@ export const AERONAVES = {
 };
 
 /** "la9001" / "LA 9001" → { cia: 'LA', numero: '9001', texto: 'LA 9001' } */
+// Código ICAO (3 letras) → IATA, para quem digita como aparece no painel ou no Flightradar.
+const ICAO_IATA = {
+  GLO: 'G3', TAM: 'LA', LAN: 'LA', LPE: 'LA', LNE: 'XL', DSM: '4M', AZU: 'AD', PTB: '2Z', TAP: 'TP', CMP: 'CM', ARG: 'AR',
+  SKU: 'H2', JAT: 'JA', AVA: 'AV', ONE: 'O6', AAL: 'AA', UAL: 'UA', DAL: 'DL', JBU: 'B6', NKS: 'NK', SWA: 'WN', AMX: 'AM',
+  IBE: 'IB', AEA: 'UX', AFR: 'AF', KLM: 'KL', DLH: 'LH', ITY: 'AZ', BAW: 'BA', UAE: 'EK', QTR: 'QR', THY: 'TK', ETH: 'ET',
+  SWR: 'LX', VLG: 'VY', RYR: 'FR', EZY: 'U2', RPB: 'P5', DWI: 'DM', UCR: 'ZP',
+};
+// Nome da companhia → IATA ("gol 1234", "latam 9120").
+const NOME_IATA = {
+  GOL: 'G3', LATAM: 'LA', TAM: 'LA', AZUL: 'AD', VOEPASS: '2Z', PASSAREDO: '2Z', TAP: 'TP', COPA: 'CM', AEROLINEAS: 'AR',
+  SKY: 'H2', JETSMART: 'JA', AVIANCA: 'AV', AMERICAN: 'AA', UNITED: 'UA', DELTA: 'DL', JETBLUE: 'B6', IBERIA: 'IB',
+  'AIR EUROPA': 'UX', 'AIR FRANCE': 'AF', AIRFRANCE: 'AF', KLM: 'KL', LUFTHANSA: 'LH', ITA: 'AZ', EMIRATES: 'EK',
+  QATAR: 'QR', TURKISH: 'TK', ARAJET: 'DM', WINGO: 'P5', PARANAIR: 'ZP', AEROMEXICO: 'AM',
+};
+
+/**
+ * Lê o número do voo do jeito que a pessoa digitar: "G3 1234", "g31234", "G3-1234", "GLO1234",
+ * "gol 1234". Devolve { cia, numero, texto: 'G3 1234' } ou null.
+ */
 export function partesVoo(v) {
-  const m = /^\s*([A-Z0-9]{2})\s*0*(\d{1,4})\s*$/i.exec(String(v || ''));
-  if (!m) return null;
-  const cia = m[1].toUpperCase();
-  return { cia, numero: m[2], texto: `${cia} ${m[2]}` };
+  const s = semAcento(String(v || '')).toUpperCase().replace(/[-./]/g, ' ').replace(/\s+/g, ' ').trim();
+  let cia = '', numero = '';
+  let m = /^([A-Z]{3}) ?0*(\d{1,4})$/.exec(s);
+  if (m && ICAO_IATA[m[1]]) { cia = ICAO_IATA[m[1]]; numero = m[2]; }
+  if (!cia && (m = /^([A-Z][A-Z ]*[A-Z]) ?0*(\d{1,4})$/.exec(s)) && NOME_IATA[m[1]]) { cia = NOME_IATA[m[1]]; numero = m[2]; }
+  if (!cia && (m = /^([A-Z0-9]{2}) ?0*(\d{1,4})$/.exec(s)) && /[A-Z]/.test(m[1])) { cia = m[1]; numero = m[2]; }
+  if (!cia || !numero || Number(numero) === 0) return null;
+  return { cia, numero, texto: `${cia} ${numero}` };
+}
+
+/** Dica para o campo do voo enquanto a pessoa digita. */
+export function dicaVoo(v) {
+  const t = String(v || '').trim();
+  if (!t) return '';
+  const p = partesVoo(t);
+  if (!p) return /^[A-Za-z0-9]{2}$/.test(t) && CIAS[t.toUpperCase()] ? `${CIAS[t.toUpperCase()]}: agora o número` : 'Código da companhia e número, como G3 1234';
+  return CIAS[p.cia] ? `${CIAS[p.cia]} · ${p.texto}` : `${p.texto} · companhia ${p.cia}`;
 }
 
 export const nomeCia = (cia) => CIAS[cia] || cia;

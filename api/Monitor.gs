@@ -101,9 +101,17 @@ function intervaloMs_(h) {
 function consultarApi_(voo, data, opcoes) {
   var lista = fornecedores_();
   if (!lista.length) throw apiError_('MISCONFIGURED', 'Nenhuma chave de API de voos válida configurada.');
+  var modelo = opcoes && opcoes.modelo;
   for (var i = 0; i < lista.length; i++) {
     try {
-      return lista[i] === 'aerodatabox' ? consultarAdb_(voo, data) : consultarAvs_(voo, data, opcoes);
+      var r = lista[i] === 'aerodatabox' ? consultarAdb_(voo, data) : consultarAvs_(voo, data, opcoes);
+      if (r.encontrado || !modelo) return r;
+      // Data longe demais para a API: usa o mesmo voo num dia próximo como modelo de rota e horário.
+      if (lista[i] === 'aerodatabox') {
+        var m = modeloAdb_(voo, data);
+        if (m.encontrado) return m;
+      }
+      if (i === lista.length - 1) return r;
     } catch (e) {
       // Chave vencida (fim do teste) ou cota esgotada: passa para o próximo fornecedor.
       if ((e.code === 'MISCONFIGURED' || e.code === 'RATE_LIMITED') && i < lista.length - 1) {
@@ -114,6 +122,31 @@ function consultarApi_(voo, data, opcoes) {
     }
   }
   throw apiError_('UPSTREAM', 'Nenhum fornecedor respondeu.');
+}
+
+/**
+ * O mesmo número no mesmo dia da semana, nos próximos 7 dias: rota, horários e aeronave de costume
+ * para um voo que a API ainda não enxerga. Os horários UTC são levados para a data pedida.
+ */
+function modeloAdb_(voo, data) {
+  var alvo = new Date(data + 'T12:00:00Z');
+  var hoje = new Date(Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd') + 'T12:00:00Z');
+  var dif = (alvo.getUTCDay() - hoje.getUTCDay() + 7) % 7 || 7;
+  var perto = new Date(hoje.getTime() + dif * 86400e3).toISOString().slice(0, 10);
+  if (perto === data) return { encontrado: false, voos: [] };
+  var r = consultarAdb_(voo, perto);
+  if (!r.encontrado) return r;
+  r.voos.forEach(function (f) {
+    // Leva os horários UTC do dia visto para o dia pedido (mesma hora local, dias inteiros).
+    var visto = f.data || perto;
+    var desloc = Math.round((alvo.getTime() - new Date(visto + 'T12:00:00Z').getTime()) / 86400e3) * 86400e3;
+    var mover = function (iso) { return iso ? new Date(new Date(iso).getTime() + desloc).toISOString() : ''; };
+    f.modelo = visto; f.data = data; f.matricula = ''; f.status = ''; f.atraso = 0;
+    f.rev_partida = ''; f.rev_chegada = ''; f.portao = ''; f.terminal = '';
+    f.cancelado = false; f.desviado = false; f.chegou = false;
+    f.partida_utc = mover(f.partida_utc); f.chegada_utc = mover(f.chegada_utc);
+  });
+  return r;
 }
 
 function consultarAdb_(voo, data) {

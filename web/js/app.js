@@ -1,12 +1,12 @@
 // Casco do app: login, roteador e eventos. As telas ficam em telas.js.
 
-import { CONFIG } from './config.js?v=0.4.0';
-import { api } from './api.js?v=0.4.0';
-import { esc, icon, toast } from './ui.js?v=0.4.0';
-import { carregarAeroportos } from './dados.js?v=0.4.0';
+import { CONFIG } from './config.js?v=0.5.0';
+import { api } from './api.js?v=0.5.0';
+import { esc, icon, toast } from './ui.js?v=0.5.0';
+import { carregarAeroportos } from './dados.js?v=0.5.0';
 import {
-  telaProximos, telaHistorico, telaPassaporte, telaVoo, telaForm, telaMais, limparTela, dicaAero, buscarVooNoForm, ligarPush, desligarPush, preencherDoHistorico,
-} from './telas.js?v=0.4.0';
+  telaProximos, telaHistorico, telaPassaporte, telaVoo, telaForm, telaMais, limparTela, dicaAero, buscarVooNoForm, ligarPush, desligarPush, preencherDoHistorico, dicaNoVoo, aoMudarVoo,
+} from './telas.js?v=0.5.0';
 
 // Não abre dentro de moldura de outro site (proteção contra clickjacking; o GitHub Pages não
 // permite o cabeçalho frame-ancestors).
@@ -166,9 +166,14 @@ document.addEventListener('input', (ev) => {
   } else if (el.dataset.action === 'aero') {
     dicaAero($view, el.name);
   } else if (el.dataset.action === 'voo-num') {
+    dicaNoVoo($view);
     clearTimeout(buscaTimer);
     buscaTimer = setTimeout(() => preencherDoHistorico($view), 500);
   }
+});
+// Saiu do campo do voo ou escolheu a data: normaliza e busca sozinho.
+document.addEventListener('change', (ev) => {
+  if (ev.target.id === 'f-voo' || ev.target.id === 'f-data') aoMudarVoo($view);
 });
 
 window.addEventListener('hashchange', () => { if (rota().nome !== 'historico') buscaAtual = ''; render(); window.scrollTo(0, 0); });

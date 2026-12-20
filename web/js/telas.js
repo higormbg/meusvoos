@@ -2,14 +2,14 @@
 // Cada tela devolve { html, depois(raiz) }: o HTML é montado de uma vez e "depois" liga o que
 // precisa de JavaScript (globo, larguras das barras, campos com sugestão).
 
-import { CONFIG } from './config.js?v=0.4.0';
-import { api } from './api.js?v=0.4.0';
-import { esc, icon, dataCurta, diaSemana, duracao, num, toast } from './ui.js?v=0.4.0';
+import { CONFIG } from './config.js?v=0.5.0';
+import { api } from './api.js?v=0.5.0';
+import { esc, icon, dataCurta, diaSemana, duracao, num, toast } from './ui.js?v=0.5.0';
 import {
   aero, buscarAeroportos, enriquecer, ordenarPorData, viagens, diasAte, estatisticas, paraGlobo, partesVoo,
-  nomeAeronave, nomePais, STATUS, utcDe,
-} from './dados.js?v=0.4.0';
-import { criarGlobo } from './globo.js?v=0.4.0';
+  nomeAeronave, nomePais, STATUS, utcDe, dicaVoo,
+} from './dados.js?v=0.5.0';
+import { criarGlobo } from './globo.js?v=0.5.0';
 
 let globoAtivo = null;
 export function limparTela() { if (globoAtivo) { globoAtivo.destruir(); globoAtivo = null; } }
@@ -244,6 +244,25 @@ export async function telaPassaporte(ano = 'todos') {
 
 // ---------- Detalhe ----------
 
+/** "em 188 dias" / "amanhã" / "hoje" / "em voo" para o topo do detalhe. */
+function quandoDetalhe(v) {
+  const dias = diasAte(v.data);
+  const agora = Date.now();
+  if (v.depUtc && v.depUtc <= agora) return '<b>em voo</b>chegada prevista ' + esc(v.chegada || '');
+  if (dias <= 0) return `<b>hoje</b>${esc(v.partida ? `partida às ${v.partida}` : '')}`;
+  if (dias === 1) return `<b>amanhã</b>${esc(v.partida ? `partida às ${v.partida}` : '')}`;
+  return `<b>em ${num(dias)} dias</b>${esc(`${diaSemana(v.data)}, ${dataCurta(v.data)}`)}`;
+}
+
+/** O que a API disse, em português e sem susto quando o voo ainda está longe. */
+function situacaoApi(v) {
+  const s = v.api_status || '';
+  if (!s) return v.api_checado ? '' : 'Ainda não consultado';
+  if (/não encontrado/i.test(s) && diasAte(v.data) > 3) return 'Ainda não aparece na API (normal com essa antecedência; o app tenta de novo)';
+  const mapa = { Expected: 'Previsto', Scheduled: 'Programado', Unknown: 'Sem informação ainda', Canceled: 'Cancelado', Cancelled: 'Cancelado', Delayed: 'Atrasado', Departed: 'Decolou', EnRoute: 'Em voo', Arrived: 'Chegou', Diverted: 'Desviado', Boarding: 'Embarque', CheckIn: 'Check-in aberto', GateClosed: 'Portão fechado', Approaching: 'Aproximando' };
+  return mapa[s] || s;
+}
+
 export async function telaVoo(id) {
   const d = await api.listar();
   const cru = d.voos.find((v) => String(v.id) === String(id));
@@ -257,6 +276,7 @@ export async function telaVoo(id) {
   return {
     volta: aba,
     html: `
+      ${!v.passou ? `<p class="contagem">${quandoDetalhe(v)}</p>` : ''}
       ${cartaoTrecho(v, true)}
       ${g ? '<div class="globo-caixa globo-mini"><canvas id="globo" class="globo" aria-label="Mapa da rota"></canvas></div>' : ''}
       <section class="bloco campos">
@@ -275,7 +295,7 @@ export async function telaVoo(id) {
       ${monitorado || v.api_checado ? `<section class="bloco">
         <h2>Acompanhamento</h2>
         <div class="campos">
-          ${campo('Situação na API', v.api_status || (v.api_checado ? '' : 'Ainda não consultado'))}
+          ${campo('Situação na API', situacaoApi(v))}
           ${campo('Partida prevista', v.api_partida)}
           ${campo('Chegada prevista', v.api_chegada)}
           ${campo('Terminal', v.api_terminal)}
@@ -312,12 +332,12 @@ export async function telaForm(id) {
   return {
     volta: v ? `#/voo/${encodeURIComponent(v.id)}` : '#/proximos',
     html: `
-      <form id="form-voo" class="form" novalidate>
+      <form id="form-voo" class="form" data-voo="${esc(x.voo || '')}" data-data="${esc(x.data || '')}" novalidate>
         <div class="f-linha">
-          ${inp('voo', 'Voo', 'placeholder="LA 9001" autocapitalize="characters" autocomplete="off" data-action="voo-num" required')}
-          ${inp('data', 'Data', 'type="date" required')}
+          <label class="f"><span>Voo</span><input id="f-voo" name="voo" value="${esc(x.voo || '')}" placeholder="G3 1234" autocapitalize="characters" autocomplete="off" spellcheck="false" data-action="voo-num" required><span class="f-dica" id="d-voo">${esc(dicaVoo(x.voo))}</span></label>
+          <label class="f"><span>Data</span><input id="f-data" name="data" type="date" value="${esc(x.data || '')}" required><span class="f-dica" id="d-data"></span></label>
         </div>
-        ${api.mode === 'live' ? `<button type="button" class="btn btn-sec" data-action="buscar-voo">${icon('search')} Preencher pelo número do voo</button><p class="fine muted">Só com número e data já dá para salvar: o app busca origem, destino, horários e aeronave na API de voos.</p>` : ''}
+        ${api.mode === 'live' ? `<button type="button" class="btn btn-sec" data-action="buscar-voo">${icon('search')} Preencher pelo número do voo</button><p class="fine muted">Digite o voo e a data: o app busca origem, destino, horários e aeronave sozinho.</p>` : ''}
         <div class="f-linha">
           <label class="f f-aero"><span>De</span><input id="f-origem" name="origem" value="${esc(x.origem || '')}" placeholder="POA" autocapitalize="characters" autocomplete="off" maxlength="40" data-action="aero" required><span class="f-dica" id="d-origem"></span><span class="sugestoes" id="s-origem"></span></label>
           <label class="f f-aero"><span>Para</span><input id="f-destino" name="destino" value="${esc(x.destino || '')}" placeholder="GRU" autocapitalize="characters" autocomplete="off" maxlength="40" data-action="aero" required><span class="f-dica" id="d-destino"></span><span class="sugestoes" id="s-destino"></span></label>
@@ -329,7 +349,7 @@ export async function telaForm(id) {
         </div>
         <div class="f-linha">
           ${inp('duracao', 'Duração (h:mm)', 'placeholder="1:35" inputmode="numeric"', durTxt)}
-          <label class="f"><span>Situação</span><select id="f-status" name="status">${STATUS_FORM.map((s) => `<option value="${s}" ${String(x.status || 'programado') === s ? 'selected' : ''}>${esc(STATUS[s].txt)}</option>`).join('')}</select></label>
+          <label class="f"><span>Situação</span><select id="f-status" name="status">${STATUS_FORM.map((s) => `<option value="${s}" ${String(x.status || 'programado') === s ? 'selected' : ''}>${esc(STATUS[s].txt)}</option>`).join('')}</select><span class="f-dica" id="d-status"></span></label>
         </div>
         <div class="f-linha">
           ${inp('aeronave', 'Aeronave (código)', 'placeholder="A320" autocapitalize="characters" maxlength="30"')}
@@ -350,6 +370,42 @@ export async function telaForm(id) {
       raiz.querySelector('#form-voo').addEventListener('submit', (e) => { e.preventDefault(); salvarForm(raiz, x); });
     },
   };
+}
+
+const RUINS = ['cancelado', 'alterado', 'atrasado', 'desviado', 'verificar'];
+let ultimaBusca = '';
+
+/** Enquanto digita o voo: mostra a companhia ("GOL · G3 1234"). */
+export function dicaNoVoo(raiz) {
+  const i = raiz.querySelector('#f-voo'), d = raiz.querySelector('#d-voo');
+  if (i && d) d.textContent = dicaVoo(i.value);
+}
+
+/**
+ * Voo ou data mudaram (ao sair do campo): escreve o número no formato padrão, volta a situação para
+ * Programado se era um voo cancelado ou alterado (reacomodação) e consulta a API sozinho.
+ */
+export async function aoMudarVoo(raiz) {
+  const form = raiz.querySelector('#form-voo');
+  if (!form) return;
+  const iv = raiz.querySelector('#f-voo');
+  const p = partesVoo(iv.value);
+  if (p && iv.value !== p.texto) iv.value = p.texto;
+  dicaNoVoo(raiz);
+  const f = lerForm(raiz);
+  const mudou = (form.dataset.voo || form.dataset.data) && (f.voo !== form.dataset.voo || f.data !== form.dataset.data);
+  const st = raiz.querySelector('#f-status'), dst = raiz.querySelector('#d-status');
+  if (mudou && st && RUINS.includes(st.value) && f.data >= new Date().toISOString().slice(0, 10)) {
+    st.value = 'programado';
+    if (dst) dst.textContent = 'Voltou para Programado: o voo mudou.';
+  }
+  if (api.mode !== 'live' || !p || !/^\d{4}-\d{2}-\d{2}$/.test(f.data)) return;
+  const vazio = !f.origem && !f.destino;
+  const chave = `${p.texto}|${f.data}`;
+  if ((vazio || mudou) && chave !== ultimaBusca) {
+    ultimaBusca = chave;
+    await buscarVooNoForm(raiz);
+  }
 }
 
 /** Voo que você já fez com o mesmo número: preenche rota e horários sem gastar API. */
@@ -443,12 +499,20 @@ export async function buscarVooNoForm(raiz) {
   toast('Consultando…');
   try {
     const r = await api.consultar(p.texto, f.data);
-    if (!r || !r.encontrado) { toast('A API não encontrou esse voo nessa data.'); return false; }
+    if (!r || !r.encontrado) {
+      toast('Não achei esse voo na API. Preencha De e Para (e os horários, se souber); o app confere perto do dia.');
+      const o = raiz.querySelector('#f-origem');
+      if (o && !o.value) o.focus();
+      return false;
+    }
     const set = (k, val) => { const el = raiz.querySelector(`#f-${k}`); if (el && val !== undefined && val !== null && val !== '') el.value = val; };
     set('origem', r.origem); set('destino', r.destino); set('partida', r.partida); set('chegada', r.chegada);
     set('dias', String(r.dias || 0)); set('aeronave', r.aeronave); set('matricula', r.matricula);
     if (r.duracao) set('duracao', `${Math.floor(r.duracao / 60)}:${String(r.duracao % 60).padStart(2, '0')}`);
     ['origem', 'destino'].forEach((k) => dicaAero(raiz, k));
+    const st = raiz.querySelector('#f-status');
+    if (st && r.status === 'cancelado') st.value = 'cancelado';
+    else if (st && RUINS.includes(st.value)) { st.value = 'programado'; const dst = raiz.querySelector('#d-status'); if (dst) dst.textContent = 'Voltou para Programado: a API mostra o voo confirmado.'; }
     if (r.status === 'cancelado') toast('Atenção: a API marca esse voo como cancelado.');
     else if (r.modelo) toast(`Rota e horário de costume desse voo (visto em ${dataCurta(r.modelo)}). Confira e salve; o app confirma no dia.`);
     else toast('Dados preenchidos. Confira e salve.');
