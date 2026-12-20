@@ -176,7 +176,12 @@ function validarVoo_(entrada, existente) {
 // ---------- Ações da API ----------
 
 function handleListar_() {
-  return { voos: lerVoos_().map(publico_), avisos: ultimosAvisos_(20), uso: usoApi_() };
+  var p = PropertiesService.getScriptProperties();
+  return {
+    voos: lerVoos_().map(publico_), avisos: ultimosAvisos_(20), uso: usoApi_(),
+    gmail: { ligado: p.getProperty('GMAIL_MONITOR') !== '0' && p.getProperty('GMAIL_IMPORTAR') !== '0', ultimo: p.getProperty('GMAIL_IMPORT_ULTIMO') || '' },
+    lembretes: p.getProperty('LEMBRETES') !== '0',
+  };
 }
 
 function handleSalvar_(params, email) {

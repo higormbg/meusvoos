@@ -11,6 +11,15 @@ function zona(d, tz) {
 }
 import { readFileSync, readdirSync } from 'node:fs';
 import vm from 'node:vm';
+import cripto from 'node:crypto';
+
+// Base de aeroportos mínima (mesmo formato de web/data/aeroportos.json).
+const AEROPORTOS = {
+  POA: ['Salgado Filho', 'Porto Alegre', 'BR', 0, 0, 'America/Sao_Paulo'], GRU: ['Guarulhos', 'São Paulo', 'BR', 0, 0, 'America/Sao_Paulo'],
+  CGH: ['Congonhas', 'São Paulo', 'BR', 0, 0, 'America/Sao_Paulo'], FCO: ['Fiumicino', 'Roma', 'IT', 0, 0, 'Europe/Rome'],
+  MCZ: ['', 'Maceió', 'BR', 0, 0, 'America/Maceio'], VCP: ['Viracopos', 'Campinas', 'BR', 0, 0, 'America/Sao_Paulo'],
+  MIA: ['', 'Miami', 'US', 0, 0, 'America/New_York'], IDA: ['', 'Idaho Falls', 'US', 0, 0, 'America/Boise'],
+};
 
 function ambiente(respostas) {
   const props = { SPREADSHEET_ID: 'x', ALLOWED_EMAILS: 'a@b.com', ADB_KEY: 'k' };
@@ -31,13 +40,21 @@ function ambiente(respostas) {
   const enviados = [];
   const ctx = {
     console, JSON, Math, Date, Number, String, Array, Object, RegExp, BigInt, isNaN, encodeURIComponent,
-    PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => props[k] ?? null, setProperty: (k, v) => { props[k] = v; }, getProperties: () => props, setProperties: (o) => Object.assign(props, o) }) },
+    PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => props[k] ?? null, setProperty: (k, v) => { props[k] = v; }, deleteProperty: (k) => { delete props[k]; }, getProperties: () => ({ ...props }), setProperties: (o) => Object.assign(props, o) }) },
+    ContentService: { MimeType: { TEXT: 'text', ICAL: 'ical', JSON: 'json' }, createTextOutput: (t) => ({ texto: t, setMimeType(m) { this.tipo = m; return this; } }) },
+    unescape,
     SpreadsheetApp: { openById: () => ({ getSheetByName: (n) => abas[n] || null, insertSheet: (n) => { abas[n] = n === 'Voos' ? sheet : { ...mini(), }; return abas[n]; } }) },
     Utilities: {
       formatDate: (d, tz, f) => (f === 'Z' ? zona(d, tz) : f === 'yyyy-MM' ? d.toISOString().slice(0, 7) : f === 'MM/yyyy' ? d.toISOString().slice(5, 7) + '/' + d.toISOString().slice(0, 4) : d.toISOString().slice(0, 10)),
-      getUuid: () => 'abcdef123456789',
+      getUuid: () => cripto.randomUUID(),
+      DigestAlgorithm: { SHA_256: 'sha256' },
+      computeDigest: (alg, txt) => [...cripto.createHash('sha256').update(String(txt)).digest()].map((b) => (b > 127 ? b - 256 : b)),
+      base64EncodeWebSafe: (b) => Buffer.from((typeof b === 'string' ? Buffer.from(b) : b.map((x) => x & 255))).toString('base64url') + '=',
     },
-    UrlFetchApp: { fetch: (url) => { const r = respostas.shift(); return { getResponseCode: () => r.code, getContentText: () => JSON.stringify(r.body ?? '') }; } },
+    UrlFetchApp: { fetch: (url) => {
+      if (String(url).includes('aeroportos.json')) return { getResponseCode: () => 200, getContentText: () => JSON.stringify(AEROPORTOS) };
+      const r = respostas.shift(); return { getResponseCode: () => r.code, getContentText: () => JSON.stringify(r.body ?? '') };
+    } },
     LockService: { getScriptLock: () => ({ waitLock() {}, tryLock: () => true, releaseLock() {} }) },
     MailApp: { sendEmail: (m) => enviados.push(m) },
     CacheService: { getScriptCache: () => ({ get: () => null, put() {} }) },
@@ -226,4 +243,141 @@ test('conexão: avisa quando o atraso aperta ou derruba a conexão, uma vez por 
   // Folga boa: nada.
   const { ctx: c2 } = ambiente([]);
   assert.equal(c2.conexoesEmRisco_([{ ...a, api_chegada: '' }, b], agora).length, 0);
+});
+
+
+// ---------- Reservas pelo e-mail ----------
+
+const EMAIL_AGENCIA = `Núm. pedido 1234567
+Olá Ana Souza, seu pedido está aprovado!
+Porto Alegre - Sao Paulo Voo de Ida e Volta , 2 passageiros
+  Ida Gol (73G)
+Qui - 7 mar 2030
+20:20
+Duração 01h40 - Voo: G3 9287
+22:00
+POA
+Salgado Filho
+CGH
+Congonhas
+Voo Direto Tarifa: LIGHT
+  Volta LATAM (320)
+Dom - 10 mar 2030
+22:50
+Duração 01h45 - Voo: LA 9678
+00:35
+GRU
+Guarulhos
+POA
+Salgado Filho
+Detalhes dos Viajantes
+Data de nascimento 12/03/2031
+Localizador(es) IDA
+Total da viagem R$ 1.356,98`;
+
+const EMAIL_CIA = `---------- Mensagem encaminhada ---------
+De: Companhia <no-reply@exemplo.com>
+Data: qua., 11 de jan. de 2030 às 22:48
+Assunto: Sua reserva está confirmada
+Código de reserva: XKQ7PZ
+Passageiro: BETO LIMA
+Voo LA9001 · 12 jun 2030 · Porto Alegre (POA) 13:45 → São Paulo (GRU) 15:35
+Voo LA 9120 · 12 jun 2030 · São Paulo (GRU) 17:50 → Roma (FCO) 10:15 (+1) · 2h15 de conexão em GRU
+Emitido em 10/01/2030`;
+
+test('e-mail de agência: dois trechos com data, horários e aeroportos; ignora duração e nascimento', () => {
+  const { ctx } = ambiente([]);
+  const t = ctx.trechosDoTexto_(ctx.limparTextoEmail_(EMAIL_AGENCIA));
+  assert.deepEqual(JSON.parse(JSON.stringify(t)), [
+    { voo: 'G3 9287', data: '2030-03-07', partida: '20:20', chegada: '22:00', origem: 'POA', destino: 'CGH' },
+    { voo: 'LA 9678', data: '2030-03-10', partida: '22:50', chegada: '00:35', origem: 'GRU', destino: 'POA' },
+  ]);
+  assert.equal(ctx.pessoasNoTexto_(EMAIL_AGENCIA, ['Ana', 'Beto', 'Caio']), 'Ana, Beto');
+});
+
+test('e-mail encaminhado: tira o cabeçalho, lê localizador e conexão sem confundir com horário', () => {
+  const { ctx } = ambiente([]);
+  const limpo = ctx.limparTextoEmail_(EMAIL_CIA);
+  const t = JSON.parse(JSON.stringify(ctx.trechosDoTexto_(limpo)));
+  assert.deepEqual(t, [
+    { voo: 'LA 9001', data: '2030-06-12', partida: '13:45', chegada: '15:35', origem: 'POA', destino: 'GRU' },
+    { voo: 'LA 9120', data: '2030-06-12', partida: '17:50', chegada: '10:15', origem: 'GRU', destino: 'FCO' },
+  ]);
+  assert.equal(ctx.localizadorDoTexto_(limpo), 'XKQ7PZ');
+  assert.equal(ctx.pessoasNoTexto_(limpo, ['Ana', 'Beto']), 'Beto');
+});
+
+test('importar: cadastra voo futuro com UTC e duração, não duplica e completa trecho antigo sem número', () => {
+  const { ctx } = ambiente([]);
+  const voos = [
+    { id: 'old1', voo: 'AD', data: '2021-07-22', origem: 'POA', destino: 'VCP', status: 'realizado', notas: 'Viagem' },
+  ];
+  voos.forEach((v) => ctx.gravarVoo_(v));
+  const lidos = ctx.lerVoos_();
+  const av = ctx.importarTexto_('Fwd: Sua reserva', EMAIL_CIA, lidos, ['Ana', 'Beto']);
+  assert.equal(av.length, 2);
+  assert.equal(av[0].tipo, 'importado');
+  const novo = ctx.lerVoos_().find((v) => v.voo === 'LA 9120');
+  assert.equal(novo.partida_utc, '2030-06-12T20:50:00.000Z');
+  assert.equal(novo.chegada_utc, '2030-06-13T08:15:00.000Z');
+  assert.equal(String(novo.dias), '1');
+  assert.equal(String(novo.duracao), '685');
+  assert.equal(novo.reserva, 'XKQ7PZ');
+  assert.equal(novo.quem, 'Beto');
+  assert.equal(novo.fonte, 'gmail');
+  // De novo: nada muda.
+  assert.equal(ctx.importarTexto_('Fwd: Sua reserva', EMAIL_CIA, ctx.lerVoos_(), ['Ana', 'Beto']).length, 0);
+  // E-mail antigo encaminhado: completa o número do trecho sem número (data 1 dia antes).
+  const antigo = 'Voo AD 4123 · 21 jul 2021 · Porto Alegre (POA) 23:05 → Campinas (VCP) 00:55';
+  const a2 = ctx.importarTexto_('Enc: Azul', antigo, ctx.lerVoos_(), ['Ana']);
+  assert.equal(a2[0].tipo, 'completado');
+  const old = ctx.lerVoos_().find((v) => v.id === 'old1');
+  assert.equal(old.voo, 'AD 4123'); assert.equal(old.data, '2021-07-21'); assert.equal(old.partida, '23:05');
+  assert.match(old.notas, /número e data pelo e-mail «Azul»/);
+});
+
+// ---------- Lembretes ----------
+
+test('lembretes: check-in na janela da companhia e saída, uma vez; conexão entra no texto do primeiro', () => {
+  const { ctx, props } = ambiente([]);
+  const base = Date.parse('2030-06-12T16:45:00Z'); // 13:45 em Porto Alegre
+  const voos = [
+    { id: 'a1', voo: 'LA 9001', data: '2030-06-12', origem: 'POA', destino: 'GRU', partida: '13:45', chegada: '15:35', partida_utc: '2030-06-12T16:45:00.000Z', chegada_utc: '2030-06-12T18:35:00.000Z', status: 'programado', reserva: 'XKQ7PZ' },
+    { id: 'a2', voo: 'LA 9120', data: '2030-06-12', origem: 'GRU', destino: 'FCO', partida: '17:50', chegada: '10:15', partida_utc: '2030-06-12T20:50:00.000Z', chegada_utc: '2030-06-13T08:15:00.000Z', status: 'programado' },
+    { id: 'a3', voo: 'AD 9400', data: '2030-06-18', origem: 'POA', destino: 'VCP', partida: '08:00', status: 'programado' },
+  ];
+  const tipos = (xs) => JSON.parse(JSON.stringify(xs.map((a) => a.tipo + ':' + a.voo)));
+  let av = ctx.lembretes_(voos, base - 47 * 3600e3);
+  assert.deepEqual(tipos(av), ['checkin:LA 9001']);
+  assert.match(av[0].mensagem, /LATAM abre 48 h antes.*Localizador XKQ7PZ.*Depois: LA 9120 GRU → FCO 17:50/);
+  assert.equal(ctx.lembretes_(voos, base - 46 * 3600e3).length, 0);
+  av = ctx.lembretes_(voos, base - 3.5 * 3600e3);
+  assert.deepEqual(tipos(av), ['saida:LA 9001']);
+  assert.match(av[0].mensagem, /chegar 3 h antes/); // a viagem segue para fora do país
+  // Azul abre 72 h antes.
+  av = ctx.lembretes_(voos, Date.parse('2030-06-18T11:00:00Z') - 71 * 3600e3);
+  assert.deepEqual(tipos(av), ['checkin:AD 9400']);
+  // Voo que passou: marca apagada.
+  ctx.lembretes_(voos.slice(2), Date.parse('2030-06-18T11:00:00Z') - 70 * 3600e3);
+  assert.ok(!Object.keys(props).some((k) => k.includes('_a1_')));
+});
+
+// ---------- Agenda ----------
+
+test('agenda: link secreto devolve calendário com hora certa; token errado não', () => {
+  const { ctx } = ambiente([]);
+  ctx.gravarVoo_({ id: 'c1', voo: 'LA 9120', data: '2030-06-12', origem: 'GRU', destino: 'FCO', partida: '17:50', chegada: '10:15', dias: 1, status: 'programado', reserva: 'XKQ7PZ', quem: 'Ana, Beto' });
+  ctx.gravarVoo_({ id: 'c2', voo: 'LA 9002', data: '2030-06-20', origem: 'FCO', destino: 'GRU', status: 'cancelado' });
+  const tok = ctx.handleAgendaLink_({}, 'a@b.com').token;
+  assert.equal(tok.length, 32);
+  const r = ctx.doGet({ parameter: { cal: tok } });
+  assert.equal(r.tipo, 'ical');
+  assert.match(r.texto, /DTSTART:20300612T205000Z\r\nDTEND:20300613T081500Z/);
+  assert.match(r.texto.replace(/\r\n /g, ''), /Localizador: XKQ7PZ\\nQuem: Ana e Beto/);
+  assert.ok(!r.texto.includes('LA 9002'));
+  assert.ok(r.texto.split('\r\n').every((l) => Buffer.byteLength(l) <= 75));
+  assert.equal(ctx.doGet({ parameter: { cal: tok.replace(/.$/, 'x') } }).texto, 'Not found');
+  const novo = ctx.handleAgendaLink_({ novo: true }, 'a@b.com').token;
+  assert.notEqual(novo, tok);
+  assert.equal(ctx.doGet({ parameter: { cal: tok } }).texto, 'Not found');
 });

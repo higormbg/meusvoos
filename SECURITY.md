@@ -28,13 +28,20 @@ Mesmo modelo do Minhas Despesas: o repositório é público e nenhuma decisão d
 - O app se recusa a abrir dentro de moldura de outro site (proteção contra clickjacking, já que o GitHub Pages não permite o cabeçalho `frame-ancestors`).
 - A sessão e a cópia local dos voos ficam no aparelho só enquanto a sessão vale; sair apaga as duas e desliga os avisos daquele aparelho.
 - O service worker guarda só o casco do app (HTML, CSS, JS, ícones, mapa, aeroportos), nunca respostas da API.
+- A sessão também fica no Cache Storage (`mv-sessao`), só para o service worker buscar o texto do aviso quando chega um push. Sair apaga.
 
 ## Gmail
 
 - Escopo **somente leitura** (`gmail.readonly`), usado só pelo gatilho de tempo `lerEmails`. Nenhuma ação da API web lê e-mails.
 - Busca apenas remetentes de companhias aéreas com palavras de alteração/cancelamento.
 - O corpo do e-mail nunca é gravado: só o assunto (cortado) vai para o aviso. Desligue com `GMAIL_MONITOR = 0`.
+- Reservas (`Reservas.gs`): confirmações de companhias e agências, e-mails encaminhados com palavras de reserva e o marcador `meusvoos`. Da reserva vão para a planilha só número, data, horários, aeroportos, localizador e quem viaja (nomes que já estão na planilha). Preço, documentos, e-ticket e pagamento nunca. E-mails de cancelamento não cadastram nada. Desligue só isso com `GMAIL_IMPORTAR = 0`.
+
+## Agenda
+
+- `GET ?cal=<token>` devolve os voos em iCalendar. O token tem 32 caracteres aleatórios, fica só nas propriedades do script, é comparado em tempo constante e tem limite de requisições. Token errado recebe "Not found", sem detalhe.
+- Quem tiver o link vê os voos (como o "endereço secreto" do Google Agenda). Trocar o link no app invalida o anterior na hora. Voos cancelados e notas ficam de fora.
 
 ## Avisos no celular
 
-Web Push com VAPID e **sem conteúdo**: nada sobre os voos passa pelo serviço de push da Apple ou do Google. O texto é fixo no `sw.js`; os detalhes estão no app e no e-mail.
+Web Push com VAPID e **sem conteúdo**: nada sobre os voos passa pelo serviço de push da Apple ou do Google. Ao receber, o `sw.js` pede à API (com a sessão do aparelho) os últimos avisos e monta o texto ali; sem rede ou sem sessão, mostra um texto genérico. Os detalhes também chegam por e-mail.

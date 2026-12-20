@@ -3,7 +3,7 @@
 // sessão assinada, mesmo esquema do Minhas Despesas). O app guarda a última lista no aparelho
 // (só com sessão válida) para abrir rápido; quem decide acesso é sempre a API.
 
-import { CONFIG } from './config.js?v=0.7.0';
+import { CONFIG } from './config.js?v=0.8.0';
 
 const SESSION_KEY = 'mv_session';
 const CACHE_KEY = 'mv_cache';
@@ -15,7 +15,16 @@ const ouvintes = new Set();
 const emitir = (t) => ouvintes.forEach((f) => { try { f(t); } catch { /* tela trata */ } });
 
 const ler = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
-const gravar = (k, v) => { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch { /* sem storage */ } };
+const gravar = (k, v) => {
+  try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch { /* sem storage */ }
+  if (k === SESSION_KEY) espelharSessao(v);
+};
+// O service worker não lê o localStorage: guarda a sessão também no Cache Storage, só para ele
+// buscar o texto do aviso quando chega um push. Sai junto no logout.
+function espelharSessao(v) {
+  if (DEMO || !('caches' in self)) return;
+  caches.open('mv-sessao').then((c) => (v ? c.put('./__sessao', new Response(JSON.stringify({ api: CONFIG.API_URL, s: v }))) : c.delete('./__sessao'))).catch(() => {});
+}
 
 function sessaoExpMs() {
   const tok = ler(SESSION_KEY);
@@ -25,6 +34,7 @@ function sessaoExpMs() {
 const sessaoValida = () => sessaoExpMs() > Date.now();
 function limparLocal() { gravar(SESSION_KEY, null); gravar(CACHE_KEY, null); dados = null; }
 if (!DEMO && ler(SESSION_KEY) && !sessaoValida()) limparLocal();
+else if (!DEMO && sessaoValida()) espelharSessao(ler(SESSION_KEY));
 
 function erro(code, message) { const e = new Error(message); e.code = code; return e; }
 
@@ -80,7 +90,7 @@ export const api = {
     if (DEMO) {
       if (!demo) {
         // Os voos fictícios só são baixados na demonstração.
-        const { vooDemo, avisosDemo } = await import('./demo.js?v=0.7.0');
+        const { vooDemo, avisosDemo } = await import('./demo.js?v=0.8.0');
         demo = { voos: vooDemo(), avisos: avisosDemo(), uso: { unidades: 12, limite: 95, rotulo: 'consultas', fornecedor: 'demo' } };
       }
       return demo;
@@ -135,6 +145,12 @@ export const api = {
   async consultar(voo, data) {
     if (DEMO) throw erro('DEMO', 'Na demonstração não há consulta à API de voos.');
     return request('voos.consultar', { voo, data }, 45000);
+  },
+  /** Link secreto da agenda (webcal para o iPhone, https para o Google Agenda). novo = troca o link. */
+  async agenda(novo = false) {
+    const token = DEMO ? 'demonstracao' : (await request('agenda.link', { novo })).token;
+    const https = `${CONFIG.API_URL || 'https://script.google.com/macros/s/demo/exec'}?cal=${encodeURIComponent(token)}`;
+    return { https, webcal: https.replace(/^https:/, 'webcal:') };
   },
   async push(acao, params = {}) {
     if (DEMO) throw erro('DEMO', 'Indisponível na demonstração.');

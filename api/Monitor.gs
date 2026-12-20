@@ -319,7 +319,8 @@ function completarDe_(v, f) {
 // ---------- Comparação e avisos ----------
 
 function partidaMs_(v) {
-  return Date.parse(v.partida_utc) || Date.parse(v.data + 'T' + (v.partida || '12:00') + ':00-03:00');
+  return Date.parse(v.partida_utc) || Date.parse(utcLocal_(v.data, v.partida, fusoDe_(v.origem)))
+    || Date.parse(v.data + 'T' + (v.partida || '12:00') + ':00-03:00');
 }
 function chegadaMs_(v) {
   return Date.parse(v.chegada_utc) || partidaMs_(v) + (Number(v.duracao) || 240) * 60000;
@@ -435,9 +436,10 @@ function monitorar() {
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(10000)) return;
   var avisos = [];
+  var agora = Date.now();
+  var lista = [];
   try {
-    var agora = Date.now();
-    var lista = lerVoos_();
+    lista = lerVoos_();
     lista.forEach(function (v) {
       if (v.status === 'cancelado' || v.status === 'realizado') return;
       if (agora > chegadaMs_(v) + 3 * 3600e3) { v.status = 'realizado'; gravarVoo_(v); return; }
@@ -459,10 +461,11 @@ function monitorar() {
     avisos = avisos.concat(conexoesEmRisco_(lista, agora));
   } catch (e) {
     console.warn('Monitor parou: ' + e.message);
-  } finally {
-    lock.releaseLock();
-    if (avisos.length) notificar_(avisos);
   }
+  // Lembretes (Lembretes.gs) não dependem da API de voos: rodam mesmo se ela parou.
+  try { avisos = avisos.concat(lembretes_(lista, agora)); } catch (e) { console.warn('Lembretes: ' + e.message); }
+  lock.releaseLock();
+  if (avisos.length) notificar_(avisos);
 }
 
 /** Grava os avisos, manda um e-mail com todos e uma notificação (sem conteúdo) aos aparelhos. */
@@ -472,7 +475,7 @@ function notificar_(avisos) {
     var p = PropertiesService.getScriptProperties();
     var para = p.getProperty('ALERT_EMAIL') || allowedEmails_()[0];
     var assunto = avisos.length === 1
-      ? 'Meus Voos: ' + avisos[0].voo + ' · ' + ({ cancelado: 'cancelado', horario: 'horário mudou', atraso: 'atrasado', portao: 'portão', desviado: 'desviado', sumiu: 'conferir', email: 'e-mail da companhia', conexao: 'conexão em risco' }[avisos[0].tipo] || 'aviso')
+      ? 'Meus Voos: ' + avisos[0].voo + ' · ' + ({ cancelado: 'cancelado', horario: 'horário mudou', atraso: 'atrasado', portao: 'portão', desviado: 'desviado', sumiu: 'conferir', email: 'e-mail da companhia', conexao: 'conexão em risco', checkin: 'check-in aberto', saida: 'hora de ir para o aeroporto', importado: 'voo novo do e-mail', completado: 'histórico completado' }[avisos[0].tipo] || 'aviso')
       : 'Meus Voos: ' + avisos.length + ' avisos';
     var corpo = avisos.map(function (a) { return (a.voo ? a.voo + ' · ' : '') + a.mensagem; }).join('\n\n')
       + '\n\nAbrir o app: ' + APP_URL + '#/proximos';

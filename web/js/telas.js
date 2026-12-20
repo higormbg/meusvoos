@@ -2,15 +2,15 @@
 // Cada tela devolve { html, depois(raiz) }: o HTML é montado de uma vez e "depois" liga o que
 // precisa de JavaScript (globo, larguras das barras, campos com sugestão).
 
-import { CONFIG } from './config.js?v=0.7.0';
-import { api } from './api.js?v=0.7.0';
-import { esc, icon, dataCurta, diaSemana, duracao, num, toast } from './ui.js?v=0.7.0';
+import { CONFIG } from './config.js?v=0.8.0';
+import { api } from './api.js?v=0.8.0';
+import { esc, icon, dataCurta, diaSemana, duracao, num, toast } from './ui.js?v=0.8.0';
 import {
   aero, buscarAeroportos, enriquecer, ordenarPorData, viagens, diasAte, estatisticas, paraGlobo, partesVoo,
   nomeAeronave, nomePais, STATUS, utcDe, dicaVoo, conexao, cidadeCasa, agruparViagens, ordenarTrechos,
   fusoTxt, difFuso, continente, offsetMin, pessoasDe, quemTxt, viajantes,
-} from './dados.js?v=0.7.0';
-import { criarGlobo } from './globo.js?v=0.7.0';
+} from './dados.js?v=0.8.0';
+import { criarGlobo } from './globo.js?v=0.8.0';
 
 let globoAtivo = null;
 export function limparTela() { if (globoAtivo) { globoAtivo.destruir(); globoAtivo = null; } }
@@ -115,11 +115,14 @@ function seletorAno(lista, atual, rota, sufixo = '') {
   return `<nav class="anos scroll" aria-label="Filtrar por ano">${['todos', ...lista].map((a) => `<a class="ano ${a === atual ? 'is-on' : ''}" ${a === atual ? 'aria-current="page"' : ''} href="#/${rota}/${encodeURIComponent(a)}${sufixo}">${a === 'todos' ? 'Todos' : esc(a)}</a>`).join('')}</nav>`;
 }
 
+const ICONE_AVISO = { checkin: 'ticket', saida: 'clock', importado: 'mail', completado: 'mail', email: 'mail', conexao: 'alert' };
+const ORIGEM_AVISO = { email: 'e-mail', lembrete: 'lembrete', api: 'API de voos' };
+
 function avisosHtml(avisos) {
   if (!avisos || !avisos.length) return '';
   const fmt = (iso) => { const d = new Date(iso); return Number.isNaN(+d) ? '' : d.toLocaleString('pt-BR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }); };
   return `<section class="bloco"><h2>Avisos recentes</h2><ul class="avisos">${avisos.slice(0, 6).map((a) => `
-    <li class="aviso aviso-${esc(a.tipo)}">${icon(a.fonte === 'email' ? 'mail' : 'alert')}<div><b>${esc(a.voo || 'Voo')}</b> ${esc(a.mensagem)}<span class="muted">${esc(fmt(a.quando))} · ${a.fonte === 'email' ? 'e-mail da companhia' : 'API de voos'}</span></div></li>`).join('')}</ul></section>`;
+    <li class="aviso aviso-${esc(a.tipo)}">${icon(ICONE_AVISO[a.tipo] || (a.fonte === 'email' ? 'mail' : 'alert'))}<div><b>${esc(a.voo || 'Voo')}</b> ${esc(a.mensagem)}<span class="muted">${esc(fmt(a.quando))} · ${esc(ORIGEM_AVISO[a.fonte] || 'API de voos')}</span></div></li>`).join('')}</ul></section>`;
 }
 
 // ---------- Próximos ----------
@@ -244,6 +247,7 @@ export async function telaPassaporte(ano = 'todos', pessoa = '') {
   return {
     html: `
       ${seletorAno(anos(todos), ano, 'passaporte', sufixo)}
+      ${anos(todos).length ? `<a class="retro-atalho" href="#/retro/${encodeURIComponent(ano === 'todos' ? anos(todos)[0] : ano)}${sufixo}">${icon('spark')}<span><b>Retrospectiva ${esc(ano === 'todos' ? anos(todos)[0] : ano)}</b><span class="muted">O seu ano em voos, para guardar e compartilhar</span></span>${icon('chevron', 'ico ico-sm')}</a>` : ''}
       ${nomes.length > 1 ? `<nav class="pessoas" aria-label="De quem">${['', ...nomes].map((n) => `<a class="pessoa ${n === pessoa ? 'is-on' : ''}" ${n === pessoa ? 'aria-current="page"' : ''} href="#/passaporte/${encodeURIComponent(ano)}${n ? `/${encodeURIComponent(n)}` : ''}">${n ? `${icon('user', 'ico ico-sm')}${esc(n)}` : `${icon('users', 'ico ico-sm')}Todos`}</a>`).join('')}</nav>` : ''}
       <div class="globo-caixa"><canvas id="globo" class="globo" aria-label="Globo com ${g.rotas.length} rotas voadas"></canvas><p class="globo-dica muted">Arraste para girar · pinça para aproximar</p></div>
       <div class="numeros">
@@ -439,7 +443,7 @@ export async function telaLista(tipo, valor, ano = 'todos', pessoa = '') {
   return {
     volta,
     html: `
-      <header class="lista-cab"><h1>${esc(titulo)}</h1>${sub ? `<p class="muted">${esc(sub)}</p>` : ''}</header>
+      <header class="lista-cab"><h1>${esc(titulo)}</h1>${sub ? `<p class="muted">${esc(sub)}</p>` : ''}${tipo === 'viagem' && voos.some((v) => v.conta && !v.passou) ? `<button class="btn btn-sec btn-peq" data-action="viagem-ics" data-id="${esc(valor)}">${icon('calendar')} Adicionar à agenda</button>` : ''}</header>
       ${g.rotas.length ? '<div class="globo-caixa globo-mini"><canvas id="globo" class="globo" aria-label="Mapa das rotas"></canvas></div>' : ''}
       <div class="minis">
         <div class="mini"><span class="muted">Voos</span><b>${num(feitos.length)}</b></div>
@@ -452,6 +456,104 @@ export async function telaLista(tipo, valor, ano = 'todos', pessoa = '') {
       if (c && g.rotas.length) globoAtivo = criarGlobo(c, g);
     },
   };
+}
+
+// ---------- Retrospectiva ----------
+
+export async function telaRetro(ano = '', pessoa = '') {
+  const d = await api.listar();
+  const todos = enriquecidos(d);
+  const nomes = viajantes(d.voos);
+  const feitos = todos.filter((v) => v.passou && v.conta);
+  const lista = anos(feitos);
+  const atual = String(new Date().getFullYear());
+  if (!ano) ano = lista.includes(atual) ? atual : lista[0] || atual;
+  const sufixo = pessoa ? `/${encodeURIComponent(pessoa)}` : '';
+  const doAno = (a) => feitos.filter((v) => v.ano === a && (!pessoa || v.pessoas.includes(pessoa)));
+  const voos = doAno(ano);
+  const navAnos = `<nav class="anos scroll" aria-label="Ano">${lista.map((a) => `<a class="ano ${a === ano ? 'is-on' : ''}" ${a === ano ? 'aria-current="page"' : ''} href="#/retro/${encodeURIComponent(a)}${sufixo}">${esc(a)}</a>`).join('')}</nav>`;
+  if (!voos.length) return { volta: '#/passaporte', html: `${navAnos}<div class="vazio">${icon('spark', 'ico ico-xl')}<h1>Nenhum voo em ${esc(ano)}</h1><p class="muted">Quando um voo deste ano acontecer, a retrospectiva aparece aqui.</p></div>` };
+
+  const e = estatisticas(voos);
+  const ant = estatisticas(doAno(String(Number(ano) - 1)));
+  const casa = cidadeCasa(todos);
+  const vgs = agruparViagens(todos, casa).filter((vg) => vg.inicio.slice(0, 4) === ano && vg.trechos.some((t) => t.passou && t.conta && (!pessoa || t.pessoas.includes(pessoa))));
+  const diasFora = vgs.reduce((s, vg) => s + (vg.dias > 1 ? vg.dias : 0), 0);
+  const antes = new Set(feitos.filter((v) => v.ano < ano).flatMap((v) => [v.o, v.d]).filter(Boolean).map((a) => `${a.cidade}|${a.pais}`));
+  const novas = [...new Set(voos.flatMap((v) => [v.o, v.d]).filter((a) => a && !antes.has(`${a.cidade}|${a.pais}`) && a.cidade !== casa).map((a) => a.cidade))];
+  const plural = (n, s1, p = `${s1}s`) => `${num(n)} ${n === 1 ? s1 : p}`;
+  const [cia, ciaN] = e.cias[0] || ['', 0];
+  const [aeroTop, aeroN] = e.aeroportos.find(([c]) => !(aero(c) && aero(c).cidade === casa)) || e.aeroportos[0] || ['', 0];
+  const mesTop = e.porMes.indexOf(Math.max(...e.porMes));
+  const dono = nomes[0];
+  const companhia = pessoa ? [] : nomes.slice(1).map((n) => [n, voos.filter((v) => v.pessoas.includes(n)).length]).filter(([, q]) => q);
+  const sozinho = !pessoa && dono ? voos.filter((v) => v.pessoas.length === 1 && v.pessoas[0] === dono).length : 0;
+  const comp = (a, b) => {
+    if (!b) return '';
+    const dif = a - b;
+    if (!dif) return `o mesmo número de voos de ${Number(ano) - 1}`;
+    return `${plural(Math.abs(dif), 'voo')} a ${dif > 0 ? 'mais' : 'menos'} que em ${Number(ano) - 1}`;
+  };
+  const g = paraGlobo(voos);
+  const resumo = `Meus voos em ${ano}${pessoa ? ` (${pessoa})` : ''}: ${plural(e.voos, 'voo')}, ${num(e.km)} km, ${diasHoras(e.horas * 60)} no ar, ${plural(e.paises.length, 'país', 'países')} e ${plural(vgs.length, 'viagem', 'viagens')}.${cia ? ` Companhia favorita: ${cia}.` : ''}`;
+  const card = (rotulo, valor, nota = '', href = '') => `<${href ? `a href="${href}"` : 'div'} class="retro-card"><span class="muted">${esc(rotulo)}</span><b>${valor}</b>${nota ? `<span class="muted">${esc(nota)}</span>` : ''}</${href ? 'a' : 'div'}>`;
+  const lst = (tipo, k) => `#/lista/${tipo}/${encodeURIComponent(k)}/${encodeURIComponent(ano)}${sufixo}`;
+  return {
+    volta: `#/passaporte/${encodeURIComponent(ano)}${sufixo}`,
+    html: `
+      ${navAnos}
+      ${nomes.length > 1 ? `<nav class="pessoas" aria-label="De quem">${['', ...nomes].map((n) => `<a class="pessoa ${n === pessoa ? 'is-on' : ''}" href="#/retro/${encodeURIComponent(ano)}${n ? `/${encodeURIComponent(n)}` : ''}">${n ? `${icon('user', 'ico ico-sm')}${esc(n)}` : `${icon('users', 'ico ico-sm')}Todos`}</a>`).join('')}</nav>` : ''}
+      <section class="retro-hero">
+        <span class="retro-ano">${esc(ano)}${pessoa ? ` · ${esc(pessoa)}` : ''}</span>
+        <b class="retro-grande">${num(e.voos)}</b><span>${e.voos === 1 ? 'voo' : 'voos'} · ${num(e.km)} km · ${esc(diasHoras(e.horas * 60))} no ar</span>
+        <span class="retro-sub">${e.voltas >= 0.05 ? `${num(e.voltas, 1)} ${e.voltas >= 2 ? 'voltas' : 'volta'} ao redor da Terra` : ''}${ant.voos ? `${e.voltas >= 0.05 ? ' · ' : ''}${esc(comp(e.voos, ant.voos))}` : ''}</span>
+      </section>
+      ${g.rotas.length ? '<div class="globo-caixa globo-mini"><canvas id="globo" class="globo" aria-label="Rotas do ano"></canvas></div>' : ''}
+      <div class="retro-grid">
+        ${card('Viagens', num(vgs.length), diasFora ? `${plural(diasFora, 'dia')} fora de casa` : '')}
+        ${card('Países', num(e.paises.length), e.paises.map(nomePais).slice(0, 4).join(', '))}
+        ${card('Cidades novas', num(novas.length), novas.slice(0, 4).join(', ') || 'só lugares conhecidos')}
+        ${card('Aeroportos', num(e.aeroportos.length), aeroTop ? `mais visitado: ${aeroTop} (${plural(aeroN, 'vez', 'vezes')})` : '', aeroTop ? lst('aeroporto', aeroTop) : '')}
+        ${cia ? card('Companhia favorita', esc(cia), `${plural(ciaN, 'voo')} · ${Math.round((ciaN / e.voos) * 100)}%`, lst('cia', cia)) : ''}
+        ${e.maisLongo ? card('Voo mais longo', esc(`${e.maisLongo.origem} → ${e.maisLongo.destino}`), `${num(e.maisLongo.km)} km · ${e.maisLongo.vooTxt}`, `#/voo/${encodeURIComponent(e.maisLongo.id)}`) : ''}
+        ${e.voos > 1 && Math.max(...e.porMes) > 1 ? card('Mês mais voado', esc(MESES_LONGOS[mesTop]), plural(e.porMes[mesTop], 'voo'), lst('mesano', `${ano}-${String(mesTop + 1).padStart(2, '0')}`)) : ''}
+        ${e.internacionais ? card('Internacionais', num(e.internacionais), `${plural(e.domesticos, 'nacional', 'nacionais')}`) : ''}
+      </div>
+      ${companhia.length || sozinho ? `<section class="bloco"><h2>Com quem</h2><div class="barras">${companhia.map(([n, q]) => `<a class="barra" href="${lst('quem', n)}"><span class="barra-nome">${icon('users', 'ico ico-sm')} Com ${esc(n)}</span><span class="barra-trilho"><span class="barra-cheia" data-w="${(q / e.voos) * 100}"></span></span><span class="barra-valor">${num(q)}</span></a>`).join('')}${sozinho ? `<div class="barra"><span class="barra-nome">${icon('user', 'ico ico-sm')} Só ${esc(dono)}</span><span class="barra-trilho"><span class="barra-cheia" data-w="${(sozinho / e.voos) * 100}"></span></span><span class="barra-valor">${num(sozinho)}</span></div>` : ''}</div></section>` : ''}
+      ${vgs.length ? `<section class="bloco"><h2>As viagens</h2><div class="etiquetas">${vgs.map((vg) => `<a class="etiqueta" href="#/lista/viagem/${encodeURIComponent(vg.id)}">${esc(vg.titulo)} · ${esc(MESES_CURTOS[Number(vg.inicio.slice(5, 7)) - 1])}</a>`).join('')}</div></section>` : ''}
+      <button class="btn btn-pri" data-action="retro-compartilhar" data-texto="${esc(resumo)}">${icon('share')} Compartilhar</button>`,
+    depois(raiz) {
+      raiz.querySelectorAll('[data-w]').forEach((el) => { el.style.width = `${Math.max(2, Number(el.dataset.w))}%`; });
+      const c = raiz.querySelector('#globo');
+      if (c && g.rotas.length) globoAtivo = criarGlobo(c, g);
+    },
+  };
+}
+
+/** Arquivo de agenda (.ics) com os voos de uma viagem: abre no Calendário do aparelho. */
+export async function icsDaViagem(id) {
+  const d = await api.listar();
+  const todos = enriquecidos(d);
+  const vg = agruparViagens(todos, cidadeCasa(todos)).find((x) => x.id === id);
+  if (!vg) throw new Error('Viagem não encontrada.');
+  const z = (ms) => new Date(ms).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+  const txt = (x) => String(x).replace(/\\/g, '\\\\').replace(/[;,]/g, (c) => `\\${c}`).replace(/\n/g, '\\n');
+  const linhas = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Meus Voos//PT-BR', 'METHOD:PUBLISH'];
+  vg.trechos.filter((v) => v.conta).forEach((v) => {
+    linhas.push('BEGIN:VEVENT', `UID:${v.id}@meusvoos`, `DTSTAMP:${z(Date.now())}`);
+    if (v.depUtc) linhas.push(`DTSTART:${z(v.depUtc)}`, `DTEND:${z(v.arrUtc && v.arrUtc > v.depUtc ? v.arrUtc : v.depUtc + 2 * 3600e3)}`);
+    else linhas.push(`DTSTART;VALUE=DATE:${v.data.replace(/-/g, '')}`);
+    linhas.push(`SUMMARY:${txt(`✈ ${v.vooTxt} ${v.origem} → ${v.destino}`)}`,
+      `DESCRIPTION:${txt([`${v.vooTxt} · ${v.origem} ${v.partida || ''} → ${v.destino} ${v.chegada || ''} (hora local)`, v.reserva ? `Localizador: ${v.reserva}` : '', `${location.origin}${location.pathname}#/voo/${v.id}`].filter(Boolean).join('\n'))}`,
+      `LOCATION:${txt(v.o ? `${v.o.cidade} (${v.origem})` : v.origem)}`, 'END:VEVENT');
+  });
+  linhas.push('END:VCALENDAR');
+  const blob = new Blob([`${linhas.join('\r\n')}\r\n`], { type: 'text/calendar;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = `${vg.titulo.replace(/[^\p{L}\p{N} _-]/gu, '').trim() || 'viagem'}.ics`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 30e3);
 }
 
 // ---------- Cadastro ----------
@@ -724,6 +826,23 @@ export async function telaMais() {
   return {
     html: `
       <section class="bloco"><h2>Avisos no celular</h2>${pushHtml}<p class="fine muted">Os detalhes também chegam por e-mail.</p></section>
+      <section class="bloco"><h2>Lembretes</h2>
+        <ul class="lista-info">
+          <li>${icon('ticket')}<span><b>Check-in aberto</b><span class="muted">LATAM e GOL abrem 48 h antes, Azul 72 h, outras 24 h. Um aviso por viagem, com as conexões.</span></span></li>
+          <li>${icon('clock')}<span><b>Hora de ir para o aeroporto</b><span class="muted">3 h antes em voo nacional, 4 h em internacional.</span></span></li>
+        </ul>
+        <p class="fine muted">${d.lembretes === false ? 'Desligados na API (propriedade LEMBRETES).' : 'Chegam como os outros avisos: no celular e por e-mail.'}</p>
+      </section>
+      <section class="bloco"><h2>Agenda do iPhone</h2>
+        <p class="muted">Os voos aparecem no app Calendário, na hora local de cada aeroporto, e se atualizam sozinhos.</p>
+        <div class="acoes"><button class="btn btn-pri" data-action="agenda-assinar">${icon('calendar')} Assinar</button><button class="btn" data-action="agenda-copiar">${icon('copy')} Copiar link</button></div>
+        <p class="fine muted">No Google Agenda: Outras agendas › Do URL, e cole o link. Quem tiver o link vê os voos; <button class="link" data-action="agenda-trocar">trocar o link</button> desliga o antigo.</p>
+      </section>
+      <section class="bloco"><h2>Reservas pelo Gmail</h2>
+        <p class="muted">A cada 6 h o app lê no seu Gmail as confirmações de companhias e agências e cadastra os voos novos sozinho. E-mails encaminhados para você também valem, e completam o número de voos antigos.</p>
+        <p class="fine muted">${d.gmail && d.gmail.ultimo ? `Última leitura: ${esc(new Date(d.gmail.ultimo).toLocaleString('pt-BR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }))}. ` : ''}Para um e-mail antigo, encaminhe para o seu Gmail ou aplique o marcador "meusvoos".</p>
+      </section>
+      <a class="retro-atalho" href="#/retro">${icon('spark')}<span><b>Retrospectiva</b><span class="muted">O seu ano em voos</span></span>${icon('chevron', 'ico ico-sm')}</a>
       <section class="bloco"><h2>API de voos este mês</h2>
         <div class="painel"><div class="barra"><span class="barra-nome">${num(uso.unidades || 0)} de ${num(uso.limite || 0)} ${esc(uso.rotulo || 'unidades')}</span><span class="barra-trilho"><span class="barra-cheia" data-w="${pct}"></span></span></div></div>
         <p class="fine muted">Plano grátis${uso.fornecedor && uso.fornecedor !== 'demo' ? ` (${esc(uso.fornecedor)})` : ''}, sem cartão. ${uso.fornecedor === 'aerodatabox' ? 'O app espaça as consultas: semanal quando falta muito, de hora em hora no dia do voo.' : 'A API acompanha o voo a partir da véspera, de hora em hora perto da partida. Cancelamentos com antecedência chegam pelos e-mails da companhia.'} O app para sozinho antes do limite.</p>

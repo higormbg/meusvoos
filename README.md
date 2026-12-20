@@ -15,7 +15,10 @@ Custo zero: GitHub Pages, Google Apps Script e plano grátis (sem cartão) de um
 | Dados | Google Sheets (privado) | Abas Voos, Avisos e Auditoria. |
 | Monitor | Apps Script, gatilho de hora em hora | Consulta a API de voos no ritmo certo e avisa quando muda algo. |
 | E-mails das companhias | Apps Script, gatilho a cada 6 h | Lê (só leitura) e-mails de alteração/cancelamento e cruza com os voos. |
-| Avisos | Web Push (sem conteúdo) + e-mail | Mesmo esquema do Minhas Despesas. |
+| Reservas pelo Gmail | Apps Script, junto com os e-mails | Lê confirmações de companhias e agências (e encaminhadas, ou com o marcador `meusvoos`), cadastra voos futuros e completa números de voos antigos (`Reservas.gs`). |
+| Lembretes | Apps Script, no monitor | Check-in aberto (LATAM/GOL 48 h, Azul 72 h, outras 24 h) e hora de ir para o aeroporto (3 h nacional, 4 h internacional) (`Lembretes.gs`). |
+| Agenda | Apps Script, `GET ?cal=<token>` | Calendário iCalendar para assinar no iPhone ou no Google Agenda (`Agenda.gs`). |
+| Avisos | Web Push (sem conteúdo) + e-mail | O app monta o texto da notificação no aparelho, pedindo os últimos avisos à API. |
 
 ### Ritmo das consultas (para caber no plano grátis)
 

@@ -50,6 +50,8 @@ function lerEmails() {
       }
     });
     p.setProperty('GMAIL_VISTOS', JSON.stringify(vistos.slice(-300)));
+    // Reservas novas (Reservas.gs): cadastra voos e completa o histórico.
+    try { avisos = avisos.concat(importarReservas_()); } catch (e) { console.warn('Importar reservas: ' + e.message); }
   } finally {
     lock.releaseLock();
   }
@@ -61,17 +63,35 @@ function lerMensagem_(id) {
   var m = Gmail.Users.Messages.get('me', id, { format: 'full' });
   var cab = {};
   ((m.payload && m.payload.headers) || []).forEach(function (h) { cab[str_(h.name).toLowerCase()] = str_(h.value); });
-  var partes = [];
+  var texto = [], html = [];
   (function andar(pt) {
     if (!pt) return;
     if (pt.body && pt.body.data && /^text\/(plain|html)/.test(str_(pt.mimeType))) {
       var bytes = typeof pt.body.data === 'string' ? Utilities.base64DecodeWebSafe(pt.body.data) : pt.body.data;
       var txt = Utilities.newBlob(bytes).getDataAsString('UTF-8');
-      partes.push(/html/.test(pt.mimeType) ? txt.replace(/<style[\s\S]*?<\/style>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ') : txt);
+      (/html/.test(pt.mimeType) ? html : texto).push(/html/.test(pt.mimeType) ? htmlParaTexto_(txt) : txt);
     }
     (pt.parts || []).forEach(andar);
   })(m.payload);
-  return { assunto: cab.subject || '', de: cab.from || '', texto: partes.join('\n') || str_(m.snippet) };
+  // Texto simples quando ele tem conteúdo; senão o HTML convertido (algumas companhias mandam o texto quase vazio).
+  var simples = texto.join('\n'), convertido = html.join('\n');
+  var corpo = simples.replace(/\s+/g, '').length >= 300 || !convertido ? simples : convertido;
+  return { assunto: cab.subject || '', de: cab.from || '', texto: corpo || str_(m.snippet) };
+}
+
+/** HTML de e-mail → texto com quebras de linha onde havia blocos. */
+function htmlParaTexto_(h) {
+  var ent = { nbsp: ' ', amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", aacute: 'á', eacute: 'é', iacute: 'í', oacute: 'ó', uacute: 'ú',
+    atilde: 'ã', otilde: 'õ', acirc: 'â', ecirc: 'ê', ocirc: 'ô', ccedil: 'ç', agrave: 'à', Aacute: 'Á', Eacute: 'É', Ccedil: 'Ç', Atilde: 'Ã' };
+  return str_(h)
+    .replace(/<(style|script|head)[\s\S]*?<\/\1>/gi, ' ')
+    .replace(/<br\s*\/?>|<\/(p|div|tr|td|th|li|h\d|table|section)>/gi, '\n')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&#(\d+);/g, function (_, n) { return String.fromCharCode(Number(n)); })
+    .replace(/&#x([0-9a-f]+);/gi, function (_, n) { return String.fromCharCode(parseInt(n, 16)); })
+    .replace(/&([a-z]+);/gi, function (x, n) { return ent[n] !== undefined ? ent[n] : x; })
+    .replace(/[ \t]+/g, ' ')
+    .replace(/\n\s*\n+/g, '\n');
 }
 
 function ciaDoDominio_(dom) {

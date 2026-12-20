@@ -63,7 +63,7 @@ p { text-wrap: pretty; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 
 /* Superfície: o "cartão" de todo o app (uma regra só) */
-.trecho, .numero, .recorde, .barras, .painel, .campos, .mini, .aviso, .busca, .btn, .btn-redondo, .cia, .f input, .f select, .f textarea {
+.trecho, .numero, .recorde, .barras, .painel, .campos, .mini, .aviso, .busca, .btn, .btn-redondo, .cia, .f input, .f select, .f textarea, .retro-card, .retro-atalho {
   background: var(--surface); border: 1px solid var(--border);
 }
 /* Toque: retorno visual nos itens clicáveis */
@@ -156,7 +156,7 @@ body.is-login .tabbar, body.is-login .topbar { display: none; }
 .aviso .muted { display: block; font-size: 12.5px; margin-top: 2px; }
 .aviso-cancelado .ico { color: var(--bad); }
 .aviso-horario .ico, .aviso-atraso .ico, .aviso-email .ico, .aviso-conexao .ico { color: var(--warn); }
-.aviso-portao .ico { color: var(--accent); }
+.aviso-portao .ico, .aviso-checkin .ico, .aviso-saida .ico, .aviso-importado .ico, .aviso-completado .ico { color: var(--accent); }
 
 /* Viagem: etiqueta de ida e volta, partes e cabeçalho */
 .tag { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: var(--r-pill); font-size: 11.5px; font-weight: 750; letter-spacing: .02em; text-transform: uppercase; }
@@ -285,3 +285,33 @@ a.barra { min-height: 36px; margin: -4px -8px; padding: 4px 8px; border-radius: 
 .sugestoes:empty { display: none; }
 .sug { text-align: left; border: 0; border-bottom: 1px solid var(--border); background: transparent; padding: 10px var(--s3); font-size: 14px; color: var(--ink); min-height: var(--tap); cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .erro { color: var(--bad); font-weight: 600; margin: 0; }
+
+/* Lembretes, agenda e Gmail (aba Mais) */
+.lista-info { list-style: none; margin: 0 0 var(--s2); padding: 0; display: grid; gap: var(--s3); }
+.lista-info li { display: flex; gap: var(--s3); align-items: flex-start; }
+.lista-info li > .ico { color: var(--accent); flex: none; margin-top: 2px; }
+.lista-info b { display: block; }
+.lista-info .muted { display: block; font-size: var(--t-footnote); }
+button.link { background: none; border: 0; padding: 0; color: var(--accent); font: inherit; text-decoration: underline; cursor: pointer; }
+.btn-peq { min-height: 40px; width: auto; margin-top: var(--s3); font-size: var(--t-footnote); }
+
+/* Retrospectiva */
+.retro-atalho { display: flex; align-items: center; gap: var(--s3); padding: 14px var(--s4); border-radius: var(--r-lg); margin: 0 0 var(--s4); }
+.retro-atalho > .ico:first-child { color: var(--accent); width: 26px; height: 26px; flex: none; }
+.retro-atalho > span { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.retro-atalho .muted { font-size: var(--t-footnote); }
+.retro-atalho:active { transform: scale(.98); }
+.retro-hero { display: flex; flex-direction: column; gap: 2px; padding: var(--s6) var(--s5); margin-bottom: var(--s3); border-radius: var(--r-lg); color: var(--accent-ink);
+  background: linear-gradient(140deg, var(--accent), color-mix(in srgb, var(--accent) 55%, #7b4dff)); }
+.retro-ano { font-size: var(--t-footnote); font-weight: 700; letter-spacing: .08em; text-transform: uppercase; opacity: .85; }
+.retro-grande { font-size: 64px; font-weight: 800; letter-spacing: -0.03em; line-height: 1; margin-top: var(--s2); }
+.retro-hero > span:not(.retro-ano) { font-size: var(--t-body); font-weight: 600; }
+.retro-hero .retro-sub { font-size: var(--t-footnote); font-weight: 500; opacity: .9; margin-top: var(--s2); }
+.retro-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s2); margin: var(--s3) 0 var(--s4); }
+.retro-card { display: flex; flex-direction: column; gap: 2px; padding: 14px; border-radius: var(--r-lg); min-width: 0; }
+.retro-card b { font-size: 24px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.15; overflow-wrap: anywhere; }
+.retro-card .muted { font-size: 12.5px; }
+a.retro-card { cursor: pointer; }
+a.retro-card:active { transform: scale(.98); }
+.retro-grid + .bloco, .retro-grid ~ .btn-pri { margin-top: var(--s2); }
+main > .btn-pri:last-child, #view > .btn-pri:last-child { width: 100%; margin: var(--s2) 0 var(--s6); }

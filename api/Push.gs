@@ -6,8 +6,9 @@
  * segue o padrão Web Push com VAPID: cada notificação leva um token assinado em ES256 (curva
  * P-256). O Apps Script não tem ECDSA pronto, então a assinatura é feita aqui, com BigInt.
  *
- * Privacidade: a notificação vai SEM conteúdo (sem payload): o texto fixo fica no app
- * (service worker) e nenhum valor passa pelo serviço de push da Apple ou do Google.
+ * Privacidade: a notificação vai SEM conteúdo (sem payload). Ao receber, o app (service worker)
+ * pede à API os últimos avisos com a sessão do aparelho e monta o texto ali; nenhum valor passa
+ * pelo serviço de push da Apple ou do Google.
  * As chaves VAPID nascem aqui na primeira vez e ficam só nas propriedades do script; os
  * endereços de entrega (endpoints) também, nunca na planilha nem no repositório.
  */
@@ -176,7 +177,18 @@ function handlePushCancelar_(params, email) {
 
 function handlePushTeste_(params, email) {
   var xs = lerAssinaturas_().filter(function (s) { return s.email === email; });
+  try { CacheService.getScriptCache().put('PUSH_TESTE', String(Date.now()), 300); } catch (e) { /* sem cache: aviso genérico */ }
   return { enviados: enviarPush_(xs) };
+}
+
+/**
+ * Texto da notificação. O push chega sem conteúdo; o app (service worker), já com a sessão,
+ * pede os últimos avisos e mostra o texto no aparelho. Nada sobre os voos passa pela Apple/Google.
+ */
+function handleAvisosUltimos_() {
+  var teste = '';
+  try { teste = CacheService.getScriptCache().get('PUSH_TESTE') || ''; } catch (e) { teste = ''; }
+  return { avisos: ultimosAvisos_(5), teste: teste ? new Date(Number(teste)).toISOString() : '' };
 }
 
 /** Manda uma notificação (sem conteúdo) a cada aparelho. Endereço que expirou sai da lista. */

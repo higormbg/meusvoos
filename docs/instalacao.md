@@ -64,3 +64,11 @@ O `.clasprc.json` dá acesso aos seus projetos do Apps Script: guarde só no seg
 ## 6. Mais de uma pessoa
 
 Em **Propriedades do script**, `ALLOWED_EMAILS` recebe os e-mails separados por vírgula. Cada pessoa entra com a própria conta Google e liga os avisos no próprio celular. Para os avisos por e-mail irem para mais de uma pessoa, preencha `ALERT_EMAIL` também com os e-mails separados por vírgula.
+
+## 7. Reservas, lembretes e agenda (versão 0.8)
+
+Nada a configurar: depois da publicação automática, a próxima leitura do Gmail (a cada 6 h) já cadastra reservas novas, e o monitor (de hora em hora) manda os lembretes.
+
+- **Reservas antigas de outra pessoa** (por exemplo, quem viaja junto): ela encaminha o e-mail da companhia ou da agência para o Gmail do dono do app. Se o assunto não tiver "Fwd"/"Enc", aplique o marcador `meusvoos` no e-mail.
+- **Agenda do iPhone**: no app, Mais › Agenda do iPhone › Assinar. No Google Agenda, Copiar link e colar em Outras agendas › Do URL.
+- Propriedades opcionais: `GMAIL_IMPORTAR = 0` (desliga o cadastro pelo e-mail), `LEMBRETES = 0`, `SAIDA_NACIONAL` e `SAIDA_INTERNACIONAL` (horas antes do voo para o lembrete de saída; padrão 3 e 4).

@@ -4,7 +4,9 @@
  *   SPREADSHEET_ID     ID da planilha "Meus Voos" (o trecho da URL entre /d/ e /edit)
  *   AVS_KEY            chave do Aviationstack Free (e/ou ADB_KEY do AeroDataBox)
  * Opcionais: ALLOWED_EMAILS (padrão: só o dono), ALERT_EMAIL, GOOGLE_CLIENT_ID, FORNECEDOR,
- * ADB_VIA, LIMITE_aviationstack, LIMITE_aerodatabox, GMAIL_MONITOR (0 desliga).
+ * ADB_VIA, LIMITE_aviationstack, LIMITE_aerodatabox, GMAIL_MONITOR (0 desliga todo o Gmail),
+ * GMAIL_IMPORTAR (0 desliga só o cadastro pelo e-mail), LEMBRETES (0 desliga check-in e saída),
+ * SAIDA_NACIONAL e SAIDA_INTERNACIONAL (horas antes do voo para o lembrete de saída: 3 e 4).
  */
 
 function configurar() {
@@ -19,7 +21,7 @@ function configurar() {
   if (!p.getProperty('SESSION_VERSION')) p.setProperty('SESSION_VERSION', '1');
 
   // Abas e formato texto (evita o Sheets converter datas e horários).
-  aba_('Voos', COLS).getRange('A:AC').setNumberFormat('@');
+  aba_('Voos', COLS).getRange('A:AD').setNumberFormat('@');
   aba_('Avisos', COLS_AVISOS);
   aba_('Auditoria', COLS_AUDITORIA);
 

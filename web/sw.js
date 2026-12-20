@@ -2,7 +2,9 @@
 // Nunca guarda respostas da API.
 
 // Mantenha igual a CONFIG.VERSION (js/config.js). Mudar este valor publica uma versão nova.
-const VERSION = 'mv-0.7.0';
+const VERSION = 'mv-0.8.0';
+// Sessão do aparelho (o app grava aqui) para buscar o texto do aviso quando chega um push.
+const SESSAO = 'mv-sessao';
 const SHELL = [
   './', './index.html', './manifest.webmanifest', './css/app.css', './fonts/inter.woff2',
   './js/app.js', './js/telas.js', './js/dados.js', './js/globo.js', './js/api.js', './js/ui.js', './js/config.js', './js/demo.js',
@@ -23,7 +25,7 @@ self.addEventListener('install', (event) => {
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(caches.keys()
-    .then((keys) => Promise.all(keys.filter((k) => k !== VERSION).map((k) => caches.delete(k))))
+    .then((keys) => Promise.all(keys.filter((k) => k !== VERSION && k !== SESSAO).map((k) => caches.delete(k))))
     .then(() => self.clients.claim()));
 });
 
@@ -33,16 +35,54 @@ self.addEventListener('fetch', (event) => {
   event.respondWith(caches.open(VERSION).then(async (cache) => (await cache.match(event.request, { ignoreSearch: true })) || fetch(event.request)));
 });
 
-// Aviso de mudança em voo (Web Push). Chega sem conteúdo, de propósito: nada sobre os voos passa
-// pelo serviço de push da Apple/Google. Os detalhes estão no app e no e-mail.
+// Aviso (Web Push). Chega sem conteúdo, de propósito: nada sobre os voos passa pelo serviço de push
+// da Apple/Google. Aqui, com a sessão do aparelho, o app pede à API os últimos avisos e monta o texto.
+const TITULOS = {
+  cancelado: 'Voo cancelado', horario: 'Horário mudou', atraso: 'Voo atrasado', portao: 'Portão do voo', desviado: 'Voo desviado',
+  sumiu: 'Confira seu voo', email: 'E-mail da companhia', conexao: 'Conexão em risco', checkin: 'Check-in aberto',
+  saida: 'Hora de ir para o aeroporto', importado: 'Voo novo pelo e-mail', completado: 'Histórico completado',
+};
+
+async function avisosRecentes() {
+  try {
+    const cache = await caches.open(SESSAO);
+    const r = await cache.match('./__sessao');
+    if (!r) return null;
+    const { api, s } = await r.json();
+    if (!api || !s) return null;
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), 7000);
+    const res = await fetch(api, {
+      method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, redirect: 'follow', signal: ctrl.signal,
+      body: JSON.stringify({ action: 'avisos.ultimos', params: {}, session: s }),
+    });
+    clearTimeout(t);
+    const d = await res.json();
+    if (!d.ok) return null;
+    if (typeof d.session === 'string' && d.session.length < 2048) await cache.put('./__sessao', new Response(JSON.stringify({ api, s: d.session })));
+    const agora = Date.now();
+    const avisos = (d.result.avisos || []).filter((a) => agora - Date.parse(a.quando) < 2 * 3600e3);
+    const teste = d.result.teste && agora - Date.parse(d.result.teste) < 5 * 60e3 && !(avisos[0] && Date.parse(avisos[0].quando) > Date.parse(d.result.teste));
+    return { avisos, teste };
+  } catch { return null; }
+}
+
 self.addEventListener('push', (event) => {
-  event.waitUntil(self.registration.showNotification('Meus Voos', {
-    body: 'Mudança em um dos seus voos. Toque para ver.',
-    icon: './assets/icons/icon-192.png',
-    badge: './assets/icons/icon-192.png',
-    tag: 'voo',
-    data: { url: './#/proximos' },
-  }));
+  event.waitUntil((async () => {
+    const r = await avisosRecentes();
+    const a = r && !r.teste && r.avisos[0];
+    const titulo = r && r.teste ? 'Meus Voos' : a ? (TITULOS[a.tipo] || 'Meus Voos') : 'Meus Voos';
+    const corpo = r && r.teste ? 'Teste: os avisos estão chegando neste aparelho.'
+      : a ? `${a.voo ? `${a.voo} · ` : ''}${a.mensagem}${r.avisos.length > 1 ? ` (+${r.avisos.length - 1} aviso${r.avisos.length > 2 ? 's' : ''})` : ''}`
+        : 'Novidade nos seus voos. Toque para ver.';
+    await self.registration.showNotification(titulo, {
+      body: corpo.slice(0, 240),
+      icon: './assets/icons/icon-192.png',
+      badge: './assets/icons/icon-192.png',
+      tag: a ? `${a.tipo}-${a.id || a.voo}` : 'voo',
+      data: { url: a && a.id ? `./#/voo/${encodeURIComponent(a.id)}` : './#/proximos' },
+    });
+  })());
 });
 
 self.addEventListener('notificationclick', (event) => {

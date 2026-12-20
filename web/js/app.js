@@ -1,12 +1,12 @@
 // Casco do app: login, roteador e eventos. As telas ficam em telas.js.
 
-import { CONFIG } from './config.js?v=0.7.0';
-import { api } from './api.js?v=0.7.0';
-import { esc, icon, toast } from './ui.js?v=0.7.0';
-import { carregarAeroportos } from './dados.js?v=0.7.0';
+import { CONFIG } from './config.js?v=0.8.0';
+import { api } from './api.js?v=0.8.0';
+import { esc, icon, toast } from './ui.js?v=0.8.0';
+import { carregarAeroportos } from './dados.js?v=0.8.0';
 import {
-  telaProximos, telaHistorico, telaPassaporte, telaVoo, telaForm, telaMais, telaLista, limparTela, dicaAero, buscarVooNoForm, ligarPush, desligarPush, preencherDoHistorico, dicaNoVoo, aoMudarVoo, ajustarHorarios,
-} from './telas.js?v=0.7.0';
+  telaProximos, telaHistorico, telaPassaporte, telaVoo, telaForm, telaMais, telaLista, telaRetro, icsDaViagem, limparTela, dicaAero, buscarVooNoForm, ligarPush, desligarPush, preencherDoHistorico, dicaNoVoo, aoMudarVoo, ajustarHorarios,
+} from './telas.js?v=0.8.0';
 
 // Não abre dentro de moldura de outro site (proteção contra clickjacking; o GitHub Pages não
 // permite o cabeçalho frame-ancestors).
@@ -30,8 +30,8 @@ const ABAS = [
   { rota: 'passaporte', txt: 'Passaporte', ico: 'globe' },
   { rota: 'mais', txt: 'Mais', ico: 'more' },
 ];
-const TITULOS = { proximos: 'Próximos', historico: 'Histórico', passaporte: 'Passaporte', mais: 'Mais', voo: 'Voo', novo: 'Novo voo', editar: 'Editar voo', lista: 'Voos' };
-const SUB = ['voo', 'novo', 'editar', 'lista'];
+const TITULOS = { proximos: 'Próximos', historico: 'Histórico', passaporte: 'Passaporte', mais: 'Mais', voo: 'Voo', novo: 'Novo voo', editar: 'Editar voo', lista: 'Voos', retro: 'Retrospectiva' };
+const SUB = ['voo', 'novo', 'editar', 'lista', 'retro'];
 
 function rota() {
   const partes = (location.hash.replace(/^#\/?/, '') || 'proximos').split('/').map(decodeURIComponent);
@@ -71,6 +71,7 @@ async function render() {
     else if (nome === 'editar') t = await telaForm(arg);
     else if (nome === 'mais') t = await telaMais();
     else if (nome === 'lista') t = await telaLista(arg, arg2, arg3 || 'todos', arg4);
+    else if (nome === 'retro') t = await telaRetro(arg, arg2);
     else t = await telaProximos();
     if (meu !== renderId) return;
     $view.dataset.rota = nome;
@@ -148,6 +149,28 @@ const ACOES = {
   'push-ligar': async () => { try { await ligarPush(); toast('Avisos ligados.'); render(); } catch (e) { toast(e.message || 'Não deu para ligar os avisos.'); } },
   'push-desligar': async () => { await desligarPush(); toast('Avisos desligados.'); render(); },
   'push-teste': async () => { try { const r = await api.push('teste'); toast(r.enviados ? 'Teste enviado.' : 'Nenhum aparelho recebeu.'); } catch (e) { toast(e.message); } },
+  'agenda-assinar': async (el) => {
+    el.disabled = true;
+    try { const l = await api.agenda(); location.href = l.webcal; } catch (e) { toast(e.message); } finally { el.disabled = false; }
+  },
+  'agenda-copiar': async () => {
+    try {
+      const l = await api.agenda();
+      try { await navigator.clipboard.writeText(l.https); toast('Link da agenda copiado.'); } catch { window.prompt('Copie o link da agenda:', l.https); }
+    } catch (e) { toast(e.message); }
+  },
+  'agenda-trocar': async () => {
+    if (!window.confirm('Trocar o link da agenda? O link antigo para de funcionar e você precisa assinar de novo.')) return;
+    try { await api.agenda(true); toast('Link trocado. Assine a agenda de novo.'); } catch (e) { toast(e.message); }
+  },
+  'viagem-ics': async (el) => { try { await icsDaViagem(el.dataset.id); } catch (e) { toast(e.message); } },
+  'retro-compartilhar': async (el) => {
+    const texto = el.dataset.texto;
+    try {
+      if (navigator.share) await navigator.share({ title: 'Meus Voos', text: texto });
+      else { await navigator.clipboard.writeText(texto); toast('Resumo copiado.'); }
+    } catch (e) { if (e && e.name !== 'AbortError') toast('Não deu para compartilhar.'); }
+  },
   // Sair também desliga os avisos deste aparelho: ele deixa de estar ligado à conta.
   sair: async () => { if (api.mode === 'live') await desligarPush().catch(() => {}); await api.logout(); location.hash = '#/proximos'; render(); },
 };

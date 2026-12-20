@@ -3,6 +3,7 @@
  * Implantação: Executar como "Eu" e acesso "Qualquer pessoa". A proteção NÃO depende disso:
  * toda ação, exceto auth.login, exige sessão válida e e-mail na lista de acesso.
  * Gmail e o monitor rodam só por gatilho de tempo; nenhuma ação da API web lê e-mails.
+ * GET só serve a agenda (?cal=<token secreto>, Agenda.gs); qualquer outro GET dá erro.
  */
 
 var PUBLIC_ACTIONS = { 'auth.login': true };
@@ -33,6 +34,8 @@ function handlers_() {
     'push.assinar': handlePushAssinar_,
     'push.cancelar': handlePushCancelar_,
     'push.teste': handlePushTeste_,
+    'avisos.ultimos': handleAvisosUltimos_,
+    'agenda.link': handleAgendaLink_,
   };
 }
 
@@ -66,7 +69,11 @@ function doPost(e) {
   }
 }
 
-function doGet() {
+function doGet(e) {
+  var cal = e && e.parameter ? str_(e.parameter.cal) : '';
+  if (cal) {
+    try { return agendaGet_(cal); } catch (err) { return ContentService.createTextOutput('Erro').setMimeType(ContentService.MimeType.TEXT); }
+  }
   return json_({ ok: false, error: 'METHOD_NOT_ALLOWED', message: 'Use POST.' });
 }
 
