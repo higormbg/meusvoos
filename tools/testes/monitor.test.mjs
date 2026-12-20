@@ -194,6 +194,13 @@ test('edição: voo cancelado trocado por outro volta a Programado e zera o acom
   assert.equal(w.status, 'cancelado'); assert.equal(w.api_status, 'Canceled');
 });
 
+test('quem voou: nomes separados por vírgula, sem espaços sobrando', () => {
+  const { ctx } = ambiente([]);
+  assert.equal(ctx.validarVoo_({ voo: 'LA 9001', data: '2099-06-12', quem: ' Ana ,Beto,, ' }).quem, 'Ana, Beto');
+  assert.equal(ctx.validarVoo_({ voo: 'LA 9001', data: '2099-06-12' }).quem, '');
+  assert.equal(ctx.seguro_(ctx.validarVoo_({ voo: 'LA 9001', data: '2099-06-12', quem: '=Ana' }).quem), "'=Ana");
+});
+
 test('fuso: hora local de cada aeroporto vira UTC certo (com horário de verão)', () => {
   const { ctx } = ambiente([]);
   assert.equal(ctx.utcLocal_('2030-06-12', '17:50', 'America/Sao_Paulo'), '2030-06-12T20:50:00.000Z');

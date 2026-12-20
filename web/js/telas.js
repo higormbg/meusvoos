@@ -2,15 +2,15 @@
 // Cada tela devolve { html, depois(raiz) }: o HTML é montado de uma vez e "depois" liga o que
 // precisa de JavaScript (globo, larguras das barras, campos com sugestão).
 
-import { CONFIG } from './config.js?v=0.6.0';
-import { api } from './api.js?v=0.6.0';
-import { esc, icon, dataCurta, diaSemana, duracao, num, toast } from './ui.js?v=0.6.0';
+import { CONFIG } from './config.js?v=0.7.0';
+import { api } from './api.js?v=0.7.0';
+import { esc, icon, dataCurta, diaSemana, duracao, num, toast } from './ui.js?v=0.7.0';
 import {
   aero, buscarAeroportos, enriquecer, ordenarPorData, viagens, diasAte, estatisticas, paraGlobo, partesVoo,
   nomeAeronave, nomePais, STATUS, utcDe, dicaVoo, conexao, cidadeCasa, agruparViagens, ordenarTrechos,
-  fusoTxt, difFuso, continente, offsetMin,
-} from './dados.js?v=0.6.0';
-import { criarGlobo } from './globo.js?v=0.6.0';
+  fusoTxt, difFuso, continente, offsetMin, pessoasDe, quemTxt, viajantes,
+} from './dados.js?v=0.7.0';
+import { criarGlobo } from './globo.js?v=0.7.0';
 
 let globoAtivo = null;
 export function limparTela() { if (globoAtivo) { globoAtivo.destruir(); globoAtivo = null; } }
@@ -38,6 +38,11 @@ function chips(v) {
     .filter(Boolean).map((c) => `<span class="chip">${esc(c)}</span>`).join('');
 }
 
+/** Quem voou: ícone de uma ou duas pessoas e os nomes. */
+const quemChip = (lista) => (lista && lista.length ? `<span class="quem">${icon(lista.length > 1 ? 'users' : 'user', 'ico ico-sm')}${esc(quemTxt(lista))}</span>` : '');
+/** Pessoas de uma viagem inteira (todos os trechos válidos). */
+const pessoasViagem = (vg) => { const s = []; vg.trechos.filter((t) => t.conta).forEach((t) => t.pessoas.forEach((p) => { if (!s.includes(p)) s.push(p); })); return s; };
+
 const tagParte = (p) => (p ? `<span class="tag tag-${p === 'Ida' ? 'ida' : p === 'Volta' ? 'volta' : 'entre'}">${esc(p)}</span>` : '');
 
 /** "12 a 26 jun 2027", "26 jun a 3 jul 2027", "28 dez 2026 a 3 jan 2027" */
@@ -62,14 +67,14 @@ function conexaoHtml(c) {
   return `<div class="conexao ${cls}">${esc(duracao(Math.max(0, c.min)))} de conexão em ${esc(c.em)}${c.troca ? ` · troca de aeroporto ${esc(c.de)} → ${esc(c.em)}` : ''}${c.intl && !c.troca ? ' · internacional' : ''}${avisos.length ? `<b>${esc(avisos.join('; '))}</b>` : ''}</div>`;
 }
 
-function linhaVoo(v, parte = '') {
+function linhaVoo(v, parte = '', semQuem = false) {
   const cidadeO = v.o ? v.o.cidade : v.origem, cidadeD = v.d ? v.d.cidade : v.destino;
   return `<a class="linha ${v.status === 'cancelado' ? 'is-cancelado' : ''}" href="#/voo/${encodeURIComponent(v.id)}">
     ${badge(v)}
     <span class="linha-meio">
       <span class="linha-topo"><b>${esc(v.vooTxt)}</b> ${esc(v.origem)} → ${esc(v.destino)}</span>
       <span class="linha-cidades">${esc(cidadeO)} → ${esc(cidadeD)}</span>
-      <span class="chips">${tagParte(parte)}${chips(v)}${v.status !== 'realizado' && v.status !== 'programado' ? pill(v.status) : ''}</span>
+      <span class="chips">${tagParte(parte)}${semQuem ? '' : quemChip(v.pessoas)}${chips(v)}${v.status !== 'realizado' && v.status !== 'programado' ? pill(v.status) : ''}</span>
     </span>
     <span class="linha-data">${esc(dataCurta(v.data))}</span>
   </a>`;
@@ -106,8 +111,8 @@ function anos(voos) {
   return [...new Set(voos.map((v) => v.ano).filter(Boolean))].sort().reverse();
 }
 
-function seletorAno(lista, atual, rota) {
-  return `<nav class="anos scroll" aria-label="Filtrar por ano">${['todos', ...lista].map((a) => `<a class="ano ${a === atual ? 'is-on' : ''}" ${a === atual ? 'aria-current="page"' : ''} href="#/${rota}/${encodeURIComponent(a)}">${a === 'todos' ? 'Todos' : esc(a)}</a>`).join('')}</nav>`;
+function seletorAno(lista, atual, rota, sufixo = '') {
+  return `<nav class="anos scroll" aria-label="Filtrar por ano">${['todos', ...lista].map((a) => `<a class="ano ${a === atual ? 'is-on' : ''}" ${a === atual ? 'aria-current="page"' : ''} href="#/${rota}/${encodeURIComponent(a)}${sufixo}">${a === 'todos' ? 'Todos' : esc(a)}</a>`).join('')}</nav>`;
 }
 
 function avisosHtml(avisos) {
@@ -141,8 +146,8 @@ export async function telaProximos() {
     const link = `#/lista/viagem/${encodeURIComponent(vg.id)}`;
     return `<section class="viagem ${destaque ? 'viagem-prox' : ''}">
       ${destaque
-    ? `<p class="contagem"><b>${esc(quando(prim))}</b><a href="${link}">${esc(vg.titulo)} · ${esc(sub)} ›</a></p>`
-    : `<h3><a href="${link}">${esc(vg.titulo)}</a> <span class="muted">${esc(sub)} · ${esc(quando(prim))}</span></h3>`}
+    ? `<p class="contagem"><b>${esc(quando(prim))}</b><a href="${link}">${esc(vg.titulo)} · ${esc(sub)} ›</a>${quemChip(pessoasViagem(vg))}</p>`
+    : `<h3><a href="${link}">${esc(vg.titulo)}</a> <span class="muted">${esc(sub)} · ${esc(quando(prim))}</span>${quemChip(pessoasViagem(vg))}</h3>`}
       ${partes.map((pt) => {
         const ult = pt.trechos[pt.trechos.length - 1];
         const rota = `${pt.trechos[0].o ? pt.trechos[0].o.cidade : pt.trechos[0].origem} → ${ult.d ? ult.d.cidade : ult.destino}`;
@@ -178,7 +183,7 @@ export async function telaHistorico(ano = 'todos', busca = '') {
   const casa = cidadeCasa(todos);
   const viagensTodas = agruparViagens(todos, casa);
   const ok = (v) => v.passou && (ano === 'todos' || v.ano === ano)
-    && (!q || [v.vooTxt, v.origem, v.destino, v.o && v.o.cidade, v.d && v.d.cidade, v.ciaNome, v.matricula, v.aeronave, v.notas].join(' ').toLowerCase().includes(q));
+    && (!q || [v.vooTxt, v.origem, v.destino, v.o && v.o.cidade, v.d && v.d.cidade, v.ciaNome, v.matricula, v.aeronave, v.notas, v.quem].join(' ').toLowerCase().includes(q));
   // Viagens mais recentes primeiro; dentro da viagem, na ordem em que voou.
   const grupos = viagensTodas.map((vg) => ({ vg, trechos: vg.trechos.filter(ok) })).filter((g) => g.trechos.length).reverse();
   const porAno = new Map();
@@ -187,12 +192,12 @@ export async function telaHistorico(ano = 'todos', busca = '') {
   return {
     html: `
       ${seletorAno(anos(voos), ano, 'historico')}
-      <label class="busca">${icon('search')}<input id="busca" type="search" placeholder="Voo, cidade, companhia, matrícula" value="${esc(busca)}" data-action="buscar" autocomplete="off"></label>
+      <label class="busca">${icon('search')}<input id="busca" type="search" placeholder="Voo, cidade, companhia, pessoa" value="${esc(busca)}" data-action="buscar" autocomplete="off"></label>
       ${grupos.length ? [...porAno.entries()].map(([a, gs]) => `
         <section class="grupo-ano"><h2><span>${esc(a)}</span><span class="muted">${((k) => `${k} voo${k === 1 ? '' : 's'}`)(n(gs))}</span></h2>
         ${gs.map(({ vg, trechos }) => `<div class="viagem-hist">
-          <a class="viagem-cab" href="#/lista/viagem/${encodeURIComponent(vg.id)}"><b>${esc(vg.titulo)}</b><span class="muted">${esc(periodoTxt(vg.inicio, vg.fim))}</span>${icon('chevron', 'ico ico-sm')}</a>
-          ${trechos.map((v) => linhaVoo(v, vg.parte[v.id])).join('')}
+          <a class="viagem-cab" href="#/lista/viagem/${encodeURIComponent(vg.id)}"><b>${esc(vg.titulo)}</b><span class="muted">${esc(periodoTxt(vg.inicio, vg.fim))}</span>${quemChip(pessoasViagem(vg))}${icon('chevron', 'ico ico-sm')}</a>
+          ${trechos.map((v) => linhaVoo(v, vg.parte[v.id], true)).join('')}
         </div>`).join('')}</section>`).join('') : `<p class="vazio-curto muted">Nenhum voo encontrado.</p>`}`,
     depois(raiz) {
       const i = raiz.querySelector('#busca');
@@ -211,17 +216,19 @@ function diasHoras(min) {
   return d ? `${d}d ${h}h` : `${h}h`;
 }
 
-export async function telaPassaporte(ano = 'todos') {
+export async function telaPassaporte(ano = 'todos', pessoa = '') {
   const d = await api.listar();
-  const todos = enriquecidos(d).filter((v) => v.passou);
+  const nomes = viajantes(d.voos);
+  const todos = enriquecidos(d).filter((v) => v.passou && (!pessoa || v.pessoas.includes(pessoa)));
   const voos = todos.filter((v) => ano === 'todos' || v.ano === ano);
+  const sufixo = pessoa ? `/${encodeURIComponent(pessoa)}` : '';
   const e = estatisticas(voos);
   const g = paraGlobo(voos);
   const plural = (n, s, p = `${s}s`) => `${num(n)} ${n === 1 ? s : p}`;
   // Tudo leva à lista dos voos daquele item (respeitando o ano escolhido).
-  const href = (tipo, k) => `#/lista/${tipo}/${encodeURIComponent(k)}/${encodeURIComponent(ano)}`;
+  const href = (tipo, k) => `#/lista/${tipo}/${encodeURIComponent(k)}/${encodeURIComponent(ano)}${sufixo}`;
   const barras = (titulo, lista, fmt = (k) => k, valor = (n) => num(n), nota = '', max = 6, tipo = '', id = '', link = null) => (lista.length ? `<section class="bloco" ${id ? `id="${id}"` : ''}><h2>${esc(titulo)}</h2><div class="barras">${lista.slice(0, max).map(([k, n]) => `
-    <a class="barra" href="${link ? link(k) : href(tipo, k)}"><span class="barra-nome">${esc(fmt(k))}</span><span class="barra-trilho"><span class="barra-cheia" data-w="${(n / lista[0][1]) * 100}"></span></span><span class="barra-n">${esc(valor(n, k))}</span></a>`).join('')}</div>${lista.length > max ? `<a class="mais-itens" href="#/lista/todos/-/${encodeURIComponent(ano)}">${esc(`e mais ${lista.length - max}`)}</a>` : ''}${nota ? `<p class="nota muted">${esc(nota)}</p>` : ''}</section>` : '');
+    <a class="barra" href="${link ? link(k) : href(tipo, k)}"><span class="barra-nome">${esc(fmt(k))}</span><span class="barra-trilho"><span class="barra-cheia" data-w="${(n / lista[0][1]) * 100}"></span></span><span class="barra-n">${esc(valor(n, k))}</span></a>`).join('')}</div>${lista.length > max ? `<a class="mais-itens" href="#/lista/todos/-/${encodeURIComponent(ano)}${sufixo}">${esc(`e mais ${lista.length - max}`)}</a>` : ''}${nota ? `<p class="nota muted">${esc(nota)}</p>` : ''}</section>` : '');
   const colunas = (rotulos, valores, tipo, chaves) => {
     const max = Math.max(1, ...valores);
     return `<div class="colunas">${valores.map((n, i) => `<a class="coluna" href="${href(tipo, chaves ? chaves[i] : i)}" aria-label="${esc(rotulos[i])}: ${n} voo${n === 1 ? '' : 's'}"><span class="coluna-n">${n || ''}</span><span class="coluna-barra" data-h="${(n / max) * 100}"></span><span class="coluna-rot">${esc(rotulos[i])}</span></a>`).join('')}</div>`;
@@ -236,10 +243,11 @@ export async function telaPassaporte(ano = 'todos') {
 
   return {
     html: `
-      ${seletorAno(anos(todos), ano, 'passaporte')}
+      ${seletorAno(anos(todos), ano, 'passaporte', sufixo)}
+      ${nomes.length > 1 ? `<nav class="pessoas" aria-label="De quem">${['', ...nomes].map((n) => `<a class="pessoa ${n === pessoa ? 'is-on' : ''}" ${n === pessoa ? 'aria-current="page"' : ''} href="#/passaporte/${encodeURIComponent(ano)}${n ? `/${encodeURIComponent(n)}` : ''}">${n ? `${icon('user', 'ico ico-sm')}${esc(n)}` : `${icon('users', 'ico ico-sm')}Todos`}</a>`).join('')}</nav>` : ''}
       <div class="globo-caixa"><canvas id="globo" class="globo" aria-label="Globo com ${g.rotas.length} rotas voadas"></canvas><p class="globo-dica muted">Arraste para girar · pinça para aproximar</p></div>
       <div class="numeros">
-        <a class="numero numero-destaque" href="#/lista/todos/-/${encodeURIComponent(ano)}"><b>${num(e.voos)}</b><span>voos · ${num(e.domesticos)} nacionais, ${num(e.internacionais)} internacionais, ${num(e.longos)} longos</span></a>
+        <a class="numero numero-destaque" href="#/lista/todos/-/${encodeURIComponent(ano)}${sufixo}"><b>${num(e.voos)}</b><span>voos · ${num(e.domesticos)} nacionais, ${num(e.internacionais)} internacionais, ${num(e.longos)} longos</span></a>
         <a class="numero" ${rolar('sec-distancia')}><b>${num(e.km)}</b><span>km · ${num(e.voltas, 1)} volta${e.voltas >= 1.95 ? 's' : ''} na Terra</span></a>
         <a class="numero" ${rolar('sec-tempo')}><b>${e.aprox ? '~' : ''}${esc(diasHoras(e.horas * 60))}</b><span>no ar · ${e.aprox ? '~' : ''}${num(e.horas)} h</span></a>
         <a class="numero" ${rolar('sec-aeroportos')}><b>${num(e.aeroportos.length)}</b><span>aeroportos · ${plural(e.cidades, 'cidade')}</span></a>
@@ -283,7 +291,7 @@ export async function telaPassaporte(ano = 'todos') {
         ${temAssento ? `<div class="painel"><h3>Assento</h3>${colunas(['janela', 'meio', 'corredor'], [e.assentos.janela, e.assentos.meio, e.assentos.corredor], 'assento', ['janela', 'meio', 'corredor'])}</div>` : ''}
       </section>
 
-      ${ano === 'todos' ? barras('Voos por ano', [...e.porAno].reverse(), (k) => k, (n) => num(n), '', 30, '', '', (k) => `#/passaporte/${encodeURIComponent(k)}`) : ''}
+      ${ano === 'todos' ? barras('Voos por ano', [...e.porAno].reverse(), (k) => k, (n) => num(n), '', 30, '', '', (k) => `#/passaporte/${encodeURIComponent(k)}${sufixo}`) : ''}
       ${e.aprox ? '<p class="nota muted">~ Alguns voos sem horário ou duração: tempo estimado pela distância.</p>' : ''}`}`,
     depois(raiz) {
       raiz.querySelectorAll('[data-w]').forEach((el) => { el.style.width = `${Math.max(2, Number(el.dataset.w))}%`; });
@@ -339,6 +347,7 @@ export async function telaVoo(id) {
       ${cartaoTrecho(v, true)}
       ${g ? '<div class="globo-caixa globo-mini"><canvas id="globo" class="globo" aria-label="Mapa da rota"></canvas></div>' : ''}
       <section class="bloco campos">
+        ${campo('Quem', quemTxt(v.pessoas), v.pessoas.length === 1 ? lista('quem', v.pessoas[0]) : '')}
         ${campo('Companhia', v.ciaNome, v.ciaNome ? lista('cia', v.ciaNome) : '')}
         ${campo('Origem', v.o ? `${v.o.nome !== v.o.cidade ? `${v.o.nome} · ` : ''}${v.o.cidade}, ${nomePais(v.o.pais)}` : v.origem, lista('aeroporto', v.origem))}
         ${campo('Destino', v.d ? `${v.d.nome !== v.d.cidade ? `${v.d.nome} · ` : ''}${v.d.cidade}, ${nomePais(v.d.pais)}` : v.destino, lista('aeroporto', v.destino))}
@@ -399,13 +408,14 @@ const FILTROS = {
   semana: { titulo: (k) => `Voos de ${SEMANA_LONGA[Number(k)]}`, ok: (v, k) => { const [y, m, d] = v.data.split('-').map(Number); return new Date(y, m - 1, d).getDay() === Number(k); } },
   periodo: { titulo: (k) => `Partidas de ${{ madrugada: 'madrugada', manha: 'manhã', tarde: 'tarde', noite: 'noite' }[k] || k}`, ok: (v, k) => periodoDe(v) === k },
   assento: { titulo: (k) => `Assento no ${k}`, ok: (v, k) => assentoDe(v) === k },
+  quem: { titulo: (k) => `Voos de ${k}`, ok: (v, k) => v.pessoas.includes(k) },
 };
 
-export async function telaLista(tipo, valor, ano = 'todos') {
+export async function telaLista(tipo, valor, ano = 'todos', pessoa = '') {
   const d = await api.listar();
   const todos = enriquecidos(d);
   const casa = cidadeCasa(todos);
-  let titulo, sub = '', voos, partes = null, volta = `#/passaporte/${encodeURIComponent(ano || 'todos')}`;
+  let titulo, sub = '', voos, partes = null, volta = '#/passaporte';
   if (tipo === 'viagem') {
     const vg = agruparViagens(todos, casa).find((x) => x.id === valor);
     if (!vg) return { html: '<p class="vazio-curto muted">Viagem não encontrada.</p>', volta: '#/historico' };
@@ -416,8 +426,9 @@ export async function telaLista(tipo, valor, ano = 'todos') {
     const f = FILTROS[tipo];
     if (!f) return { html: '<p class="vazio-curto muted">Lista não encontrada.</p>' };
     titulo = f.titulo(valor);
-    voos = ordenarTrechos(todos.filter((v) => v.passou && v.conta && (!ano || ano === 'todos' || v.ano === ano) && f.ok(v, valor))).reverse();
-    if (ano && ano !== 'todos') sub = `em ${ano}`;
+    voos = ordenarTrechos(todos.filter((v) => v.passou && v.conta && (!ano || ano === 'todos' || v.ano === ano) && (!pessoa || v.pessoas.includes(pessoa)) && f.ok(v, valor))).reverse();
+    sub = [ano && ano !== 'todos' ? `em ${ano}` : '', pessoa ? `voos de ${pessoa}` : ''].filter(Boolean).join(' · ');
+    volta = `#/passaporte/${encodeURIComponent(ano || 'todos')}${pessoa ? `/${encodeURIComponent(pessoa)}` : ''}`;
   }
   const feitos = voos.filter((v) => v.conta);
   const km = feitos.reduce((s, v) => s + (v.km || 0), 0);
@@ -453,6 +464,16 @@ export async function telaForm(id) {
   const v = id ? d.voos.find((x) => String(x.id) === String(id)) : null;
   if (id && !v) return { html: '<p class="vazio-curto">Voo não encontrado.</p>' };
   const x = v || { status: 'programado' };
+  // Quem voa: nomes já usados; num voo novo, as mesmas pessoas do próximo voo (ou do último).
+  const nomes = viajantes(d.voos);
+  const refQuem = (() => {
+    if (v) return pessoasDe(v.quem);
+    const ev = enriquecidos(d);
+    const fut = ordenarPorData(ev.filter((t) => !t.passou && t.pessoas.length))[0];
+    const ult = ordenarPorData(ev.filter((t) => t.passou && t.pessoas.length), true)[0];
+    return (fut || ult || { pessoas: [] }).pessoas;
+  })();
+  const quemSel = refQuem;
   const durTxt = x.duracao ? `${Math.floor(x.duracao / 60)}:${String(x.duracao % 60).padStart(2, '0')}` : '';
   const inp = (nome, rot, attrs = '', val = x[nome]) => `<label class="f"><span>${rot}</span><input id="f-${nome}" name="${nome}" value="${esc(val ?? '')}" ${attrs}></label>`;
   return {
@@ -487,6 +508,10 @@ export async function telaForm(id) {
           <label class="f"><span>Classe</span><select id="f-classe" name="classe">${CLASSES.map((c) => `<option value="${esc(c)}" ${String(x.classe || '') === c ? 'selected' : ''}>${esc(c || '—')}</option>`).join('')}</select></label>
           ${inp('reserva', 'Reserva', 'maxlength="10" autocapitalize="characters"')}
         </div>
+        <fieldset class="f quem-campo"><legend>Quem voa</legend><div class="quem-opcoes">
+          ${nomes.map((n) => `<label class="quem-op"><input type="checkbox" name="quem_p" value="${esc(n)}" ${quemSel.includes(n) ? 'checked' : ''}><span>${esc(n)}</span></label>`).join('')}
+          <input id="f-quem-outro" class="quem-outro" placeholder="${nomes.length ? 'Outra pessoa' : 'Seu nome'}" maxlength="30" autocomplete="off">
+        </div></fieldset>
         <label class="f"><span>Notas</span><textarea id="f-notas" name="notas" rows="2" maxlength="500">${esc(x.notas || '')}</textarea></label>
         <input type="hidden" name="id" value="${esc(x.id || '')}">
         <p id="form-erro" class="erro" role="alert" hidden></p>
@@ -628,6 +653,9 @@ async function salvarForm(raiz, original) {
     aeronave: f.aeronave.toUpperCase(), matricula: f.matricula.toUpperCase(), assento: f.assento.toUpperCase(),
     classe: f.classe, reserva: f.reserva.toUpperCase(), status: f.status, notas: f.notas, fonte: original.fonte || 'app',
   };
+  const outro = (raiz.querySelector('#f-quem-outro') || {}).value || '';
+  voo.quem = [...raiz.querySelectorAll('input[name="quem_p"]:checked').values()].map((i) => i.value)
+    .concat(outro.split(',').map((x) => x.trim()).filter(Boolean)).join(', ');
   // Horários em UTC (o servidor usa para decidir quando consultar a API).
   const dep = f.partida ? utcDe(f.data, f.partida, o.tz) : null;
   const arr = f.chegada ? utcDe(f.data, f.chegada, dd.tz, voo.dias) : null;

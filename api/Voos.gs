@@ -11,7 +11,7 @@ var APP_URL = 'https://higormbg.github.io/meusvoos/';
 var COLS = ['id', 'data', 'voo', 'origem', 'destino', 'partida', 'chegada', 'dias', 'duracao', 'aeronave', 'matricula',
   'assento', 'classe', 'reserva', 'status', 'notas', 'fonte', 'partida_utc', 'chegada_utc',
   'api_status', 'api_partida', 'api_chegada', 'api_terminal', 'api_portao', 'api_checado', 'api_proxima', 'api_falhas',
-  'criado', 'atualizado'];
+  'criado', 'atualizado', 'quem'];
 var COLS_AVISOS = ['quando', 'id', 'voo', 'tipo', 'mensagem', 'fonte'];
 var COLS_AUDITORIA = ['quando', 'email', 'acao', 'detalhe'];
 var STATUS_VALIDOS = ['programado', 'realizado', 'alterado', 'atrasado', 'cancelado', 'desviado', 'verificar'];
@@ -43,6 +43,11 @@ function aba_(nome, cols) {
     sh.getRange(1, 1, 1, cols.length).setValues([cols]).setFontWeight('bold');
     sh.setFrozenRows(1);
     sh.getRange('A:ZZ').setNumberFormat('@');
+  } else {
+    // Coluna nova no código (ex.: "quem"): entra no fim do cabeçalho, sem mexer nas outras.
+    var cab = sh.getRange(1, 1, 1, Math.max(1, sh.getLastColumn())).getValues()[0].map(str_);
+    var falta = cols.filter(function (c) { return cab.indexOf(c) < 0; });
+    if (falta.length) sh.getRange(1, cab.length + 1, 1, falta.length).setValues([falta]).setFontWeight('bold');
   }
   return sh;
 }
@@ -144,6 +149,8 @@ function validarVoo_(entrada, existente) {
   v.classe = limpo_(e.classe, 20);
   v.reserva = limpo_(e.reserva, 10).toUpperCase();
   v.notas = limpo_(e.notas, 500);
+  // Quem voou: nomes separados por vírgula ("Ana, Beto").
+  v.quem = limpo_(e.quem, 80).split(',').map(function (x) { return x.trim(); }).filter(Boolean).join(', ');
   v.status = STATUS_VALIDOS.indexOf(str_(e.status)) >= 0 ? str_(e.status) : 'programado';
   v.fonte = limpo_(e.fonte, 20) || 'app';
   ['partida_utc', 'chegada_utc'].forEach(function (k) {

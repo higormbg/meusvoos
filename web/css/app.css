@@ -177,6 +177,23 @@ body.is-login .tabbar, body.is-login .topbar { display: none; }
 .conexao b { display: block; font-weight: 650; }
 .conexao.is-risco { color: var(--bad); border-left-color: var(--bad); }
 
+/* Quem voou */
+.quem { display: inline-flex; align-items: center; gap: 4px; font-size: 12.5px; font-weight: 600; color: var(--ink); padding: 3px 9px 3px 7px; border-radius: var(--r-pill); background: color-mix(in srgb, var(--accent) 10%, var(--surface-2)); }
+.quem .ico { width: 14px; height: 14px; color: var(--accent); }
+.contagem .quem, .viagem h3 .quem { margin-top: 6px; font-size: var(--t-footnote); }
+.viagem h3 .quem { margin-top: 0; }
+.viagem-cab .quem { align-self: center; }
+.pessoas { display: flex; gap: 6px; margin: -4px 0 var(--s2); flex-wrap: wrap; }
+.pessoa { display: inline-flex; align-items: center; gap: 5px; padding: 0 var(--s3); min-height: 36px; border-radius: var(--r-pill); font-size: var(--t-footnote); font-weight: 650; color: var(--muted); border: 1px solid var(--border); }
+.pessoa.is-on { color: var(--accent-ink); background: var(--accent); border-color: transparent; }
+.quem-campo { border: 0; margin: 0; padding: 0; min-width: 0; }
+.quem-campo legend { padding: 0; margin-bottom: 5px; font-size: 13.5px; font-weight: 600; color: var(--muted); }
+.quem-opcoes { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; }
+.quem-op { display: inline-flex; align-items: center; gap: var(--s2); min-height: var(--tap); padding: 0 14px; border-radius: var(--r-pill); border: 1px solid var(--border); background: var(--surface); font-size: var(--t-body); font-weight: 600; color: var(--ink); cursor: pointer; }
+.quem-op input { width: 18px; height: 18px; accent-color: var(--accent); margin: 0; }
+.quem-op:has(input:checked) { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--surface)); }
+.quem-outro { flex: 1 1 140px; min-height: var(--tap); border-radius: var(--r-pill); border: 1px dashed var(--border); background: transparent; padding: 0 14px; font-size: var(--t-body); color: var(--ink); }
+
 /* Selos e etiquetas */
 .pill { display: inline-flex; align-items: center; padding: 3px 10px; border-radius: var(--r-pill); font-size: 12.5px; font-weight: 700; }
 .pill-ok { color: var(--ok); background: color-mix(in srgb, var(--ok) 15%, transparent); }

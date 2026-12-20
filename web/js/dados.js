@@ -2,7 +2,7 @@
 // distância, duração, fusos, estatísticas do Passaporte e agrupamento de viagens.
 // Tudo roda no aparelho; a API só guarda e devolve os voos.
 
-import { hojeIso } from './ui.js?v=0.6.0';
+import { hojeIso } from './ui.js?v=0.7.0';
 
 let AEROS = null;
 let carregando = null;
@@ -207,7 +207,7 @@ export function enriquecer(v, agora = Date.now()) {
   const fusoO = o ? offsetMin(o.tz, depUtc || refFim) : null;
   const fusoD = d ? offsetMin(d.tz, arrUtc || refFim) : null;
   return {
-    ...v, o, d, km, dur, durAprox, depUtc, arrUtc, status, passou, fusoO, fusoD,
+    ...v, o, d, km, dur, durAprox, depUtc, arrUtc, status, passou, fusoO, fusoD, pessoas: pessoasDe(v.quem),
     fusoDif: fusoO !== null && fusoD !== null ? fusoD - fusoO : 0,
     cia: p ? p.cia : '', vooTxt: p ? p.texto : String(v.voo || ''), ciaNome: p ? nomeCia(p.cia) : '',
     ano: String(v.data || '').slice(0, 4),
@@ -334,6 +334,18 @@ export function paraGlobo(voos) {
     [v.o, v.d].forEach((a) => pts.set(a.iata, a));
   });
   return { rotas: [...rotas.values()], pontos: [...pts.values()] };
+}
+
+// ---------- Quem voou ----------
+
+export const pessoasDe = (q) => String(q || '').split(',').map((x) => x.trim()).filter(Boolean);
+/** ["Ana"] → "Ana"; ["Ana", "Beto"] → "Ana e Beto"; ["Ana", "Beto", "Caio"] → "Ana, Beto e Caio" */
+export const quemTxt = (lista) => (lista.length > 1 ? `${lista.slice(0, -1).join(', ')} e ${lista[lista.length - 1]}` : lista[0] || '');
+/** Todas as pessoas que aparecem nos voos, da mais frequente para a menos. */
+export function viajantes(voos) {
+  const n = new Map();
+  voos.forEach((v) => pessoasDe(v.quem).forEach((p) => n.set(p, (n.get(p) || 0) + 1)));
+  return [...n.entries()].sort((a, b) => b[1] - a[1]).map(([p]) => p);
 }
 
 // ---------- Conexões e viagens ----------

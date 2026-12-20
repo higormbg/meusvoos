@@ -1,12 +1,12 @@
 // Casco do app: login, roteador e eventos. As telas ficam em telas.js.
 
-import { CONFIG } from './config.js?v=0.6.0';
-import { api } from './api.js?v=0.6.0';
-import { esc, icon, toast } from './ui.js?v=0.6.0';
-import { carregarAeroportos } from './dados.js?v=0.6.0';
+import { CONFIG } from './config.js?v=0.7.0';
+import { api } from './api.js?v=0.7.0';
+import { esc, icon, toast } from './ui.js?v=0.7.0';
+import { carregarAeroportos } from './dados.js?v=0.7.0';
 import {
   telaProximos, telaHistorico, telaPassaporte, telaVoo, telaForm, telaMais, telaLista, limparTela, dicaAero, buscarVooNoForm, ligarPush, desligarPush, preencherDoHistorico, dicaNoVoo, aoMudarVoo, ajustarHorarios,
-} from './telas.js?v=0.6.0';
+} from './telas.js?v=0.7.0';
 
 // Não abre dentro de moldura de outro site (proteção contra clickjacking; o GitHub Pages não
 // permite o cabeçalho frame-ancestors).
@@ -35,7 +35,7 @@ const SUB = ['voo', 'novo', 'editar', 'lista'];
 
 function rota() {
   const partes = (location.hash.replace(/^#\/?/, '') || 'proximos').split('/').map(decodeURIComponent);
-  return { nome: partes[0] || 'proximos', arg: partes[1] || '', arg2: partes[2] || '', arg3: partes[3] || '' };
+  return { nome: partes[0] || 'proximos', arg: partes[1] || '', arg2: partes[2] || '', arg3: partes[3] || '', arg4: partes[4] || '' };
 }
 
 function barras(nome) {
@@ -56,7 +56,7 @@ let renderId = 0;
 async function render() {
   if (!api.isAuthenticated()) { telaLogin(); return; }
   document.body.classList.remove('is-login');
-  const { nome, arg, arg2, arg3 } = rota();
+  const { nome, arg, arg2, arg3, arg4 } = rota();
   const meu = ++renderId;
   limparTela();
   barras(nome);
@@ -65,12 +65,12 @@ async function render() {
     await carregarAeroportos();
     let t;
     if (nome === 'historico') t = await telaHistorico(arg || 'todos', buscaAtual);
-    else if (nome === 'passaporte') t = await telaPassaporte(arg || 'todos');
+    else if (nome === 'passaporte') t = await telaPassaporte(arg || 'todos', arg2);
     else if (nome === 'voo') t = await telaVoo(arg);
     else if (nome === 'novo') t = await telaForm('');
     else if (nome === 'editar') t = await telaForm(arg);
     else if (nome === 'mais') t = await telaMais();
-    else if (nome === 'lista') t = await telaLista(arg, arg2, arg3 || 'todos');
+    else if (nome === 'lista') t = await telaLista(arg, arg2, arg3 || 'todos', arg4);
     else t = await telaProximos();
     if (meu !== renderId) return;
     $view.dataset.rota = nome;
