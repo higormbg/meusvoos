@@ -1,12 +1,12 @@
 // Casco do app: login, roteador e eventos. As telas ficam em telas.js.
 
-import { CONFIG } from './config.js?v=0.5.0';
-import { api } from './api.js?v=0.5.0';
-import { esc, icon, toast } from './ui.js?v=0.5.0';
-import { carregarAeroportos } from './dados.js?v=0.5.0';
+import { CONFIG } from './config.js?v=0.6.0';
+import { api } from './api.js?v=0.6.0';
+import { esc, icon, toast } from './ui.js?v=0.6.0';
+import { carregarAeroportos } from './dados.js?v=0.6.0';
 import {
-  telaProximos, telaHistorico, telaPassaporte, telaVoo, telaForm, telaMais, limparTela, dicaAero, buscarVooNoForm, ligarPush, desligarPush, preencherDoHistorico, dicaNoVoo, aoMudarVoo,
-} from './telas.js?v=0.5.0';
+  telaProximos, telaHistorico, telaPassaporte, telaVoo, telaForm, telaMais, telaLista, limparTela, dicaAero, buscarVooNoForm, ligarPush, desligarPush, preencherDoHistorico, dicaNoVoo, aoMudarVoo, ajustarHorarios,
+} from './telas.js?v=0.6.0';
 
 // Não abre dentro de moldura de outro site (proteção contra clickjacking; o GitHub Pages não
 // permite o cabeçalho frame-ancestors).
@@ -30,12 +30,12 @@ const ABAS = [
   { rota: 'passaporte', txt: 'Passaporte', ico: 'globe' },
   { rota: 'mais', txt: 'Mais', ico: 'more' },
 ];
-const TITULOS = { proximos: 'Próximos', historico: 'Histórico', passaporte: 'Passaporte', mais: 'Mais', voo: 'Voo', novo: 'Novo voo', editar: 'Editar voo' };
-const SUB = ['voo', 'novo', 'editar'];
+const TITULOS = { proximos: 'Próximos', historico: 'Histórico', passaporte: 'Passaporte', mais: 'Mais', voo: 'Voo', novo: 'Novo voo', editar: 'Editar voo', lista: 'Voos' };
+const SUB = ['voo', 'novo', 'editar', 'lista'];
 
 function rota() {
   const partes = (location.hash.replace(/^#\/?/, '') || 'proximos').split('/').map(decodeURIComponent);
-  return { nome: partes[0] || 'proximos', arg: partes[1] || '' };
+  return { nome: partes[0] || 'proximos', arg: partes[1] || '', arg2: partes[2] || '', arg3: partes[3] || '' };
 }
 
 function barras(nome) {
@@ -56,7 +56,7 @@ let renderId = 0;
 async function render() {
   if (!api.isAuthenticated()) { telaLogin(); return; }
   document.body.classList.remove('is-login');
-  const { nome, arg } = rota();
+  const { nome, arg, arg2, arg3 } = rota();
   const meu = ++renderId;
   limparTela();
   barras(nome);
@@ -70,6 +70,7 @@ async function render() {
     else if (nome === 'novo') t = await telaForm('');
     else if (nome === 'editar') t = await telaForm(arg);
     else if (nome === 'mais') t = await telaMais();
+    else if (nome === 'lista') t = await telaLista(arg, arg2, arg3 || 'todos');
     else t = await telaProximos();
     if (meu !== renderId) return;
     $view.dataset.rota = nome;
@@ -121,12 +122,14 @@ function iniciarGoogle() {
 const ACOES = {
   'entrar-demo': async () => { await api.loginDemo(); render(); },
   recarregar: async () => { await api.listar({ forcar: true }).catch(() => {}); render(); },
+  rolar: (el) => { const a = document.getElementById(el.dataset.alvo); if (a) a.scrollIntoView({ behavior: 'smooth', block: 'start' }); },
   voltar: (el, ev) => { if (history.length > 1) { ev.preventDefault(); history.back(); } },
   'buscar-voo': () => buscarVooNoForm($view),
   'escolher-aero': (el) => {
     const i = $view.querySelector(`#f-${el.dataset.campo}`);
     i.value = el.dataset.iata;
     dicaAero($view, el.dataset.campo);
+    ajustarHorarios($view);
   },
   excluir: () => { const c = $view.querySelector('#confirmar'); c.hidden = false; c.scrollIntoView({ block: 'center', behavior: 'smooth' }); },
   'excluir-nao': () => { $view.querySelector('#confirmar').hidden = true; },
@@ -173,7 +176,15 @@ document.addEventListener('input', (ev) => {
 });
 // Saiu do campo do voo ou escolheu a data: normaliza e busca sozinho.
 document.addEventListener('change', (ev) => {
-  if (ev.target.id === 'f-voo' || ev.target.id === 'f-data') aoMudarVoo($view);
+  const id = ev.target.id;
+  if (id === 'f-voo' || id === 'f-data') aoMudarVoo($view);
+  if (['f-data', 'f-partida', 'f-chegada', 'f-origem', 'f-destino'].includes(id)) ajustarHorarios($view);
+  if (id === 'f-duracao') ev.target.dataset.auto = '';
+});
+// Itens que rolam a tela (números do Passaporte) também respondem ao Enter.
+document.addEventListener('keydown', (ev) => {
+  const el = ev.target.closest && ev.target.closest('[data-action][role="button"]');
+  if (el && (ev.key === 'Enter' || ev.key === ' ')) { ev.preventDefault(); el.click(); }
 });
 
 window.addEventListener('hashchange', () => { if (rota().nome !== 'historico') buscaAtual = ''; render(); window.scrollTo(0, 0); });

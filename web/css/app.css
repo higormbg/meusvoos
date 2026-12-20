@@ -67,9 +67,11 @@ p { text-wrap: pretty; }
   background: var(--surface); border: 1px solid var(--border);
 }
 /* Toque: retorno visual nos itens clicáveis */
-.trecho, .linha, .recorde, .btn, .btn-redondo, .ano, .aba, .sug { transition: transform .12s var(--ease), background-color .12s var(--ease); }
-.trecho:active, .recorde:active, .btn:active, .btn-redondo:active { transform: scale(.98); }
-.linha:active, .sug:active { background: var(--surface-2); }
+.trecho, .linha, .recorde, .btn, .btn-redondo, .ano, .aba, .sug, .numero, .mini, .barra, .coluna, .etiqueta, .campo-link, .viagem-cab, .tag-viagem { transition: transform .12s var(--ease), background-color .12s var(--ease); }
+.trecho:active, .recorde:active, .btn:active, .btn-redondo:active, a.numero:active, a.mini:active, .tag-viagem:active { transform: scale(.98); }
+.linha:active, .sug:active, a.barra:active, .campo-link:active, .viagem-cab:active, a.etiqueta:active { background: var(--surface-2); }
+a.coluna:active .coluna-barra { opacity: .7; }
+a.numero, a.mini, a.barra, a.coluna, a.etiqueta { cursor: pointer; }
 
 /* ---------- Casco ---------- */
 .topbar { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: var(--s3); min-height: calc(var(--safe-t) + 70px); padding: calc(var(--safe-t) + 14px) 18px var(--s3); background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
@@ -114,6 +116,7 @@ body.is-login .tabbar, body.is-login .topbar { display: none; }
 
 /* ---------- Seções ---------- */
 .bloco { margin: 22px 0; }
+.bloco[id] { scroll-margin-top: 84px; }
 .bloco h2 { font-size: var(--t-title3); font-weight: 750; margin: 0 var(--s1) 10px; }
 .painel, .barras, .campos { border-radius: var(--r-lg); }
 .painel { padding: var(--s3) 14px; margin-bottom: var(--s2); }
@@ -152,8 +155,27 @@ body.is-login .tabbar, body.is-login .topbar { display: none; }
 .aviso { display: flex; gap: var(--s3); padding: var(--s3) 14px; border-radius: var(--r-md); font-size: var(--t-subhead); }
 .aviso .muted { display: block; font-size: 12.5px; margin-top: 2px; }
 .aviso-cancelado .ico { color: var(--bad); }
-.aviso-horario .ico, .aviso-atraso .ico, .aviso-email .ico { color: var(--warn); }
+.aviso-horario .ico, .aviso-atraso .ico, .aviso-email .ico, .aviso-conexao .ico { color: var(--warn); }
 .aviso-portao .ico { color: var(--accent); }
+
+/* Viagem: etiqueta de ida e volta, partes e cabeçalho */
+.tag { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: var(--r-pill); font-size: 11.5px; font-weight: 750; letter-spacing: .02em; text-transform: uppercase; }
+.tag-ida { color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.tag-volta { color: var(--ok); background: color-mix(in srgb, var(--ok) 14%, transparent); }
+.tag-entre { color: var(--warn); background: color-mix(in srgb, var(--warn) 14%, transparent); }
+.parte { display: flex; align-items: center; gap: var(--s2); font-size: var(--t-footnote); font-weight: 600; color: var(--muted); margin: var(--s3) var(--s1) var(--s2); }
+.viagem h3 a, .contagem a { color: inherit; }
+.contagem a { display: block; }
+.tag-viagem { display: flex; align-items: center; gap: var(--s2); padding: 10px var(--s3); margin-bottom: var(--s2); border-radius: var(--r-md); background: var(--surface); border: 1px solid var(--border); font-size: var(--t-subhead); font-weight: 600; min-height: var(--tap); }
+.tag-viagem span:nth-child(2) { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tag-viagem .ico, .viagem-cab .ico, .campo-link .ico { color: var(--muted); }
+.viagem-hist { margin-top: var(--s2); }
+.viagem-cab { display: flex; align-items: baseline; gap: var(--s2); padding: 10px var(--s1) 4px; min-height: var(--tap); }
+.viagem-cab b { font-size: var(--t-headline); }
+.viagem-cab .muted { flex: 1; font-size: var(--t-footnote); }
+.viagem-cab .ico { align-self: center; }
+.conexao b { display: block; font-weight: 650; }
+.conexao.is-risco { color: var(--bad); border-left-color: var(--bad); }
 
 /* Selos e etiquetas */
 .pill { display: inline-flex; align-items: center; padding: 3px 10px; border-radius: var(--r-pill); font-size: 12.5px; font-weight: 700; }
@@ -166,6 +188,7 @@ body.is-login .tabbar, body.is-login .topbar { display: none; }
 .chip { font-size: 12.5px; padding: 3px 9px; border: 1px solid var(--border); border-radius: var(--r-pill); color: var(--muted); }
 .etiquetas { display: flex; flex-wrap: wrap; gap: 6px; }
 .etiqueta { font-size: var(--t-footnote); padding: 5px 10px; border-radius: var(--r-pill); background: var(--surface-2); border: 1px solid var(--border); }
+a.etiqueta { min-height: 32px; display: inline-flex; align-items: center; }
 
 /* ---------- Histórico ---------- */
 .anos { display: flex; gap: 6px; margin: var(--s1) 0 var(--s3); padding: 2px; }
@@ -200,6 +223,8 @@ body.is-login .tabbar, body.is-login .topbar { display: none; }
 .recorde span:last-child { font-size: var(--t-footnote); color: var(--muted); }
 .barras { display: grid; gap: 10px; padding: 14px var(--s4); }
 .barra { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) auto; gap: 10px; align-items: center; font-size: var(--t-subhead); }
+a.barra { min-height: 36px; margin: -4px -8px; padding: 4px 8px; border-radius: var(--r-sm); }
+.mais-itens { display: block; padding: var(--s2) var(--s1) 0; font-size: var(--t-footnote); color: var(--accent); font-weight: 600; }
 .bloco > .barra, .painel > .barra { grid-template-columns: 1fr; gap: 6px; }
 .barra-nome { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .barra-trilho { height: 8px; background: var(--surface-2); border-radius: var(--r-pill); overflow: hidden; }
@@ -219,6 +244,10 @@ body.is-login .tabbar, body.is-login .topbar { display: none; }
 .bloco .campos { margin-bottom: var(--s3); }
 .campo { display: grid; grid-template-columns: 9.5em minmax(0, 1fr); gap: 10px; padding: 11px 0; border-bottom: 1px solid var(--border); font-size: var(--t-callout); }
 .campo:last-child { border-bottom: 0; }
+.campo-link { grid-template-columns: 9.5em minmax(0, 1fr) auto; align-items: center; margin: 0 -8px; padding-left: 8px; padding-right: 8px; border-radius: var(--r-sm); }
+.lista-cab { margin: var(--s1) var(--s1) var(--s3); }
+.lista-cab h1 { font-size: var(--t-title2); font-weight: 800; }
+.lista-cab p { margin: 4px 0 0; font-size: var(--t-footnote); }
 .confirmar { background: color-mix(in srgb, var(--bad) 10%, var(--surface)); border: 1px solid color-mix(in srgb, var(--bad) 40%, transparent); border-radius: var(--r-lg); padding: 14px var(--s4); }
 .confirmar p { margin: 0; }
 

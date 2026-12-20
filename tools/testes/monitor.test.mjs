@@ -1,6 +1,14 @@
 // Testes do monitor (api/*.gs) com Apps Script simulado e respostas fictícias da API de voos.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+
+// Utilities.formatDate(d, tz, 'Z') de verdade: "+0200", "-0300".
+function zona(d, tz) {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).formatToParts(d).map((x) => [x.type, x.value]));
+  const min = Math.round((Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour % 24, +p.minute) - Math.floor(d.getTime() / 60000) * 60000) / 60000);
+  const a = Math.abs(min);
+  return (min < 0 ? '-' : '+') + String(Math.floor(a / 60)).padStart(2, '0') + String(a % 60).padStart(2, '0');
+}
 import { readFileSync, readdirSync } from 'node:fs';
 import vm from 'node:vm';
 
@@ -26,7 +34,7 @@ function ambiente(respostas) {
     PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => props[k] ?? null, setProperty: (k, v) => { props[k] = v; }, getProperties: () => props, setProperties: (o) => Object.assign(props, o) }) },
     SpreadsheetApp: { openById: () => ({ getSheetByName: (n) => abas[n] || null, insertSheet: (n) => { abas[n] = n === 'Voos' ? sheet : { ...mini(), }; return abas[n]; } }) },
     Utilities: {
-      formatDate: (d, tz, f) => (f === 'yyyy-MM' ? d.toISOString().slice(0, 7) : f === 'MM/yyyy' ? d.toISOString().slice(5, 7) + '/' + d.toISOString().slice(0, 4) : d.toISOString().slice(0, 10)),
+      formatDate: (d, tz, f) => (f === 'Z' ? zona(d, tz) : f === 'yyyy-MM' ? d.toISOString().slice(0, 7) : f === 'MM/yyyy' ? d.toISOString().slice(5, 7) + '/' + d.toISOString().slice(0, 4) : d.toISOString().slice(0, 10)),
       getUuid: () => 'abcdef123456789',
     },
     UrlFetchApp: { fetch: (url) => { const r = respostas.shift(); return { getResponseCode: () => r.code, getContentText: () => JSON.stringify(r.body ?? '') }; } },
@@ -184,4 +192,31 @@ test('edição: voo cancelado trocado por outro volta a Programado e zera o acom
   // Mesmo voo, só mudou a nota: mantém a situação e o acompanhamento.
   const w = ctx.validarVoo_({ voo: 'LA 9001', data: '2099-06-12', status: 'cancelado', notas: 'x' }, antes);
   assert.equal(w.status, 'cancelado'); assert.equal(w.api_status, 'Canceled');
+});
+
+test('fuso: hora local de cada aeroporto vira UTC certo (com horário de verão)', () => {
+  const { ctx } = ambiente([]);
+  assert.equal(ctx.utcLocal_('2030-06-12', '17:50', 'America/Sao_Paulo'), '2030-06-12T20:50:00.000Z');
+  assert.equal(ctx.utcLocal_('2030-06-13', '10:15', 'Europe/Rome'), '2030-06-13T08:15:00.000Z'); // CEST, UTC+2
+  assert.equal(ctx.utcLocal_('2030-01-13', '10:15', 'Europe/Rome'), '2030-01-13T09:15:00.000Z'); // inverno, UTC+1
+  // Aviationstack: hora local com +00:00 e o fuso no campo timezone.
+  const f = ctx.lerAvs_({ flight_status: 'scheduled', departure: { iata: 'GRU', timezone: 'America/Sao_Paulo', scheduled: '2030-06-12T17:50:00+00:00' }, arrival: { iata: 'FCO', timezone: 'Europe/Rome', scheduled: '2030-06-13T10:15:00+00:00' } });
+  assert.equal(f.partida_utc, '2030-06-12T20:50:00.000Z'); assert.equal(f.chegada_utc, '2030-06-13T08:15:00.000Z');
+  assert.equal(f.duracao, 685); assert.equal(f.dias, 1);
+});
+
+test('conexão: avisa quando o atraso aperta ou derruba a conexão, uma vez por nível', () => {
+  const { ctx } = ambiente([]);
+  const agora = Date.parse('2030-06-12T12:00:00Z');
+  const a = { id: 'a', voo: 'LA 9001', origem: 'POA', destino: 'GRU', data: '2030-06-12', partida: '13:45', chegada: '15:35', partida_utc: '2030-06-12T16:45:00.000Z', chegada_utc: '2030-06-12T18:35:00.000Z', status: 'atrasado', api_chegada: '17:20' };
+  const b = { id: 'b', voo: 'LA 9002', origem: 'GRU', destino: 'FCO', data: '2030-06-12', partida: '17:50', chegada: '10:15', partida_utc: '2030-06-12T20:50:00.000Z', chegada_utc: '2030-06-13T08:15:00.000Z', status: 'programado' };
+  let av = ctx.conexoesEmRisco_([a, b], agora);
+  assert.equal(av.length, 1); assert.equal(av[0].tipo, 'conexao'); assert.match(av[0].mensagem, /apertada.*30 min/);
+  assert.equal(ctx.conexoesEmRisco_([a, b], agora).length, 0); // não repete
+  a.api_chegada = '18:05';
+  av = ctx.conexoesEmRisco_([a, b], agora);
+  assert.equal(av.length, 1); assert.match(av[0].mensagem, /não fecha/);
+  // Folga boa: nada.
+  const { ctx: c2 } = ambiente([]);
+  assert.equal(c2.conexoesEmRisco_([{ ...a, api_chegada: '' }, b], agora).length, 0);
 });

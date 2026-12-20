@@ -24,6 +24,9 @@ Tudo está em `web/css/app.css`: primeiro os tokens, depois os componentes. Cada
 - **Linha do histórico** (`.linha`): voo, rota, cidades, data e etiquetas (duração, aeronave, matrícula).
 - **Selos** (`.pill`): `ok`, `neutro`, `atencao`, `ruim`, sempre com texto (a cor nunca é a única informação).
 - **Números e gráficos** (`.numero`, `.mini`, `.barras`, `.colunas`): um número grande, o rótulo embaixo em `--muted`.
+- **Viagem**: etiquetas `.tag` (Ida em azul, Volta em verde, Entre cidades em âmbar), cabeçalho de parte (`.parte`) em Próximos, cabeçalho de viagem (`.viagem-cab`) no Histórico e atalho `.tag-viagem` no detalhe do voo.
+- **Itens clicáveis de relatório**: números, barras, colunas, etiquetas e campos do voo levam à lista dos voos daquele item (`#/lista/<tipo>/<valor>/<ano>`), com globo, totais e as linhas.
+- **Conexão** (`.conexao`): tempo em UTC, troca de aeroporto, internacional; `is-curta` em âmbar e `is-risco` em vermelho.
 - **Estados**: carregando (`.carregando`), vazio (`.vazio`, com ícone, título, uma frase e a ação) e erro (mesmo formato, com "Tentar de novo").
 - **Toque**: itens clicáveis encolhem 2% ao pressionar; foco de teclado sempre visível em `--accent`.
 

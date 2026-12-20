@@ -240,6 +240,29 @@ function consultarAvs_(voo, data, opcoes) {
 }
 
 // O Aviationstack manda o horário local com "+00:00": vale só a hora do dia.
+/** Minutos a leste de UTC num fuso IANA, num instante (horário de verão incluso). */
+function offsetFuso_(tz, ms) {
+  var z = Utilities.formatDate(new Date(ms), tz, 'Z'); // "+0200"
+  var sinal = z.charAt(0) === '-' ? -1 : 1;
+  return sinal * (Number(z.substr(1, 2)) * 60 + Number(z.substr(3, 2)));
+}
+
+/** Data e hora locais num fuso ("2030-03-10", "13:00", "Europe/Rome") → ISO em UTC. */
+function utcLocal_(data, hora, tz) {
+  if (!data || !hora || !tz) return '';
+  try {
+    var base = Date.parse(data + 'T' + hora + ':00Z');
+    var t = base - offsetFuso_(tz, base) * 60000;
+    t = base - offsetFuso_(tz, t) * 60000;
+    return new Date(t).toISOString();
+  } catch (e) { return ''; }
+}
+
+function duracaoUtc_(a, b) {
+  var m = a && b ? Math.round((Date.parse(b) - Date.parse(a)) / 60000) : 0;
+  return m > 0 && m < 24 * 60 ? m : '';
+}
+
 function horaAvs_(t) { var m = /(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})/.exec(str_(t)); return m ? { data: m[1], hora: m[2] } : { data: '', hora: '' }; }
 
 function lerAvs_(f) {
@@ -249,7 +272,9 @@ function lerAvs_(f) {
   return {
     origem: str_(dep.iata).toUpperCase(), destino: str_(arr.iata).toUpperCase(),
     data: sp.data, partida: sp.hora, chegada: sc.hora, dias: diasEntre_(sp.data, sc.data),
-    partida_utc: '', chegada_utc: '', duracao: '', duracao_real: '',
+    // O Aviationstack manda a hora local com "+00:00": o fuso certo vem no campo timezone de cada aeroporto.
+    partida_utc: utcLocal_(sp.data, sp.hora, dep.timezone), chegada_utc: utcLocal_(sc.data, sc.hora, arr.timezone),
+    duracao: duracaoUtc_(utcLocal_(sp.data, sp.hora, dep.timezone), utcLocal_(sc.data, sc.hora, arr.timezone)), duracao_real: '',
     rev_partida: ep.hora !== sp.hora ? ep.hora : '', rev_chegada: ec.hora !== sc.hora ? ec.hora : '',
     atraso: Number(dep.delay) || 0, terminal: str_(dep.terminal), portao: str_(dep.gate),
     aeronave: str_(f.aircraft && (f.aircraft.icao || f.aircraft.iata)).toUpperCase(),
@@ -372,13 +397,48 @@ function verificarVoo_(v, agora) {
 }
 
 /** Gatilho de tempo (de hora em hora): percorre os voos futuros. */
+/** Hora prevista (local) aplicada ao horário programado em UTC: desloca pela diferença. */
+function previstoMs_(utcMs, programada, prevista) {
+  var a = minutos_(programada), b = minutos_(prevista);
+  if (a === null || b === null) return utcMs;
+  var dif = b - a;
+  if (dif < -720) dif += 1440; else if (dif > 720) dif -= 1440;
+  return utcMs + dif * 60000;
+}
+
+/**
+ * Conexões das próximas 48 h: com o atraso previsto, ainda dá tempo? Avisa uma vez por nível
+ * (apertada, depois perdida), para não repetir a cada rodada.
+ */
+function conexoesEmRisco_(voos, agora) {
+  var p = PropertiesService.getScriptProperties(), avisos = [];
+  var ativos = voos.filter(function (v) { return v.status !== 'cancelado' && v.partida_utc && v.chegada_utc; })
+    .sort(function (a, b) { return Date.parse(a.partida_utc) - Date.parse(b.partida_utc); });
+  for (var i = 0; i < ativos.length - 1; i++) {
+    var a = ativos[i], b = ativos[i + 1];
+    if (b.origem !== a.destino) continue;
+    var chega = Date.parse(a.chegada_utc), sai = Date.parse(b.partida_utc);
+    if (sai - chega > 24 * 3600e3 || sai < chega - 3600e3 || sai < agora || chega > agora + 48 * 3600e3) continue;
+    var margem = Math.round((previstoMs_(sai, b.partida, b.api_partida) - previstoMs_(chega, a.chegada, a.api_chegada)) / 60000);
+    var nivel = margem < 0 ? 'perdida' : margem < 40 ? 'apertada' : '';
+    var chave = 'CONEX_' + a.id + '_' + b.id;
+    if (!nivel || p.getProperty(chave) === nivel) continue;
+    p.setProperty(chave, nivel);
+    avisos.push(aviso_(b, 'conexao', nivel === 'perdida'
+      ? 'com o atraso do ' + a.voo + ' (chegada prevista ' + (a.api_chegada || a.chegada) + '), a conexão em ' + b.origem + ' não fecha. Fale com a companhia.'
+      : 'conexão apertada em ' + b.origem + ': ' + margem + ' min entre a chegada do ' + a.voo + ' e a partida.'));
+  }
+  return avisos;
+}
+
 function monitorar() {
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(10000)) return;
   var avisos = [];
   try {
     var agora = Date.now();
-    lerVoos_().forEach(function (v) {
+    var lista = lerVoos_();
+    lista.forEach(function (v) {
       if (v.status === 'cancelado' || v.status === 'realizado') return;
       if (agora > chegadaMs_(v) + 3 * 3600e3) { v.status = 'realizado'; gravarVoo_(v); return; }
       if (v.api_proxima && agora < Date.parse(v.api_proxima)) return;
@@ -396,6 +456,7 @@ function monitorar() {
       v.atualizado = agoraIso_();
       gravarVoo_(v);
     });
+    avisos = avisos.concat(conexoesEmRisco_(lista, agora));
   } catch (e) {
     console.warn('Monitor parou: ' + e.message);
   } finally {
@@ -411,7 +472,7 @@ function notificar_(avisos) {
     var p = PropertiesService.getScriptProperties();
     var para = p.getProperty('ALERT_EMAIL') || allowedEmails_()[0];
     var assunto = avisos.length === 1
-      ? 'Meus Voos: ' + avisos[0].voo + ' · ' + ({ cancelado: 'cancelado', horario: 'horário mudou', atraso: 'atrasado', portao: 'portão', desviado: 'desviado', sumiu: 'conferir', email: 'e-mail da companhia' }[avisos[0].tipo] || 'aviso')
+      ? 'Meus Voos: ' + avisos[0].voo + ' · ' + ({ cancelado: 'cancelado', horario: 'horário mudou', atraso: 'atrasado', portao: 'portão', desviado: 'desviado', sumiu: 'conferir', email: 'e-mail da companhia', conexao: 'conexão em risco' }[avisos[0].tipo] || 'aviso')
       : 'Meus Voos: ' + avisos.length + ' avisos';
     var corpo = avisos.map(function (a) { return (a.voo ? a.voo + ' · ' : '') + a.mensagem; }).join('\n\n')
       + '\n\nAbrir o app: ' + APP_URL + '#/proximos';

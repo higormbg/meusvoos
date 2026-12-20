@@ -2,7 +2,7 @@
 // distância, duração, fusos, estatísticas do Passaporte e agrupamento de viagens.
 // Tudo roda no aparelho; a API só guarda e devolve os voos.
 
-import { hojeIso } from './ui.js?v=0.5.0';
+import { hojeIso } from './ui.js?v=0.6.0';
 
 let AEROS = null;
 let carregando = null;
@@ -142,6 +142,23 @@ function offsetMs(tz, ms) {
   return Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour % 24, +p.minute, +p.second) - Math.floor(ms / 1000) * 1000;
 }
 
+/** Minutos a leste de UTC num fuso, naquele instante (horário de verão incluso). Sem fuso: Brasília. */
+export function offsetMin(tz, ms = Date.now()) {
+  if (!tz) return -180;
+  try { return Math.round(offsetMs(tz, ms) / 60000); } catch { return -180; }
+}
+/** -180 → "UTC−3"; 120 → "UTC+2"; 330 → "UTC+5:30" */
+export function fusoTxt(min) {
+  const a = Math.abs(min);
+  return `UTC${min < 0 ? '−' : '+'}${Math.floor(a / 60)}${a % 60 ? `:${String(a % 60).padStart(2, '0')}` : ''}`;
+}
+/** Diferença de fuso: 300 → "+5 h"; -60 → "−1 h"; 0 → "" */
+export function difFuso(min) {
+  if (!min) return '';
+  const a = Math.abs(min), h = Math.floor(a / 60), m = a % 60;
+  return `${min > 0 ? '+' : '−'}${h ? `${h} h` : ''}${m ? `${h ? ' ' : ''}${m} min` : ''}`;
+}
+
 /** Hora local ("13:00") de uma data num fuso IANA → milissegundos UTC. */
 export function utcDe(dataIso, hhmm, tz, diasMais = 0) {
   const [y, m, d] = String(dataIso || '').split('-').map(Number);
@@ -186,8 +203,12 @@ export function enriquecer(v, agora = Date.now()) {
   let status = String(v.status || '').toLowerCase() || 'programado';
   const passou = refFim < agora;
   if (passou && ['programado', 'atrasado', 'alterado', 'verificar', 'embarque', 'em voo'].includes(status)) status = 'realizado';
+  // Fuso de cada ponta no dia do voo (horários são sempre locais de cada aeroporto).
+  const fusoO = o ? offsetMin(o.tz, depUtc || refFim) : null;
+  const fusoD = d ? offsetMin(d.tz, arrUtc || refFim) : null;
   return {
-    ...v, o, d, km, dur, durAprox, depUtc, arrUtc, status, passou,
+    ...v, o, d, km, dur, durAprox, depUtc, arrUtc, status, passou, fusoO, fusoD,
+    fusoDif: fusoO !== null && fusoD !== null ? fusoD - fusoO : 0,
     cia: p ? p.cia : '', vooTxt: p ? p.texto : String(v.voo || ''), ciaNome: p ? nomeCia(p.cia) : '',
     ano: String(v.data || '').slice(0, 4),
     conta: status !== 'cancelado',
@@ -313,4 +334,134 @@ export function paraGlobo(voos) {
     [v.o, v.d].forEach((a) => pts.set(a.iata, a));
   });
   return { rotas: [...rotas.values()], pontos: [...pts.values()] };
+}
+
+// ---------- Conexões e viagens ----------
+
+/** Desloca um horário UTC pela diferença entre a hora local prevista e a programada (atraso). */
+function previsto(utc, programada, prevista) {
+  if (!utc || !programada || !prevista) return utc;
+  const m = (t) => { const [h, mi] = String(t).split(':').map(Number); return h * 60 + mi; };
+  let dif = m(prevista) - m(programada);
+  if (dif < -720) dif += 1440; else if (dif > 720) dif -= 1440;
+  return utc + dif * 60000;
+}
+
+/**
+ * Conexão entre dois trechos, sempre em UTC (cada horário é local do seu aeroporto, então a conta
+ * em hora local erraria quando o fuso muda). Mínimo: 50 min doméstico, 2 h internacional, 3 h com
+ * troca de aeroporto. Com atraso informado pela API, refaz a conta com os horários previstos.
+ */
+export function conexao(a, b) {
+  if (!a || !b || !a.arrUtc || !b.depUtc) return null;
+  const min = Math.round((b.depUtc - a.arrUtc) / 60000);
+  const troca = a.destino !== b.origem;
+  const intl = [a, b].some((t) => t.o && t.d && t.o.pais !== t.d.pais);
+  const minimo = troca ? 180 : intl ? 120 : 50;
+  const chegaPrev = previsto(a.arrUtc, a.chegada, a.api_chegada);
+  const saiPrev = previsto(b.depUtc, b.partida, b.api_partida);
+  const minPrev = Math.round((saiPrev - chegaPrev) / 60000);
+  return {
+    min, minPrev, troca, intl, minimo, em: b.origem, de: a.destino,
+    curta: min < minimo, risco: minPrev !== min && minPrev < Math.min(minimo, 60), perdida: minPrev < 0,
+    diaSeguinte: a.arrUtc && b.depUtc && new Date(b.depUtc).toISOString().slice(0, 10) !== new Date(a.arrUtc).toISOString().slice(0, 10) && min > 6 * 60,
+  };
+}
+
+/** Cidade de casa: a que mais aparece como origem. */
+export function cidadeCasa(voos) {
+  const n = new Map();
+  voos.forEach((v) => { if (v.o && v.conta) n.set(v.o.cidade, (n.get(v.o.cidade) || 0) + 1); });
+  return [...n.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] || '';
+}
+
+/**
+ * Viagens completas: de quando sai de casa (ou da cidade de onde a viagem começou) até voltar.
+ * Paradas são as cidades onde ficou 20 h ou mais (pernoite de conexão não conta como destino). Cada trecho ganha a parte: Ida, Volta ou Entre cidades.
+ */
+export function agruparViagens(voos, casa = cidadeCasa(voos)) {
+  const validos = ordenarTrechos(voos.filter((v) => v.o && v.d && v.conta));
+  const grupos = [];
+  let cur = null;
+  for (const v of validos) {
+    const longe = cur && cur.fimUtc && v.depUtc && v.depUtc - cur.fimUtc > 40 * 864e5;
+    if (!cur || cur.fechada || longe) { cur = { trechos: [], fechada: false, fimUtc: 0, inicio: v.o.cidade }; grupos.push(cur); }
+    cur.trechos.push(v);
+    cur.fimUtc = v.arrUtc || v.depUtc || cur.fimUtc;
+    if (v.d.cidade === casa || v.d.cidade === cur.inicio) cur.fechada = true;
+  }
+  // Trecho cancelado não abre nem fecha viagem: entra na viagem de datas mais próximas.
+  const dist = (g, t) => (t.data < g.trechos[0].data ? diasEntre(t.data, g.trechos[0].data) : t.data > g.trechos[g.trechos.length - 1].data ? diasEntre(g.trechos[g.trechos.length - 1].data, t.data) : 0);
+  voos.filter((v) => v.o && v.d && !v.conta).forEach((t) => {
+    const g = grupos.reduce((m, x) => (!m || dist(x, t) < dist(m, t) ? x : m), null);
+    if (g && dist(g, t) <= 3) g.cancelados = [...(g.cancelados || []), t];
+    else grupos.push({ trechos: [], cancelados: [t], fechada: false, inicio: t.o.cidade });
+  });
+  return grupos.map((vg) => {
+    const ok = vg.trechos;
+    const paradas = [];
+    const add = (c) => { if (c && c !== casa && c !== vg.inicio && !paradas.includes(c)) paradas.push(c); };
+    ok.forEach((t, i) => {
+      const prox = ok[i + 1];
+      if (!prox) { if (!vg.fechada) add(t.d.cidade); return; }
+      if (prox.o.cidade !== t.d.cidade) { add(t.d.cidade); add(prox.o.cidade); return; } // foi de outro jeito (carro, ônibus)
+      const fica = prox.depUtc && t.arrUtc ? prox.depUtc - t.arrUtc >= 20 * 3600e3 : diasEntre(t.data, prox.data) >= 2;
+      if (fica) add(t.d.cidade);
+    });
+    if (!paradas.length && ok.length) {
+      const longe = ok.reduce((m, t) => (distKm(ok[0].o, t.d) > distKm(ok[0].o, m.d) ? t : m), ok[0]);
+      add(longe.d.cidade);
+    }
+    const primeira = ok.findIndex((t) => t.d.cidade === paradas[0]);
+    let ultimaSaida = -1;
+    for (let i = ok.length - 1; i >= 0; i--) if (ok[i].o.cidade === paradas[paradas.length - 1]) { ultimaSaida = i; break; }
+    const parteOk = (i) => {
+      if (primeira < 0 || i <= primeira) return 'Ida';
+      if (vg.fechada && ultimaSaida >= 0 && i >= ultimaSaida) return 'Volta';
+      return 'Entre cidades';
+    };
+    const parte = {};
+    ok.forEach((t, i) => { parte[t.id] = parteOk(i); });
+    (vg.cancelados || []).forEach((t) => {
+      const viz = ok.reduce((m, x) => (!m || Math.abs((x.depUtc || 0) - (t.depUtc || 0)) < Math.abs((m.depUtc || 0) - (t.depUtc || 0)) ? x : m), null);
+      parte[t.id] = viz ? parte[viz.id] : 'Ida';
+    });
+    const todos = ordenarTrechos([...ok, ...(vg.cancelados || [])]);
+    const nomes = paradas.length > 3 ? `${paradas.slice(0, 2).join(', ')} e mais ${paradas.length - 2}`
+      : paradas.length > 1 ? `${paradas.slice(0, -1).join(', ')} e ${paradas[paradas.length - 1]}` : (paradas[0] || vg.inicio);
+    const ini = todos[0], fim = todos[todos.length - 1];
+    return {
+      id: ini.id, titulo: nomes, paradas, fechada: vg.fechada, trechos: todos,
+      inicio: ini.data, fim: fim.data, dias: diasEntre(ini.data, fim.data) + 1, parte,
+    };
+  });
+}
+
+/**
+ * Ordem real dos trechos. Com horário, pelo horário UTC; no mesmo dia sem horário (voos antigos),
+ * pela corrente: quem chega numa cidade vem antes de quem sai dela.
+ */
+export function ordenarTrechos(voos) {
+  const porDia = new Map();
+  voos.forEach((v) => { if (!porDia.has(v.data)) porDia.set(v.data, []); porDia.get(v.data).push(v); });
+  return [...porDia.keys()].sort().flatMap((dia) => {
+    const g = porDia.get(dia);
+    if (g.length < 2) return g;
+    if (g.every((v) => v.depUtc)) return g.sort((a, b) => a.depUtc - b.depUtc);
+    const resto = [...g].sort((a, b) => (a.depUtc || 0) - (b.depUtc || 0));
+    const saida = [];
+    const cid = (a) => (a ? a.cidade : '');
+    while (resto.length) {
+      const ult = saida[saida.length - 1];
+      let i = ult ? resto.findIndex((v) => cid(v.o) === cid(ult.d)) : -1;
+      if (i < 0) i = resto.findIndex((v) => !resto.some((w) => w !== v && cid(w.d) === cid(v.o)));
+      if (i < 0) i = 0;
+      saida.push(resto.splice(i, 1)[0]);
+    }
+    return saida;
+  });
+}
+
+function diasEntre(a, b) {
+  return Math.round((Date.UTC(...b.split('-').map((x, i) => Number(x) - (i === 1 ? 1 : 0))) - Date.UTC(...a.split('-').map((x, i) => Number(x) - (i === 1 ? 1 : 0)))) / 864e5);
 }
