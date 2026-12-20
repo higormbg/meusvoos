@@ -46,6 +46,21 @@ O Client ID do login Google já vem no código (é público e o mesmo do Minhas 
 3. Abra `https://higormbg.github.io/meusvoos/` no Safari, entre com o Google e use **Compartilhar › Adicionar à Tela de Início**.
 4. No app instalado: **Mais › Ligar avisos**.
 
-## 5. Deploy automático do Apps Script (opcional)
+## 5. Publicação automática da API (opcional, recomendado)
 
-Igual ao Minhas Despesas: em **Settings › Secrets and variables › Actions**, crie `CLASPRC_JSON` (o mesmo conteúdo usado no Minhas Despesas) e `APPS_SCRIPT_ID` (Configurações do projeto › ID do script). Depois disso, cada mudança em `api/` publica uma nova versão na mesma URL.
+Com isso, cada mudança em `api/` publica uma versão nova na mesma URL `/exec`, sem copiar e colar.
+
+1. Ligue a API do Apps Script na sua conta: <https://script.google.com/home/usersettings> › **API do Google Apps Script: Ativada**.
+2. No computador, gere a credencial do clasp (se já fez isso para o Minhas Despesas, o arquivo já existe):
+   `npx @google/clasp@2.4.2 login`
+   O navegador abre para você autorizar. O arquivo fica em `%USERPROFILE%\.clasprc.json` (Windows) ou `~/.clasprc.json` (Mac/Linux).
+3. No GitHub, em **meusvoos › Settings › Secrets and variables › Actions › New repository secret**, crie:
+   - `CLASPRC_JSON`: o conteúdo inteiro do `.clasprc.json`.
+   - `APPS_SCRIPT_ID`: no Apps Script, **Configurações do projeto › ID do script**.
+4. Rode **Actions › Deploy Apps Script (API) › Run workflow** uma vez. A partir daí é automático.
+
+O `.clasprc.json` dá acesso aos seus projetos do Apps Script: guarde só no segredo do GitHub, nunca no repositório ou em chat. Na primeira publicação, o `Código.gs` colado à mão é trocado pelos arquivos separados de `api/` (mesmo código).
+
+## 6. Mais de uma pessoa
+
+Em **Propriedades do script**, `ALLOWED_EMAILS` recebe os e-mails separados por vírgula. Cada pessoa entra com a própria conta Google e liga os avisos no próprio celular. Para os avisos por e-mail irem para mais de uma pessoa, preencha `ALERT_EMAIL` também com os e-mails separados por vírgula.

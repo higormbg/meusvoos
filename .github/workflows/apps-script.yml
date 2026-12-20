@@ -46,7 +46,7 @@ jobs:
           BEFORE: ${{ github.event.before }}
         run: |
           if [ -z "$CLASPRC" ]; then
-            echo "::notice::CLASPRC_JSON não configurado: nada a publicar (veja docs/operacao.md)."
+            echo "::notice::CLASPRC_JSON não configurado: nada a publicar (veja docs/instalacao.md, passo 5)."
             echo "ok=false" >> "$GITHUB_OUTPUT"; exit 0
           fi
           echo "ok=true" >> "$GITHUB_OUTPUT"
