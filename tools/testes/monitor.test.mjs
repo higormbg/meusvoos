@@ -97,8 +97,32 @@ test('cota: para antes do limite e guarda o fim para o dia do voo', () => {
   props[ctx.chaveUso_()] = '300';
   assert.equal(ctx.podeConsultar_(200), false);
   assert.equal(ctx.podeConsultar_(10), true);
-  props[ctx.chaveUso_()] = '379';
+  props[ctx.chaveUso_()] = '389';
   assert.equal(ctx.podeConsultar_(1), false);
+});
+
+test('teste do AeroDataBox vencido: troca sozinho para o Aviationstack', () => {
+  const avs = { data: [{ flight_date: '2030-03-10', flight_status: 'scheduled', departure: { iata: 'POA', scheduled: '2030-03-10T13:00:00+00:00' }, arrival: { iata: 'GRU', scheduled: '2030-03-10T14:50:00+00:00' } }] };
+  const { ctx, props } = ambiente([{ code: 403 }, { code: 200, body: avs }, { code: 200, body: avs }]);
+  props.AVS_KEY = 'x';
+  assert.equal(ctx.fornecedor_(), 'aerodatabox');
+  const r = ctx.consultarApi_('LA 9001', '2030-03-10');
+  assert.equal(r.voos[0].origem, 'POA');
+  assert.equal(ctx.fornecedor_(), 'aviationstack');
+  // Próxima consulta já vai direto ao Aviationstack.
+  assert.equal(ctx.consultarApi_('LA 9001', '2030-03-10').voos[0].destino, 'GRU');
+});
+
+test('cadastro de voo futuro: usa rota e horário de costume', () => {
+  const avs = { data: [{ flight_date: '2030-03-08', flight_status: 'landed', departure: { iata: 'POA', scheduled: '2030-03-08T13:00:00+00:00', delay: 20 }, arrival: { iata: 'GRU', scheduled: '2030-03-08T14:50:00+00:00' }, aircraft: { registration: 'PR-XYZ' } }] };
+  const { ctx, props } = ambiente([{ code: 200, body: avs }, { code: 200, body: avs }]);
+  delete props.ADB_KEY; props.AVS_KEY = 'x';
+  // O monitor não aceita outro dia como se fosse o voo.
+  assert.equal(ctx.consultarApi_('LA 9001', '2030-06-12').encontrado, false);
+  const f = ctx.consultarApi_('LA 9001', '2030-06-12', { modelo: true }).voos[0];
+  assert.equal(f.modelo, '2030-03-08'); assert.equal(f.data, '2030-06-12');
+  assert.equal(f.partida, '13:00'); assert.equal(f.chegada, '14:50');
+  assert.equal(f.matricula, ''); assert.equal(f.atraso, 0); assert.equal(f.chegou, false);
 });
 
 test('intervalo entre consultas', () => {
@@ -107,6 +131,11 @@ test('intervalo entre consultas', () => {
   assert.equal(ctx.intervaloMs_(24 * 10) / 3600e3, 72);
   assert.equal(ctx.intervaloMs_(30) / 3600e3, 6);
   assert.equal(ctx.intervaloMs_(2) / 3600e3, 1);
+  // Só com Aviationstack: nada antes da véspera.
+  const { ctx: c2, props } = ambiente([]);
+  delete props.ADB_KEY; props.AVS_KEY = 'x';
+  assert.equal(c2.intervaloMs_(24 * 10) / 3600e3, 24 * 10 - 30);
+  assert.equal(c2.intervaloMs_(20) / 3600e3, 6);
 });
 
 test('números de voo nos e-mails', () => {

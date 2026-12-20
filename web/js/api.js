@@ -3,8 +3,8 @@
 // sessão assinada, mesmo esquema do Minhas Despesas). O app guarda a última lista no aparelho
 // (só com sessão válida) para abrir rápido; quem decide acesso é sempre a API.
 
-import { CONFIG } from './config.js?v=0.2.0';
-import { vooDemo, avisosDemo } from './demo.js?v=0.2.0';
+import { CONFIG } from './config.js?v=0.3.0';
+import { vooDemo, avisosDemo } from './demo.js?v=0.3.0';
 
 const SESSION_KEY = 'mv_session';
 const CACHE_KEY = 'mv_cache';
@@ -79,7 +79,7 @@ export const api = {
   /** Voos + avisos + uso da API de voos. Abre com a cópia do aparelho e atualiza em seguida. */
   async listar({ forcar = false } = {}) {
     if (DEMO) {
-      if (!demo) demo = { voos: vooDemo(), avisos: avisosDemo(), uso: { unidades: 38, limite: 380, rotulo: 'unidades', fornecedor: 'demo' } };
+      if (!demo) demo = { voos: vooDemo(), avisos: avisosDemo(), uso: { unidades: 12, limite: 95, rotulo: 'consultas', fornecedor: 'demo' } };
       return demo;
     }
     if (!forcar && dados) return dados;

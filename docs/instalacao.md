@@ -1,17 +1,16 @@
 # Instalação
 
-Tempo estimado: 20 minutos. Tudo grátis e sem cartão.
+Tempo estimado: 15 minutos. Tudo grátis e sem cartão.
 
-## 1. Chave da API de voos (escolha uma)
+## 1. Chave da API de voos
 
-**AeroDataBox (recomendado: preenche voo futuro pelo número)**
-1. Crie a conta em <https://api.market> e abra a página do AeroDataBox.
-2. Assine o plano **Basic (grátis)**. Se o cadastro pedir cartão, pare e use o Aviationstack.
-3. Copie a chave (API key). Ela vai só nas propriedades do Apps Script (passo 3), nunca no repositório.
-
-**Aviationstack (plano B, sem cartão: 100 consultas/mês, só o dia do voo)**
+**Aviationstack Free (a principal: 100 consultas/mês, sem cartão, sem prazo)**
 1. Crie a conta em <https://aviationstack.com> no plano **Free**.
-2. Copie a *access key*.
+2. Copie a *access key* do painel. Ela vai só nas propriedades do Apps Script (passo 3), nunca no repositório.
+
+O plano grátis enxerga o voo a partir da véspera. No cadastro de um voo futuro, o app usa a rota e o horário de costume daquele número e confirma no dia. Cancelamentos com antecedência chegam pelos e-mails da companhia (leitura do Gmail).
+
+**AeroDataBox (opcional, teste de 7 dias)**: no API.market o plano grátis é um teste de 7 dias com 400 unidades. Se colocar a chave (`ADB_KEY`), o app usa enquanto o teste valer e passa sozinho para o Aviationstack quando ele acabar.
 
 ## 2. Planilha
 
@@ -27,12 +26,14 @@ Use a planilha **Meus Voos** criada no seu Google Drive (já com seus voos). Cop
 
 | Propriedade | Valor |
 |---|---|
-| `GOOGLE_CLIENT_ID` | o mesmo do Minhas Despesas (está em `web/js/config.js`) |
-| `ALLOWED_EMAILS` | seu e-mail (e de quem mais for usar, se quiser), separados por vírgula |
 | `SPREADSHEET_ID` | o ID do passo 2 |
-| `ADB_KEY` **ou** `AVS_KEY` | a chave do passo 1 |
+| `AVS_KEY` | a chave do Aviationstack |
+| `ADB_KEY` (opcional) | a chave do AeroDataBox, enquanto o teste valer |
+| `ALLOWED_EMAILS` (opcional) | quem pode entrar, separado por vírgula (padrão: só o dono do script) |
 | `ALERT_EMAIL` (opcional) | para onde vão os avisos (padrão: o primeiro e-mail da lista) |
 | `GMAIL_MONITOR` (opcional) | `0` desliga a leitura dos e-mails das companhias |
+
+O Client ID do login Google já vem no código (é público e o mesmo do Minhas Despesas).
 
 5. No editor, escolha a função **`configurar`** e clique em **Executar**. Autorize: planilha, e-mail (enviar avisos), Gmail (somente leitura), serviços externos e gatilhos.
 6. Rode **`testarApi`** e veja no registro se a API respondeu. Rode **`testarAviso`** para receber um e-mail de teste.

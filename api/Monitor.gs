@@ -3,47 +3,63 @@
  * o que está na planilha e avisa (push + e-mail) quando algo muda.
  *
  * Fornecedores (Script Properties):
- *   FORNECEDOR   'aerodatabox' ou 'aviationstack' (padrão: o que tiver chave)
- *   ADB_KEY      chave do AeroDataBox no API.market (cabeçalho x-api-market-key)
+ *   AVS_KEY      chave do Aviationstack (plano Free: 100 consultas/mês, sem cartão, sem prazo)
+ *   ADB_KEY      opcional: AeroDataBox no API.market (teste grátis de 7 dias, 400 unidades)
  *   ADB_VIA      'apimarket' (padrão) ou 'rapidapi'
- *   AVS_KEY      chave do Aviationstack (plano Free, sem cartão)
- *   LIMITE_MES   teto mensal próprio (padrão: 380 unidades AeroDataBox ou 95 consultas Aviationstack)
+ *   FORNECEDOR   opcional: força a preferência
+ *   LIMITE_aviationstack / LIMITE_aerodatabox  teto mensal próprio (padrão 95 e 390)
  *
- * O AeroDataBox enxerga voos futuros (preenche pelo número) e o dia do voo; o Aviationstack Free
- * só o dia do voo. Em ambos o app para sozinho antes do limite grátis.
+ * O AeroDataBox enxerga voos futuros (preenche pelo número); o Aviationstack Free só o voo perto
+ * do dia. Com as duas chaves, usa o AeroDataBox enquanto o teste valer e troca sozinho depois.
+ * Em todos os casos o app para antes do limite grátis.
  */
 
 // ---------- Fornecedor e cota ----------
 
-function fornecedor_() {
+/**
+ * Fornecedores disponíveis, na ordem de preferência. O AeroDataBox (teste grátis de 7 dias no
+ * API.market) entra primeiro enquanto responder; quando a chave dele vence ou a cota acaba, o
+ * app passa sozinho para o Aviationstack Free (100 consultas/mês, sem cartão, sem prazo).
+ */
+function fornecedores_() {
   var p = PropertiesService.getScriptProperties();
+  var lista = [];
+  if (p.getProperty('ADB_KEY')) lista.push('aerodatabox');
+  if (p.getProperty('AVS_KEY')) lista.push('aviationstack');
   var f = p.getProperty('FORNECEDOR');
-  if (f === 'aerodatabox' || f === 'aviationstack') return f;
-  if (p.getProperty('ADB_KEY')) return 'aerodatabox';
-  if (p.getProperty('AVS_KEY')) return 'aviationstack';
-  return '';
+  if (f && lista.indexOf(f) > 0) lista = [f].concat(lista.filter(function (x) { return x !== f; }));
+  var agora = Date.now();
+  return lista.filter(function (x) { return !(Number(p.getProperty('BLOQ_' + x) || 0) > agora); });
 }
 
-function custo_() { return fornecedor_() === 'aerodatabox' ? 2 : 1; }
+function fornecedor_() { return fornecedores_()[0] || ''; }
 
-function chaveUso_() { return 'USO_' + fornecedor_() + '_' + Utilities.formatDate(new Date(), TZ, 'yyyy-MM'); }
+/** Tira um fornecedor de uso por alguns dias (chave vencida, cota esgotada). */
+function bloquearFornecedor_(f, dias, motivo) {
+  PropertiesService.getScriptProperties().setProperty('BLOQ_' + f, String(Date.now() + dias * 86400e3));
+  console.warn('Fornecedor ' + f + ' bloqueado por ' + dias + ' dia(s): ' + motivo);
+}
+
+function custo_(f) { return (f || fornecedor_()) === 'aerodatabox' ? 2 : 1; }
+
+function chaveUso_(f) { return 'USO_' + (f || fornecedor_()) + '_' + Utilities.formatDate(new Date(), TZ, 'yyyy-MM'); }
 
 function usoApi_() {
   var forn = fornecedor_();
   var p = PropertiesService.getScriptProperties();
-  var padrao = forn === 'aerodatabox' ? 380 : 95;
+  var padrao = forn === 'aerodatabox' ? 390 : 95;
   return {
     fornecedor: forn || 'nenhum',
-    unidades: Number(p.getProperty(chaveUso_()) || 0),
-    limite: Number(p.getProperty('LIMITE_MES') || padrao),
+    unidades: Number(p.getProperty(chaveUso_(forn)) || 0),
+    limite: Number(p.getProperty('LIMITE_' + forn) || padrao),
     rotulo: forn === 'aerodatabox' ? 'unidades' : 'consultas',
     mes: Utilities.formatDate(new Date(), TZ, 'MM/yyyy'),
   };
 }
 
-function somarUso_(n) {
+function somarUso_(n, f) {
   var p = PropertiesService.getScriptProperties();
-  var k = chaveUso_();
+  var k = chaveUso_(f);
   p.setProperty(k, String(Number(p.getProperty(k) || 0) + n));
 }
 
@@ -56,10 +72,13 @@ function podeConsultar_(horasAtePartida) {
   return true;
 }
 
+/** Fornecedor que só enxerga o voo perto do dia (não consulta datas distantes). */
+function soPertoDoDia_() { return fornecedor_() !== 'aerodatabox'; }
+
 /** Quando consultar de novo, pela distância até a partida (em horas). */
 function intervaloMs_(h) {
   var H = 3600e3;
-  if (fornecedor_() === 'aviationstack') {
+  if (soPertoDoDia_()) {
     if (h > 30) return Math.max(H, (h - 30) * H); // só começa no dia anterior
     if (h > 12) return 6 * H;
     if (h > 3) return 3 * H;
@@ -75,10 +94,26 @@ function intervaloMs_(h) {
 
 // ---------- Consulta ----------
 
-function consultarApi_(voo, data) {
-  var forn = fornecedor_();
-  if (!forn) throw apiError_('MISCONFIGURED', 'Nenhuma chave de API de voos configurada.');
-  return forn === 'aerodatabox' ? consultarAdb_(voo, data) : consultarAvs_(voo, data);
+/**
+ * opcoes.modelo: no cadastro, se o fornecedor não enxerga a data pedida (Aviationstack Free só vê
+ * o voo perto do dia), devolve o mesmo número em outro dia como modelo: rota e horário de costume.
+ */
+function consultarApi_(voo, data, opcoes) {
+  var lista = fornecedores_();
+  if (!lista.length) throw apiError_('MISCONFIGURED', 'Nenhuma chave de API de voos válida configurada.');
+  for (var i = 0; i < lista.length; i++) {
+    try {
+      return lista[i] === 'aerodatabox' ? consultarAdb_(voo, data) : consultarAvs_(voo, data, opcoes);
+    } catch (e) {
+      // Chave vencida (fim do teste) ou cota esgotada: passa para o próximo fornecedor.
+      if ((e.code === 'MISCONFIGURED' || e.code === 'RATE_LIMITED') && i < lista.length - 1) {
+        bloquearFornecedor_(lista[i], e.code === 'MISCONFIGURED' ? 30 : 3, e.message);
+        continue;
+      }
+      throw e;
+    }
+  }
+  throw apiError_('UPSTREAM', 'Nenhum fornecedor respondeu.');
 }
 
 function consultarAdb_(voo, data) {
@@ -92,9 +127,9 @@ function consultarAdb_(voo, data) {
   var url = base + '/flights/number/' + encodeURIComponent(n) + '/' + data + '?withAircraftImage=false&withLocation=false';
   var res = UrlFetchApp.fetch(url, { headers: headers, muteHttpExceptions: true });
   var c = res.getResponseCode();
-  if (c === 200 || c === 204 || c === 404) somarUso_(2);
+  if (c === 200 || c === 204 || c === 404) somarUso_(2, 'aerodatabox');
   if (c === 204 || c === 404) return { encontrado: false, voos: [] };
-  if (c === 401 || c === 403) throw apiError_('MISCONFIGURED', 'Chave do AeroDataBox recusada (' + c + ').');
+  if (c === 401 || c === 402 || c === 403) throw apiError_('MISCONFIGURED', 'Chave do AeroDataBox recusada (' + c + '), talvez o teste grátis tenha acabado.');
   if (c === 429) throw apiError_('RATE_LIMITED', 'Cota da API de voos esgotada.');
   if (c !== 200) throw apiError_('UPSTREAM', 'API de voos respondeu ' + c + '.');
   var lista = JSON.parse(res.getContentText() || '[]');
@@ -145,16 +180,29 @@ function lerAdb_(f) {
   };
 }
 
-function consultarAvs_(voo, data) {
+function consultarAvs_(voo, data, opcoes) {
   var key = PropertiesService.getScriptProperties().getProperty('AVS_KEY');
   var url = 'https://api.aviationstack.com/v1/flights?access_key=' + encodeURIComponent(key) + '&flight_iata=' + encodeURIComponent(voo.replace(/\s/g, ''));
   var res = UrlFetchApp.fetch(url, { muteHttpExceptions: true });
   var c = res.getResponseCode();
-  somarUso_(1);
+  somarUso_(1, 'aviationstack');
+  if (c === 401 || c === 403) throw apiError_('MISCONFIGURED', 'Chave do Aviationstack recusada (' + c + ').');
   if (c !== 200) throw apiError_('UPSTREAM', 'API de voos respondeu ' + c + '.');
   var j = JSON.parse(res.getContentText() || '{}');
-  if (j.error) throw apiError_(/limit|usage/i.test(str_(j.error.code)) ? 'RATE_LIMITED' : 'UPSTREAM', 'API de voos: ' + str_(j.error.message || j.error.code));
-  var voos = (j.data || []).filter(function (f) { return f.flight_date === data; }).map(lerAvs_);
+  if (j.error) throw apiError_(/limit|usage/i.test(str_(j.error.code)) ? 'RATE_LIMITED' : /access_key|invalid/i.test(str_(j.error.code)) ? 'MISCONFIGURED' : 'UPSTREAM', 'API de voos: ' + str_(j.error.message || j.error.code));
+  var todos = (j.data || []).map(function (f) { var o = lerAvs_(f); o.dia = str_(f.flight_date); return o; })
+    .filter(function (f) { return f.origem && f.destino; });
+  var voos = todos.filter(function (f) { return f.dia === data; });
+  if (!voos.length && opcoes && opcoes.modelo && todos.length) {
+    // Mesmo número em outro dia (o mais recente): serve de modelo de rota e horário.
+    var ultimo = todos.map(function (f) { return f.dia; }).sort().pop();
+    voos = todos.filter(function (f) { return f.dia === ultimo; }).map(function (f) {
+      f.modelo = ultimo; f.data = data; f.matricula = ''; f.status = ''; f.atraso = 0;
+      f.rev_partida = ''; f.rev_chegada = ''; f.portao = ''; f.terminal = '';
+      f.cancelado = false; f.desviado = false; f.chegou = false;
+      return f;
+    });
+  }
   return { encontrado: voos.length > 0, voos: voos };
 }
 
@@ -303,7 +351,7 @@ function monitorar() {
       if (v.api_proxima && agora < Date.parse(v.api_proxima)) return;
       var h = (partidaMs_(v) - agora) / 3600e3;
       if (!podeConsultar_(h)) return;
-      if (fornecedor_() === 'aviationstack' && h > 30) { v.api_proxima = new Date(agora + intervaloMs_(h)).toISOString(); gravarVoo_(v); return; }
+      if (soPertoDoDia_() && h > 30) { v.api_proxima = new Date(agora + intervaloMs_(h)).toISOString(); gravarVoo_(v); return; }
       try {
         var res = verificarVoo_(v, agora);
         avisos = avisos.concat(res.avisos);

@@ -19,16 +19,16 @@ Custo zero: GitHub Pages, Google Apps Script e plano grátis (sem cartão) de um
 
 ### Ritmo das consultas (para caber no plano grátis)
 
-| Falta para a partida | AeroDataBox | Aviationstack Free |
+| Falta para a partida | Aviationstack Free (principal) | AeroDataBox (teste de 7 dias, opcional) |
 |---|---|---|
-| mais de 30 dias | 1 vez por semana | não consulta |
-| 7 a 30 dias | a cada 3 dias | não consulta |
-| 2 a 7 dias | 1 vez por dia | não consulta |
-| 12 a 48 h | a cada 6 h | a cada 6 h (a partir de 30 h) |
-| 3 a 12 h | a cada 2 h | a cada 3 h |
+| mais de 30 dias | não consulta | 1 vez por semana |
+| 7 a 30 dias | não consulta | a cada 3 dias |
+| 2 a 7 dias | não consulta | 1 vez por dia |
+| 12 a 48 h | a cada 6 h (a partir de 30 h) | a cada 6 h |
+| 3 a 12 h | a cada 3 h | a cada 2 h |
 | últimas 3 h e em voo | de hora em hora | de hora em hora |
 
-Com 70% da cota gasta, só consulta voos das próximas 24 h. O app para sozinho antes do limite.
+Com as duas chaves, usa o AeroDataBox enquanto o teste valer e passa sozinho para o Aviationstack quando a chave é recusada. Com 70% da cota gasta, só consulta voos das próximas 24 h. O app para sozinho antes do limite. Cancelamentos com antecedência chegam pelos e-mails da companhia.
 
 ## Estrutura
 

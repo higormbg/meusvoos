@@ -2,14 +2,14 @@
 // Cada tela devolve { html, depois(raiz) }: o HTML é montado de uma vez e "depois" liga o que
 // precisa de JavaScript (globo, larguras das barras, campos com sugestão).
 
-import { CONFIG } from './config.js?v=0.2.0';
-import { api } from './api.js?v=0.2.0';
-import { esc, icon, dataCurta, diaSemana, duracao, num, toast } from './ui.js?v=0.2.0';
+import { CONFIG } from './config.js?v=0.3.0';
+import { api } from './api.js?v=0.3.0';
+import { esc, icon, dataCurta, diaSemana, duracao, num, toast } from './ui.js?v=0.3.0';
 import {
   aero, buscarAeroportos, enriquecer, ordenarPorData, viagens, diasAte, estatisticas, paraGlobo, partesVoo,
   nomeAeronave, nomePais, STATUS, utcDe,
-} from './dados.js?v=0.2.0';
-import { criarGlobo } from './globo.js?v=0.2.0';
+} from './dados.js?v=0.3.0';
+import { criarGlobo } from './globo.js?v=0.3.0';
 
 let globoAtivo = null;
 export function limparTela() { if (globoAtivo) { globoAtivo.destruir(); globoAtivo = null; } }
@@ -435,7 +435,9 @@ export async function buscarVooNoForm(raiz) {
     set('dias', String(r.dias || 0)); set('aeronave', r.aeronave); set('matricula', r.matricula);
     if (r.duracao) set('duracao', `${Math.floor(r.duracao / 60)}:${String(r.duracao % 60).padStart(2, '0')}`);
     ['origem', 'destino'].forEach((k) => dicaAero(raiz, k));
-    toast(r.status === 'cancelado' ? 'Atenção: a API marca esse voo como cancelado.' : 'Dados preenchidos. Confira e salve.');
+    if (r.status === 'cancelado') toast('Atenção: a API marca esse voo como cancelado.');
+    else if (r.modelo) toast(`Rota e horário de costume desse voo (visto em ${dataCurta(r.modelo)}). Confira e salve; o app confirma no dia.`);
+    else toast('Dados preenchidos. Confira e salve.');
     return true;
   } catch (e) { toast(e.message || 'Consulta falhou.'); return false; }
 }
@@ -463,7 +465,7 @@ export async function telaMais() {
       <section class="bloco"><h2>Avisos no celular</h2>${pushHtml}<p class="fine muted">Os detalhes também chegam por e-mail.</p></section>
       <section class="bloco"><h2>API de voos este mês</h2>
         <div class="barra"><span class="barra-nome">${num(uso.unidades || 0)} de ${num(uso.limite || 0)} ${esc(uso.rotulo || 'unidades')}</span><span class="barra-trilho"><span class="barra-cheia" data-w="${pct}"></span></span></div>
-        <p class="fine muted">Plano grátis${uso.fornecedor && uso.fornecedor !== 'demo' ? ` (${esc(uso.fornecedor)})` : ''}, sem cartão. O app espaça as consultas (semanal quando falta muito, de hora em hora no dia do voo) e para sozinho antes do limite.</p>
+        <p class="fine muted">Plano grátis${uso.fornecedor && uso.fornecedor !== 'demo' ? ` (${esc(uso.fornecedor)})` : ''}, sem cartão. ${uso.fornecedor === 'aerodatabox' ? 'O app espaça as consultas: semanal quando falta muito, de hora em hora no dia do voo.' : 'A API acompanha o voo a partir da véspera, de hora em hora perto da partida. Cancelamentos com antecedência chegam pelos e-mails da companhia.'} O app para sozinho antes do limite.</p>
       </section>
       <section class="bloco"><h2>Sobre</h2><p class="muted">${esc(CONFIG.APP_NAME)} v${esc(CONFIG.VERSION)}${CONFIG.BUILD ? ` · ${esc(CONFIG.BUILD)}` : ''} · ${api.mode === 'demo' ? 'demonstração com voos fictícios' : 'dados na planilha privada do Google'}</p></section>
       <button class="btn" data-action="sair">${icon('out')} Sair</button>`,

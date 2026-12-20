@@ -167,10 +167,11 @@ function handleSalvar_(params, email) {
     var v = validarVoo_(params.voo, existente);
     // Só número e data: completa pela API de voos.
     if (!v.origem || !v.destino) {
-      var r = consultarApi_(v.voo, v.data);
+      var r = consultarApi_(v.voo, v.data, { modelo: true });
       var f = r.encontrado ? escolherTrecho_(r.voos, v) : null;
-      if (!f) throw apiError_('BAD_REQUEST', 'A API não encontrou esse voo nessa data. Preencha origem e destino.');
+      if (!f) throw apiError_('BAD_REQUEST', 'A API não encontrou esse voo. Preencha origem e destino.');
       completarDe_(v, f);
+      if (f.modelo) v.api_status = 'Horário de costume (visto em ' + dataBr_(f.modelo) + '); confirma no dia do voo';
     }
     v.id = existente ? existente.id : Utilities.getUuid().slice(0, 12);
     v.criado = existente ? existente.criado : agoraIso_();
@@ -223,12 +224,12 @@ function handleConsultar_(params) {
   var voo = normalizarVoo_(params.voo), data = str_(params.data);
   if (!voo || !/^\d{4}-\d{2}-\d{2}$/.test(data)) throw apiError_('BAD_REQUEST', 'Informe número e data.');
   if (!podeConsultar_(0)) throw apiError_('RATE_LIMITED', 'A cota grátis da API de voos deste mês acabou.');
-  var r = consultarApi_(voo, data);
+  var r = consultarApi_(voo, data, { modelo: true });
   if (!r.encontrado || !r.voos.length) return { encontrado: false };
   var f = r.voos[0];
   return {
     encontrado: true, origem: f.origem, destino: f.destino, partida: f.partida, chegada: f.chegada, dias: f.dias,
     duracao: f.duracao || '', aeronave: f.aeronave, matricula: f.matricula, status: f.cancelado ? 'cancelado' : '',
-    trechos: r.voos.length,
+    trechos: r.voos.length, modelo: f.modelo || '',
   };
 }

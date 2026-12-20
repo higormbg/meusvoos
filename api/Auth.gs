@@ -11,9 +11,13 @@ var VALID_ISSUERS = ['accounts.google.com', 'https://accounts.google.com'];
 
 // Lidas uma vez por execução (cada chamada à API é uma execução nova).
 var PROPS_ = null;
+// Padrões públicos: o Client ID do OAuth é público (está no app). A lista de acesso, se não for
+// preenchida, é só o dono do script.
+var PADROES_ = { GOOGLE_CLIENT_ID: '408089292111-hr51798btbhq1uh8p3h8s43smfoe5jnt.apps.googleusercontent.com' };
 function prop_(key) {
   if (!PROPS_) PROPS_ = PropertiesService.getScriptProperties().getProperties();
-  var value = PROPS_[key];
+  var value = PROPS_[key] || PADROES_[key];
+  if (!value && key === 'ALLOWED_EMAILS') value = Session.getEffectiveUser().getEmail();
   if (!value) throw apiError_('MISCONFIGURED', 'Propriedade ausente: ' + key);
   return value;
 }
