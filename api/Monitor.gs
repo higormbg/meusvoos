@@ -356,7 +356,7 @@ function verificarVoo_(v, agora) {
   completarDe_(v, f);
 
   if (f.cancelado) {
-    if (v.status !== 'cancelado') avisos.push(aviso_(v, 'cancelado', 'a companhia cancelou o voo. Confira a reacomodação.'));
+    if (v.status !== 'cancelado') avisos.push(aviso_(v, 'cancelado', 'a companhia cancelou o voo. Veja com ela o voo novo (reacomodação) e edite este voo no app com o número novo: ele volta a Programado e o antigo fica na nota.'));
     v.status = 'cancelado';
     return { avisos: avisos };
   }
@@ -438,6 +438,7 @@ function monitorar() {
   var avisos = [];
   var agora = Date.now();
   var lista = [];
+  var consultados = 0, erros = [], parou = '', lembretes = [];
   try {
     lista = lerVoos_();
     lista.forEach(function (v) {
@@ -450,8 +451,10 @@ function monitorar() {
       try {
         var res = verificarVoo_(v, agora);
         avisos = avisos.concat(res.avisos);
+        consultados += 1;
       } catch (e) {
         console.warn('Monitor ' + v.voo + ' ' + v.data + ': ' + e.message);
+        erros.push(v.voo + ': ' + e.message);
         if (e.code === 'RATE_LIMITED' || e.code === 'MISCONFIGURED') throw e;
       }
       v.api_proxima = new Date(agora + intervaloMs_(h)).toISOString();
@@ -461,10 +464,18 @@ function monitorar() {
     avisos = avisos.concat(conexoesEmRisco_(lista, agora));
   } catch (e) {
     console.warn('Monitor parou: ' + e.message);
+    parou = e.message;
   }
   // Lembretes (Lembretes.gs) não dependem da API de voos: rodam mesmo se ela parou.
-  try { avisos = avisos.concat(lembretes_(lista, agora)); } catch (e) { console.warn('Lembretes: ' + e.message); }
+  try { lembretes = lembretes_(lista, agora); avisos = avisos.concat(lembretes); } catch (e) { console.warn('Lembretes: ' + e.message); erros.push('lembretes: ' + e.message); }
   lock.releaseLock();
+  var nAvisos = avisos.length - lembretes.length;
+  var msg = parou ? 'parou: ' + parou
+    : (consultados ? plural_(consultados, 'voo consultado', 'voos consultados') + ' na API' : 'nenhum voo para consultar agora')
+      + (nAvisos ? ', ' + plural_(nAvisos, 'aviso', 'avisos') : '')
+      + (lembretes.length ? ', ' + plural_(lembretes.length, 'lembrete', 'lembretes') : '')
+      + (erros.length ? '. Erro: ' + erros[0] : '');
+  registrarSync_('monitor', !parou && !erros.length, msg, consultados > 0 || avisos.length > 0);
   if (avisos.length) notificar_(avisos);
 }
 
@@ -480,8 +491,10 @@ function notificar_(avisos) {
     var corpo = avisos.map(function (a) { return (a.voo ? a.voo + ' · ' : '') + a.mensagem; }).join('\n\n')
       + '\n\nAbrir o app: ' + APP_URL + '#/proximos';
     MailApp.sendEmail({ to: para, subject: assunto, body: corpo, name: 'Meus Voos' });
+    registrarSync_('email', true, 'enviado: ' + assunto.replace(/^Meus Voos: /, ''), true);
   } catch (e) {
     console.warn('E-mail não enviado: ' + e);
+    registrarSync_('email', false, 'não enviado: ' + e.message);
   }
-  try { enviarPush_(lerAssinaturas_()); } catch (e) { console.warn('Push não enviado: ' + e); }
+  try { enviarPush_(lerAssinaturas_()); } catch (e) { console.warn('Push não enviado: ' + e); registrarSync_('push', false, e.message); }
 }

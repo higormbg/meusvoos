@@ -61,6 +61,12 @@ function importarReservas_() {
     });
   }
   p.setProperty('GMAIL_IMPORT_VISTOS', JSON.stringify(vistos.slice(-400)));
+  var novos = avisos.filter(function (a) { return a.tipo === 'importado'; }).length;
+  var completos = avisos.filter(function (a) { return a.tipo === 'completado'; }).length;
+  registrarSync_('reservas', true, ids.length
+    ? plural_(Math.min(ids.length, 40), 'e-mail lido', 'e-mails lidos') + (novos ? ', ' + plural_(novos, 'voo novo', 'voos novos') : '')
+      + (completos ? ', ' + plural_(completos, 'voo completado', 'voos completados') : '') + (!novos && !completos ? ', nada novo' : '')
+    : 'nenhuma reserva nova', novos + completos > 0);
   p.setProperty('GMAIL_IMPORT_DESDE', p.getProperty('GMAIL_IMPORT_DESDE') || agoraIso_());
   p.setProperty('GMAIL_IMPORT_ULTIMO', agoraIso_());
   return avisos;

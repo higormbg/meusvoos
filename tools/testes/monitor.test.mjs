@@ -381,3 +381,45 @@ test('agenda: link secreto devolve calendário com hora certa; token errado não
   assert.notEqual(novo, tok);
   assert.equal(ctx.doGet({ parameter: { cal: tok } }).texto, 'Not found');
 });
+
+
+// ---------- Sincronização e cancelamento ----------
+
+test('sincronização: última execução de cada rotina e histórico só do que aconteceu ou deu erro', () => {
+  const { ctx } = ambiente([]);
+  ctx.registrarSync_('monitor', true, 'nenhum voo para consultar agora', false);
+  ctx.registrarSync_('monitor', true, '2 voos consultados na API', true);
+  ctx.registrarSync_('gmail', false, 'Gmail fora do ar');
+  ctx.registrarSync_('agenda', true, 'calendário lido (3 voos)', false);
+  const st = JSON.parse(JSON.stringify(ctx.statusSync_()));
+  assert.equal(st.rotinas.monitor.m, '2 voos consultados na API');
+  assert.equal(st.rotinas.agenda.ok, true);
+  assert.equal(st.rotinas.push, null);
+  assert.deepEqual(st.historico.map((h) => `${h.r}:${h.ok}`), ['gmail:false', 'monitor:true']);
+  for (let i = 0; i < 200; i++) ctx.registrarSync_('monitor', false, 'erro '.repeat(30) + i);
+  const h = ctx.statusSync_().historico;
+  assert.ok(h.length <= 60 && JSON.stringify(h).length <= 8600);
+  assert.match(h[0].m, /199$/);
+});
+
+test('monitor registra o resultado; cancelamento pede para ver o voo novo com a companhia', () => {
+  const { ctx, enviados } = ambiente([{ code: 200, body: adb({ status: 'Canceled' }) }]);
+  ctx.gravarVoo_({ ...voo(), partida_utc: new Date(Date.now() + 5 * 3600e3).toISOString(), data: new Date(Date.now() + 5 * 3600e3).toISOString().slice(0, 10) });
+  ctx.monitorar();
+  const st = JSON.parse(JSON.stringify(ctx.statusSync_()));
+  assert.equal(st.rotinas.monitor.ok, true);
+  assert.match(st.rotinas.monitor.m, /1 voo consultado na API, 1 aviso/);
+  assert.equal(st.rotinas.email.ok, true);
+  assert.match(enviados[0].subject, /cancelado/);
+  assert.match(enviados[0].body, /Veja com ela o voo novo/);
+});
+
+test('e-mail de cancelamento: sugere o voo novo da mesma origem, sem repetir voos que já tenho', () => {
+  const { ctx } = ambiente([]);
+  const v = { voo: 'LA 9001', data: '2030-06-12', origem: 'POA', destino: 'GRU' };
+  const texto = `Seu voo LA 9001 de 12 jun 2030 foi cancelado.
+Nova opção: Voo LA 9003 · 12 jun 2030 · Porto Alegre (POA) 16:10 → São Paulo (GRU) 17:55
+Volta: Voo LA 9500 · 20 jun 2030 · São Paulo (GRU) 10:00 → Porto Alegre (POA) 11:40`;
+  assert.equal(ctx.vooNovoNoEmail_(v, texto, []), 'LA 9003 (12/06, POA → GRU, 16:10)');
+  assert.equal(ctx.vooNovoNoEmail_(v, texto, [{ voo: 'LA 9003', data: '2030-06-12' }]), '');
+});

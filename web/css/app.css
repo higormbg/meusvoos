@@ -315,3 +315,27 @@ a.retro-card { cursor: pointer; }
 a.retro-card:active { transform: scale(.98); }
 .retro-grid + .bloco, .retro-grid ~ .btn-pri { margin-top: var(--s2); }
 main > .btn-pri:last-child, #view > .btn-pri:last-child { width: 100%; margin: var(--s2) 0 var(--s6); }
+
+/* Sincronização (Mais) */
+.bloco-cab { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s3); }
+.bloco-cab button.link { display: inline-flex; align-items: center; gap: 4px; text-decoration: none; font-size: var(--t-footnote); font-weight: 600; min-height: var(--tap); }
+.syncs { list-style: none; margin: 0; padding: 0; border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--surface); }
+.sync { display: flex; align-items: flex-start; gap: var(--s3); padding: var(--s3) 14px; }
+.sync + .sync { border-top: 1px solid var(--border); }
+.sync-ponto { width: 10px; height: 10px; border-radius: 50%; margin-top: 6px; flex: none; background: var(--muted); }
+.sync-ok .sync-ponto { background: var(--ok); }
+.sync-erro .sync-ponto { background: var(--bad); }
+.sync-parado .sync-ponto { background: var(--warn); }
+.sync-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.sync-txt b { font-size: var(--t-subhead); }
+.sync-txt .muted { font-size: 12.5px; overflow-wrap: anywhere; }
+.sync-quando { display: flex; flex-direction: column; align-items: flex-end; text-align: right; flex: none; font-size: 12.5px; }
+.sync-rotulo { font-weight: 700; text-transform: uppercase; letter-spacing: .04em; font-size: 11px; }
+.sync-ok .sync-rotulo { color: var(--ok); }
+.sync-erro .sync-rotulo, .sync-hist .is-erro .sync-rotulo { color: var(--bad); }
+.sync-parado .sync-rotulo { color: var(--warn); }
+.sync-nunca .sync-rotulo { color: var(--muted); }
+.sync-hist { margin-top: var(--s3); }
+.sync-hist summary { cursor: pointer; min-height: var(--tap); display: flex; align-items: center; color: var(--accent); font-weight: 600; font-size: var(--t-footnote); }
+.sync-hist ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s2); font-size: 12.5px; }
+.sync-hist li { padding: var(--s2) 0; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }

@@ -18,6 +18,7 @@ Custo zero: GitHub Pages, Google Apps Script e plano grátis (sem cartão) de um
 | Reservas pelo Gmail | Apps Script, junto com os e-mails | Lê confirmações de companhias e agências (e encaminhadas, ou com o marcador `meusvoos`), cadastra voos futuros e completa números de voos antigos (`Reservas.gs`). |
 | Lembretes | Apps Script, no monitor | Check-in aberto (LATAM/GOL 48 h, Azul 72 h, outras 24 h) e hora de ir para o aeroporto (3 h nacional, 4 h internacional) (`Lembretes.gs`). |
 | Agenda | Apps Script, `GET ?cal=<token>` | Calendário iCalendar para assinar no iPhone ou no Google Agenda (`Agenda.gs`). |
+| Sincronização | Propriedades do script (`Sync.gs`) | Resultado da última execução de cada rotina (monitor, Gmail, reservas, e-mail, push, agenda) e histórico do que aconteceu e dos erros, em Mais › Sincronização. |
 | Avisos | Web Push (sem conteúdo) + e-mail | O app monta o texto da notificação no aparelho, pedindo os últimos avisos à API. |
 
 ### Ritmo das consultas (para caber no plano grátis)

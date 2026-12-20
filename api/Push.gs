@@ -193,8 +193,8 @@ function handleAvisosUltimos_() {
 
 /** Manda uma notificação (sem conteúdo) a cada aparelho. Endereço que expirou sai da lista. */
 function enviarPush_(alvos) {
-  if (!alvos.length) return 0;
-  var chaves = chavesVapid_(), agora = Math.floor(Date.now() / 1000), ok = 0, mortos = {};
+  if (!alvos.length) { registrarSync_('push', true, 'nenhum aparelho com avisos ligados', true); return 0; }
+  var chaves = chavesVapid_(), agora = Math.floor(Date.now() / 1000), ok = 0, mortos = {}, falhas = [];
   alvos.forEach(function (s) {
     try {
       var res = UrlFetchApp.fetch(s.endpoint, {
@@ -204,11 +204,15 @@ function enviarPush_(alvos) {
       var c = res.getResponseCode();
       if (c >= 200 && c < 300) ok += 1;
       else if (c === 404 || c === 410) mortos[s.endpoint] = true;
-      else console.warn('Push ' + c + ': ' + String(res.getContentText()).slice(0, 200));
+      else { console.warn('Push ' + c + ': ' + String(res.getContentText()).slice(0, 200)); falhas.push('código ' + c); }
     } catch (e) {
       console.warn('Push falhou: ' + e);
+      falhas.push(e.message);
     }
   });
-  if (Object.keys(mortos).length) gravarAssinaturas_(lerAssinaturas_().filter(function (s) { return !mortos[s.endpoint]; }));
+  var nMortos = Object.keys(mortos).length;
+  if (nMortos) gravarAssinaturas_(lerAssinaturas_().filter(function (s) { return !mortos[s.endpoint]; }));
+  registrarSync_('push', ok > 0 || !falhas.length, 'entregue a ' + ok + ' de ' + plural_(alvos.length, 'aparelho', 'aparelhos')
+    + (nMortos ? '; ' + plural_(nMortos, 'aparelho saiu', 'aparelhos saíram') + ' da lista' : '') + (falhas.length ? '; falha: ' + falhas[0] : ''), true);
   return ok;
 }

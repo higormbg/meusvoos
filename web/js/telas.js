@@ -2,15 +2,15 @@
 // Cada tela devolve { html, depois(raiz) }: o HTML é montado de uma vez e "depois" liga o que
 // precisa de JavaScript (globo, larguras das barras, campos com sugestão).
 
-import { CONFIG } from './config.js?v=0.8.0';
-import { api } from './api.js?v=0.8.0';
-import { esc, icon, dataCurta, diaSemana, duracao, num, toast } from './ui.js?v=0.8.0';
+import { CONFIG } from './config.js?v=0.8.1';
+import { api } from './api.js?v=0.8.1';
+import { esc, icon, dataCurta, diaSemana, duracao, num, toast } from './ui.js?v=0.8.1';
 import {
   aero, buscarAeroportos, enriquecer, ordenarPorData, viagens, diasAte, estatisticas, paraGlobo, partesVoo,
   nomeAeronave, nomePais, STATUS, utcDe, dicaVoo, conexao, cidadeCasa, agruparViagens, ordenarTrechos,
   fusoTxt, difFuso, continente, offsetMin, pessoasDe, quemTxt, viajantes,
-} from './dados.js?v=0.8.0';
-import { criarGlobo } from './globo.js?v=0.8.0';
+} from './dados.js?v=0.8.1';
+import { criarGlobo } from './globo.js?v=0.8.1';
 
 let globoAtivo = null;
 export function limparTela() { if (globoAtivo) { globoAtivo.destruir(); globoAtivo = null; } }
@@ -825,6 +825,7 @@ export async function telaMais() {
   }
   return {
     html: `
+      ${syncHtml(d)}
       <section class="bloco"><h2>Avisos no celular</h2>${pushHtml}<p class="fine muted">Os detalhes também chegam por e-mail.</p></section>
       <section class="bloco"><h2>Lembretes</h2>
         <ul class="lista-info">
@@ -851,6 +852,52 @@ export async function telaMais() {
       <button class="btn" data-action="sair">${icon('out')} Sair</button>`,
     depois(raiz) { raiz.querySelectorAll('[data-w]').forEach((el) => { el.style.width = `${Math.max(2, Number(el.dataset.w))}%`; }); },
   };
+}
+
+// ---------- Sincronização (Mais) ----------
+
+const ROTINAS = [
+  { id: 'monitor', nome: 'API de voos e lembretes', parado: 2.5 },
+  { id: 'gmail', nome: 'Gmail: alterações e cancelamentos', parado: 7 },
+  { id: 'reservas', nome: 'Gmail: reservas novas', parado: 7 },
+  { id: 'email', nome: 'Aviso por e-mail' },
+  { id: 'push', nome: 'Aviso no celular' },
+  { id: 'agenda', nome: 'Agenda (calendário)' },
+];
+
+function haQuanto(iso) {
+  const ms = Date.now() - Date.parse(iso);
+  if (Number.isNaN(ms)) return '';
+  const min = Math.round(ms / 60e3);
+  if (min < 2) return 'agora';
+  if (min < 60) return `há ${min} min`;
+  const h = Math.round(min / 60);
+  if (h < 36) return `há ${h} h`;
+  const dd = Math.round(h / 24);
+  return `há ${dd} ${dd === 1 ? 'dia' : 'dias'}`;
+}
+
+function syncHtml(d) {
+  if (api.mode !== 'live' || !d.sync) return '<section class="bloco"><h2>Sincronização</h2><p class="muted">Disponível quando o app estiver ligado à API.</p></section>';
+  const r = d.sync.rotinas || {};
+  const quando = (iso) => new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+  const linhas = ROTINAS.map((x) => {
+    const st = r[x.id];
+    const parado = st && x.parado && Date.now() - Date.parse(st.q) > x.parado * 3600e3;
+    const cls = !st ? 'nunca' : !st.ok ? 'erro' : parado ? 'parado' : 'ok';
+    const rotulo = { nunca: 'ainda não rodou', erro: 'erro', parado: 'parado', ok: 'ok' }[cls];
+    const nota = parado ? `Não roda desde ${quando(st.q)}. O gatilho pode ter parado: no Apps Script, rode configurar.` : st ? st.m : (x.id === 'agenda' ? 'O calendário ainda não leu o link.' : 'Aparece depois da primeira execução.');
+    return `<li class="sync sync-${cls}"><span class="sync-ponto" aria-hidden="true"></span><span class="sync-txt"><b>${esc(x.nome)}</b><span class="muted">${esc(nota)}</span></span><span class="sync-quando"><span class="sync-rotulo">${esc(rotulo)}</span>${st ? `<span class="muted">${esc(haQuanto(st.q))}</span>` : ''}</span></li>`;
+  }).join('');
+  const nomes = Object.fromEntries(ROTINAS.map((x) => [x.id, x.nome]));
+  const hist = d.sync.historico || [];
+  const erros = hist.filter((h) => !h.ok).length;
+  return `<section class="bloco"><div class="bloco-cab"><h2>Sincronização</h2><button class="link" data-action="recarregar">${icon('refresh', 'ico ico-sm')} Atualizar</button></div>
+    <ul class="syncs">${linhas}</ul>
+    ${hist.length ? `<details class="sync-hist"><summary>Histórico: ${hist.length} ${hist.length === 1 ? 'registro' : 'registros'}${erros ? `, ${erros} com erro` : ''}</summary><ul>${hist.map((h) => `
+      <li class="${h.ok ? '' : 'is-erro'}"><span class="muted">${esc(quando(h.q))}</span> <b>${esc(nomes[h.r] || h.r)}</b> ${h.ok ? '' : '<span class="sync-rotulo">erro</span> '}${esc(h.m)}</li>`).join('')}</ul></details>` : ''}
+    <p class="fine muted">O monitor roda de hora em hora; o Gmail, a cada 6 h. O histórico guarda o que aconteceu (consultas, avisos, cadastros) e todo erro.</p>
+  </section>`;
 }
 
 export async function ligarPush() {

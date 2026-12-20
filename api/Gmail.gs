@@ -23,6 +23,7 @@ function lerEmails() {
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(10000)) return;
   var avisos = [];
+  var lidos = 0;
   try {
     var q = 'newer_than:3d from:(' + Object.keys(DOMINIOS_CIAS_).join(' OR ') + ') ' + PALAVRAS_MUDANCA_;
     var vistos = [];
@@ -34,6 +35,7 @@ function lerEmails() {
       var id = ref.id;
       if (vistos.indexOf(id) >= 0) return;
       vistos.push(id);
+      lidos += 1;
       var m = lerMensagem_(id);
       var assunto = m.assunto.slice(0, 120);
       var dom = (/@([\w.-]+)/.exec(m.de) || [])[1] || '';
@@ -41,8 +43,12 @@ function lerEmails() {
       var numeros = numerosDeVoo_(assunto + '\n' + m.texto.slice(0, 30000));
       var achados = futuros.filter(function (v) { return numeros[v.voo]; });
       if (achados.length) {
+        var cancelou = CANCELAMENTO_.test(assunto + ' ' + m.texto.slice(0, 3000));
         achados.forEach(function (v) {
-          avisos.push(aviso_(v, 'email', 'e-mail da ' + cia + ' sobre este voo ("' + assunto + '"). Pode ser mudança ou cancelamento: confira.', 'email'));
+          var novo = vooNovoNoEmail_(v, m.texto, futuros);
+          avisos.push(aviso_(v, cancelou ? 'cancelado' : 'email', 'e-mail da ' + cia + ' sobre este voo ("' + assunto + '"). '
+            + (cancelou ? 'Fala em cancelamento: veja com a companhia o voo novo e edite este voo no app.' : 'Pode ser mudança ou cancelamento: confira.')
+            + (novo ? ' O e-mail cita ' + novo + ': pode ser o voo novo.' : ''), 'email'));
           if (v.status === 'programado') { v.status = 'verificar'; v.atualizado = agoraIso_(); gravarVoo_(v); }
         });
       } else if (futuros.length) {
@@ -50,12 +56,31 @@ function lerEmails() {
       }
     });
     p.setProperty('GMAIL_VISTOS', JSON.stringify(vistos.slice(-300)));
-    // Reservas novas (Reservas.gs): cadastra voos e completa o histórico.
-    try { avisos = avisos.concat(importarReservas_()); } catch (e) { console.warn('Importar reservas: ' + e.message); }
-  } finally {
-    lock.releaseLock();
+    registrarSync_('gmail', true, lidos ? plural_(lidos, 'e-mail de alteração lido', 'e-mails de alteração lidos') + (avisos.length ? ', ' + plural_(avisos.length, 'aviso', 'avisos') : '') : 'nenhum e-mail de alteração novo', lidos > 0);
+  } catch (e) {
+    console.warn('Gmail: ' + e.message);
+    registrarSync_('gmail', false, e.message);
   }
+  // Reservas novas (Reservas.gs): cadastra voos e completa o histórico.
+  try { avisos = avisos.concat(importarReservas_()); } catch (e) { console.warn('Importar reservas: ' + e.message); registrarSync_('reservas', false, e.message); }
+  lock.releaseLock();
   if (avisos.length) notificar_(avisos);
+}
+
+/**
+ * Num e-mail de alteração ou cancelamento, outro voo na mesma rota (ou saindo do mesmo lugar)
+ * em até 2 dias costuma ser a reacomodação: "LA 9002 (12/03, GRU → POA, 22:50)".
+ */
+function vooNovoNoEmail_(v, texto, meus) {
+  var trechos = trechosDoTexto_(limparTextoEmail_(texto)).filter(function (t) {
+    if (t.voo === v.voo) return false;
+    if (meus.some(function (w) { return w.voo === t.voo && w.data === t.data; })) return false;
+    if (Math.abs(diasEntre_(v.data, t.data)) > 2) return false;
+    return t.origem === v.origem || (!t.origem && !t.destino);
+  });
+  return trechos.slice(0, 2).map(function (t) {
+    return t.voo + ' (' + dataBr_(t.data) + (t.origem && t.destino ? ', ' + t.origem + ' → ' + t.destino : '') + (t.partida ? ', ' + t.partida : '') + ')';
+  }).join(' e ');
 }
 
 /** Assunto, remetente e texto de um e-mail (Gmail API, só leitura). O texto não é guardado. */

@@ -38,7 +38,10 @@ function agendaGet_(token) {
   if (!certo || !mesmoToken_(token, certo)) {
     return ContentService.createTextOutput('Not found').setMimeType(ContentService.MimeType.TEXT);
   }
-  return ContentService.createTextOutput(montarIcs_(lerVoos_(), Date.now())).setMimeType(ContentService.MimeType.ICAL);
+  var voos = lerVoos_();
+  var ics = montarIcs_(voos, Date.now());
+  registrarSync_('agenda', true, 'calendário lido (' + plural_(voos.filter(function (v) { return v.status !== 'cancelado'; }).length, 'voo', 'voos') + ')', false);
+  return ContentService.createTextOutput(ics).setMimeType(ContentService.MimeType.ICAL);
 }
 
 function icsTexto_(s) {

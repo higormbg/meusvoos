@@ -45,3 +45,7 @@ Mesmo modelo do Minhas Despesas: o repositório é público e nenhuma decisão d
 ## Avisos no celular
 
 Web Push com VAPID e **sem conteúdo**: nada sobre os voos passa pelo serviço de push da Apple ou do Google. Ao receber, o `sw.js` pede à API (com a sessão do aparelho) os últimos avisos e monta o texto ali; sem rede ou sem sessão, mostra um texto genérico. Os detalhes também chegam por e-mail.
+
+## Sincronização
+
+O registro (`SYNC_*` e `SYNC_LOG` nas propriedades do script) guarda só data, sucesso ou erro e uma mensagem curta (contagens ou texto do erro). Nada de dados de voo, e-mail, token ou endereço de aparelho. Só aparece para quem entrou no app.
