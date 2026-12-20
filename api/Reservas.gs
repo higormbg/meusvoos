@@ -6,7 +6,7 @@
  *  - voo futuro que não está na planilha: cadastra como Programado (fonte "gmail") e avisa;
  *  - voo que já está: só completa o que estiver vazio;
  *  - voo passado: completa o número de um trecho antigo sem número (mesma rota, ±1 dia).
- *    É assim que e-mails antigos encaminhados (por exemplo por outra pessoa da casa) completam o histórico.
+ *    É assim que e-mails antigos encaminhados (por quem viajou junto) completam o histórico.
  * E-mails de cancelamento e alteração ficam com lerEmails, que avisa e não cadastra.
  *
  * Privacidade: o corpo do e-mail nunca é guardado. Na planilha vão só os dados do voo, o

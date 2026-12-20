@@ -1,0 +1,138 @@
+# Arquitetura e fluxos
+
+Visão de como o Meus Voos funciona (versão 0.8.1). Os dados ficam numa planilha privada no Google Drive do dono; este repositório público guarda só código, documentação, a base de aeroportos e voos fictícios de teste.
+
+## Componentes
+
+```mermaid
+flowchart LR
+  subgraph Publico["GitHub (público)"]
+    Repo["Repositório: código e docs"]
+    Pages["GitHub Pages: o app"]
+  end
+  subgraph Google["Conta Google do dono (privado)"]
+    API["Apps Script: API e rotinas"]
+    Planilha[("Planilha: Voos, Avisos, Auditoria")]
+    Gmail["Gmail (só leitura)"]
+    Props["Propriedades do script: chaves e tokens"]
+  end
+  iPhone["iPhone: app (PWA)"]
+  Cal["Calendário do iPhone"]
+  Push["Push da Apple"]
+  Voos["API de voos: Aviationstack / AeroDataBox"]
+
+  Repo -- "publica (Actions)" --> Pages
+  Repo -- "publica a API (clasp)" --> API
+  Pages -- "baixa o app" --> iPhone
+  iPhone -- "pedidos com login Google" --> API
+  API -- "lê e grava" --> Planilha
+  Gmail -- "confirmações e alterações" --> API
+  API -- "usa" --> Props
+  API -- "consulta o voo" --> Voos
+  API -- "sinal sem conteúdo" --> Push --> iPhone
+  Cal -- "GET ?cal=token" --> API
+```
+
+## Onde fica cada dado
+
+| Dado | Onde fica | Quem vê |
+|---|---|---|
+| Voos, localizadores, quem viajou, avisos, auditoria | Planilha no Drive do dono | Só o dono (e quem ele compartilhar) |
+| E-mails das companhias | Gmail do dono; o script lê só por leitura e não guarda o corpo | Só o dono |
+| Chaves da API de voos, segredo das sessões, push, token da agenda, e-mails autorizados | Propriedades do Apps Script | Só o dono do projeto |
+| Credencial de publicação (clasp) | Segredo criptografado do GitHub | Só os workflows |
+| Código, docs, aeroportos, voos fictícios | Este repositório e o GitHub Pages | Qualquer pessoa |
+| Endereço da API e ID do login Google | `web/js/config.js` | Qualquer pessoa, sem efeito sem login autorizado |
+| Cópia dos voos e sessão | Aparelho | Quem usa o aparelho; Sair apaga |
+| Calendário | Link secreto `?cal=token` | Quem tiver o link; trocar o link invalida o antigo |
+
+Detalhes em [SECURITY.md](../SECURITY.md).
+
+## Cancelamento
+
+```mermaid
+flowchart LR
+  A["Companhia cancela"] --> B{"Quem viu?"}
+  B -- "API, perto do voo" --> C["Situação: Cancelado"]
+  B -- "E-mail, a qualquer tempo" --> D["Situação: Conferir + voo novo citado no e-mail"]
+  C --> E["Aviso no celular e por e-mail"]
+  D --> E
+  E --> F["Dono confirma com a companhia"]
+  F --> G["Edita o voo com o número novo"]
+  G --> H["Volta a Programado; nota guarda o voo antigo"]
+```
+
+## Monitor e lembretes (gatilho de hora em hora)
+
+```mermaid
+flowchart TD
+  M["monitorar()"] --> L["Lê a planilha"]
+  L --> Q{"Hora de consultar?"}
+  Q -- "mais de 30 h: não" --> R
+  Q -- "30 h a 12 h: a cada 6 h; 12 h a 3 h: a cada 3 h; depois: 1 h" --> API["API de voos"]
+  API --> V["Compara: cancelado, horário, atraso, portão"]
+  V --> C["Conexões em risco (UTC)"]
+  C --> R["Lembretes: check-in (LATAM/GOL 48 h, Azul 72 h, outras 24 h) e saída (3 h nacional, 4 h internacional)"]
+  R --> S["registrarSync_('monitor')"]
+  S --> N{"Avisos?"}
+  N -- "sim" --> E["E-mail + push sem conteúdo"]
+```
+
+## Gmail (gatilho a cada 6 h)
+
+```mermaid
+flowchart TD
+  G["lerEmails()"] --> A["E-mails de alteração das companhias (3 dias)"]
+  A --> A1["Voo citado está na planilha: Conferir + aviso + voo novo sugerido"]
+  G --> R["importarReservas_(): companhias, agências, encaminhados, marcador meusvoos"]
+  R --> T["trechosDoTexto_: número, data, horários, aeroportos"]
+  T --> F{"O trecho é..."}
+  F -- "futuro e novo" --> N["Cadastra Programado (fonte gmail)"]
+  F -- "já existe" --> C["Completa campos vazios"]
+  F -- "antigo sem número, mesma rota ±1 dia" --> H["Completa o número"]
+  F -- "outro número na mesma rota e dia" --> W["Aviso para conferir"]
+```
+
+## Notificação
+
+```mermaid
+sequenceDiagram
+  participant AS as Apps Script
+  participant AP as Push da Apple
+  participant SW as Service worker (iPhone)
+  AS->>AP: push vazio (VAPID, sem conteúdo)
+  AP->>SW: evento push
+  SW->>AS: avisos.ultimos (sessão do aparelho)
+  AS-->>SW: últimos avisos
+  SW->>SW: mostra título e texto do aviso
+```
+
+## Agenda
+
+```mermaid
+sequenceDiagram
+  participant App as App (Mais)
+  participant AS as Apps Script
+  participant Cal as Calendário
+  App->>AS: agenda.link (com login)
+  AS-->>App: token (32 caracteres)
+  App->>Cal: webcal://…/exec?cal=token
+  loop atualização do calendário
+    Cal->>AS: GET ?cal=token
+    AS-->>Cal: iCalendar (UTC, cancelados fora)
+  end
+```
+
+## Publicação
+
+```mermaid
+flowchart LR
+  P["git push main"] --> T["Checagem dos módulos + testes da API"]
+  T --> W["GitHub Pages: app + instalar/codigo.txt"]
+  P --> C["clasp push + nova versão"]
+  C --> D["Mesma implantação: endereço da API não muda"]
+```
+
+## Sincronização
+
+Cada rotina grava o resultado da última execução (`SYNC_<rotina>`) e, quando algo aconteceu ou deu erro, uma linha no histórico (`SYNC_LOG`). O app mostra em Mais › Sincronização: verde (ok), vermelho (erro), amarelo (monitor parado há mais de 2 h 30 ou Gmail há mais de 7 h; rode `configurar` no Apps Script) e cinza (ainda não rodou).

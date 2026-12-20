@@ -34,6 +34,8 @@ Custo zero: GitHub Pages, Google Apps Script e plano grátis (sem cartão) de um
 
 Com as duas chaves, usa o AeroDataBox enquanto o teste valer e passa sozinho para o Aviationstack quando a chave é recusada. Com 70% da cota gasta, só consulta voos das próximas 24 h. O app para sozinho antes do limite. Cancelamentos com antecedência chegam pelos e-mails da companhia.
 
+Diagramas e fluxos: [docs/arquitetura.md](docs/arquitetura.md).
+
 ## Estrutura
 
 ```
