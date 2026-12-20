@@ -92,6 +92,24 @@ function intervaloMs_(h) {
   return H;
 }
 
+/**
+ * Quando consultar de novo. Antes da partida: intervaloMs_. No ar: de hora em hora até confirmar a
+ * decolagem e na última 1 h 30 antes do pouso; no meio de voo longo, a cada 3 h. Depois do pouso,
+ * uma consulta 40 min depois só para a esteira.
+ */
+function proximaConsultaMs_(v, agora) {
+  var H = 3600e3;
+  if (v.real_chegada && v.status !== 'realizado') return 40 * 60000;
+  var h = (partidaMs_(v) - agora) / H;
+  if (h > 0) return intervaloMs_(h);
+  if (!v.real_partida) return H;
+  var pouso = previstoMs_(chegadaMs_(v), v.chegada, v.api_chegada) || chegadaMs_(v);
+  var ate = pouso - 1.5 * H - agora;
+  if (ate > 3 * H) return 3 * H;
+  if (ate > H) return ate;
+  return H;
+}
+
 // ---------- Consulta ----------
 
 /**
@@ -157,7 +175,7 @@ function consultarAdb_(voo, data) {
   var headers = rapid
     ? { 'X-RapidAPI-Key': p.getProperty('ADB_KEY'), 'X-RapidAPI-Host': 'aerodatabox.p.rapidapi.com' }
     : { 'x-api-market-key': p.getProperty('ADB_KEY') };
-  var url = base + '/flights/number/' + encodeURIComponent(n) + '/' + data + '?withAircraftImage=false&withLocation=false';
+  var url = base + '/flights/number/' + encodeURIComponent(n) + '/' + data + '?withAircraftImage=false&withLocation=true';
   var res = UrlFetchApp.fetch(url, { headers: headers, muteHttpExceptions: true });
   var c = res.getResponseCode();
   if (c === 200 || c === 204 || c === 404) somarUso_(2, 'aerodatabox');
@@ -208,9 +226,22 @@ function lerAdb_(f) {
     atraso: rp.utc && sp.utc ? Math.round((Date.parse(rp.utc) - Date.parse(sp.utc)) / 60000) : 0,
     terminal: str_(dep.terminal), portao: str_(dep.gate),
     aeronave: aeronaveIcao_(aero.model), matricula: str_(aero.reg).toUpperCase(),
+    real_partida: real.utc || '', real_chegada: realC.utc || '', prev_chegada_utc: rc.utc || '',
+    atraso_chegada: rc.utc && sc.utc ? Math.round((Date.parse(rc.utc) - Date.parse(sc.utc)) / 60000) : 0,
+    portao_chegada: str_(arr.gate), terminal_chegada: str_(arr.terminal), esteira: str_(arr.baggageBelt),
+    posicao: posicaoAdb_(f.location),
     status: status,
-    cancelado: /cancel/i.test(status), desviado: /divert/i.test(status), chegou: /arrived|landed/i.test(status),
+    cancelado: /cancel/i.test(status), desviado: /divert/i.test(status),
+    chegou: /arrived|landed/i.test(status) || !!realC.utc, decolou: /departed|enroute|approaching|arrived|landed/i.test(status) || !!real.utc,
   };
+}
+
+function posicaoAdb_(l) {
+  if (!l || l.lat === undefined || l.lat === null) return null;
+  var alt = (l.pressureAltitude && l.pressureAltitude.meter) || (l.altitude && l.altitude.meter) || 0;
+  var vel = (l.groundSpeed && l.groundSpeed.kmPerHour) || 0;
+  return { lat: Number(l.lat), lon: Number(l.lon), alt: Math.round(Number(alt)), vel: Math.round(Number(vel)),
+    dir: Math.round(Number(l.trueTrack && l.trueTrack.deg) || 0), quando: str_(l.reportedAtUtc) ? new Date(str_(l.reportedAtUtc).replace(' ', 'T')).toISOString() : agoraIso_() };
 }
 
 function consultarAvs_(voo, data, opcoes) {
@@ -279,8 +310,28 @@ function lerAvs_(f) {
     atraso: Number(dep.delay) || 0, terminal: str_(dep.terminal), portao: str_(dep.gate),
     aeronave: str_(f.aircraft && (f.aircraft.icao || f.aircraft.iata)).toUpperCase(),
     matricula: str_(f.aircraft && f.aircraft.registration).toUpperCase(),
-    status: status, cancelado: status === 'cancelled', desviado: status === 'diverted', chegou: status === 'landed',
+    // Reais (decolagem e pouso), chegada e posição ao vivo.
+    real_partida: utcAvs_(dep.actual_runway || dep.actual, dep.timezone),
+    real_chegada: utcAvs_(arr.actual_runway || arr.actual, arr.timezone),
+    prev_chegada_utc: utcAvs_(arr.estimated_runway || arr.estimated, arr.timezone),
+    atraso_chegada: Number(arr.delay) || 0,
+    portao_chegada: str_(arr.gate), terminal_chegada: str_(arr.terminal), esteira: str_(arr.baggage),
+    posicao: posicaoAvs_(f.live),
+    status: status, cancelado: status === 'cancelled', desviado: status === 'diverted',
+    chegou: status === 'landed' || !!(arr.actual_runway || arr.actual), decolou: status === 'active' || status === 'landed' || !!(dep.actual_runway || dep.actual),
   };
+}
+
+/** Hora do Aviationstack ("2030-03-10T13:58:00+00:00", que na verdade é local) → ISO UTC. */
+function utcAvs_(t, tz) {
+  var x = horaAvs_(t);
+  return x.data && x.hora && tz ? utcLocal_(x.data, x.hora, tz) : '';
+}
+
+function posicaoAvs_(l) {
+  if (!l || l.latitude === undefined || l.latitude === null || l.is_ground) return null;
+  return { lat: Number(l.latitude), lon: Number(l.longitude), alt: Math.round(Number(l.altitude) || 0), vel: Math.round(Number(l.speed_horizontal) || 0),
+    dir: Math.round(Number(l.direction) || 0), quando: str_(l.updated) ? new Date(str_(l.updated)).toISOString() : agoraIso_() };
 }
 
 function diasEntre_(a, b) {
@@ -393,13 +444,52 @@ function verificarVoo_(v, agora) {
   }
   if (f.portao) v.api_portao = f.portao;
   if (f.terminal) v.api_terminal = f.terminal;
-  if (f.chegou) {
-    v.status = 'realizado';
-    if (f.duracao_real) v.duracao = f.duracao_real;
-    if (f.aeronave) v.aeronave = f.aeronave;
-    if (f.matricula) v.matricula = f.matricula;
-  }
+  if (f.portao_chegada) v.api_portao_chegada = f.portao_chegada;
+  if (f.terminal_chegada) v.api_terminal_chegada = f.terminal_chegada;
+  var tinhaEsteira = str_(v.api_esteira);
+  if (f.esteira) v.api_esteira = f.esteira;
+  if (f.matricula) v.matricula = f.matricula;
+  if (f.aeronave && !v.aeronave) v.aeronave = f.aeronave;
+  avisos = avisos.concat(aoVivo_(v, f, h, tinhaEsteira));
   return { avisos: avisos };
+}
+
+/** Decolagem, pouso, esteira e posição: avisa uma vez cada e guarda os horários reais em UTC. */
+function aoVivo_(v, f, h, tinhaEsteira) {
+  var avisos = [];
+  var progPartida = partidaMs_(v), progChegada = chegadaMs_(v);
+  var dif = function (real, prog) {
+    var m = Math.round((Date.parse(real) - prog) / 60000);
+    return Math.abs(m) < 5 ? 'no horário' : m > 0 ? contagem_(m * 60000) + ' de atraso' : contagem_(-m * 60000) + ' adiantado';
+  };
+  var hora = function (iso, cod) { return Utilities.formatDate(new Date(iso), fusoDe_(cod) || TZ, 'HH:mm'); };
+  // Decolou.
+  if (f.decolou && !v.real_partida && h < 1) {
+    v.real_partida = f.real_partida || (f.chegou ? '' : agoraIso_());
+    if (v.real_partida && !f.chegou) {
+      var prevC = f.prev_chegada_utc ? ', chegada prevista às ' + hora(f.prev_chegada_utc, v.destino) : '';
+      avisos.push(aviso_(v, 'decolou', 'decolou às ' + hora(v.real_partida, v.origem) + ' (' + dif(v.real_partida, progPartida) + ')' + prevC + '.'));
+    }
+  }
+  // Posição (só no ar).
+  v.api_posicao = f.posicao && !f.chegou ? JSON.stringify(f.posicao) : (f.chegou ? '' : str_(v.api_posicao));
+  // Pousou.
+  if (f.chegou && !v.real_chegada) {
+    v.real_chegada = f.real_chegada || f.prev_chegada_utc || agoraIso_();
+    var extra = [v.api_portao_chegada ? 'portão ' + v.api_portao_chegada : '', v.api_esteira ? 'bagagem na esteira ' + v.api_esteira : ''].filter(Boolean).join(', ');
+    avisos.push(aviso_(v, 'pousou', 'pousou em ' + v.destino + ' às ' + hora(v.real_chegada, v.destino) + ' (' + dif(v.real_chegada, progChegada) + ')' + (extra ? '; ' + extra : '') + '.'));
+    if (f.duracao_real) v.duracao = f.duracao_real;
+    else if (v.real_partida && Date.parse(v.real_chegada) > Date.parse(v.real_partida)) v.duracao = Math.round((Date.parse(v.real_chegada) - Date.parse(v.real_partida)) / 60000);
+    // Sem esteira ainda: uma consulta a mais em 40 min só para ela.
+    v.status = v.api_esteira ? 'realizado' : v.status;
+    return avisos;
+  }
+  // Consulta de volta, depois do pouso: esteira apareceu?
+  if (v.real_chegada) {
+    if (v.api_esteira && !tinhaEsteira) avisos.push(aviso_(v, 'esteira', 'bagagem na esteira ' + v.api_esteira + (v.api_terminal_chegada ? ', terminal ' + v.api_terminal_chegada : '') + '.'));
+    v.status = 'realizado';
+  }
+  return avisos;
 }
 
 /** Gatilho de tempo (de hora em hora): percorre os voos futuros. */
@@ -449,6 +539,8 @@ function monitorar() {
     lista.forEach(function (v) {
       if (v.status === 'cancelado' || v.status === 'realizado') return;
       if (agora > chegadaMs_(v) + 3 * 3600e3) { v.status = 'realizado'; gravarVoo_(v); return; }
+      // Foto pelo AeroDataBox: com ele ativo, voo marcado para muito depois (regra do Aviationstack) é visto já.
+      if (fornecedor_() === 'aerodatabox' && v.api_proxima && Date.parse(v.api_proxima) - agora > 8 * 864e5 && !v.api_checado) v.api_proxima = '';
       if (v.api_proxima && agora < Date.parse(v.api_proxima)) return;
       var h = (partidaMs_(v) - agora) / 3600e3;
       if (!podeConsultar_(h)) return;
@@ -462,7 +554,7 @@ function monitorar() {
         erros.push(v.voo + ': ' + e.message);
         if (e.code === 'RATE_LIMITED' || e.code === 'MISCONFIGURED') throw e;
       }
-      v.api_proxima = new Date(agora + intervaloMs_(h)).toISOString();
+      v.api_proxima = new Date(agora + proximaConsultaMs_(v, agora)).toISOString();
       v.atualizado = agoraIso_();
       gravarVoo_(v);
     });
@@ -473,12 +565,17 @@ function monitorar() {
   }
   // Lembretes (Lembretes.gs) não dependem da API de voos: rodam mesmo se ela parou.
   try { lembretes = lembretes_(lista, agora); avisos = avisos.concat(lembretes); } catch (e) { console.warn('Lembretes: ' + e.message); erros.push('lembretes: ' + e.message); }
+  var vigiados = [];
+  if (!parou) {
+    try { vigiados = vigia_(lista, agora); avisos = avisos.concat(vigiados); } catch (e) { console.warn('Vigia: ' + e.message); erros.push('vigia: ' + e.message); }
+  }
   lock.releaseLock();
-  var nAvisos = avisos.length - lembretes.length;
+  var nAvisos = avisos.length - lembretes.length - vigiados.length;
   var msg = parou ? 'parou: ' + parou
     : (consultados ? plural_(consultados, 'voo consultado', 'voos consultados') + ' na API' : 'nenhum voo para consultar agora')
       + (nAvisos ? ', ' + plural_(nAvisos, 'aviso', 'avisos') : '')
       + (lembretes.length ? ', ' + plural_(lembretes.length, 'lembrete', 'lembretes') : '')
+      + (vigiados.length ? ', vigia: ' + plural_(vigiados.length, 'aviso', 'avisos') : '')
       + (erros.length ? '. Erro: ' + erros[0] : '');
   registrarSync_('monitor', !parou && !erros.length, msg, consultados > 0 || avisos.length > 0);
   if (avisos.length) notificar_(avisos);
@@ -491,7 +588,7 @@ function notificar_(avisos) {
     var p = PropertiesService.getScriptProperties();
     var para = p.getProperty('ALERT_EMAIL') || allowedEmails_()[0];
     var assunto = avisos.length === 1
-      ? 'Meus Voos: ' + avisos[0].voo + ' · ' + ({ cancelado: 'cancelado', horario: 'horário mudou', atraso: 'atrasado', portao: 'portão', desviado: 'desviado', sumiu: 'conferir', email: 'e-mail da companhia', conexao: 'conexão em risco', checkin: 'check-in aberto', saida: 'hora de ir para o aeroporto', importado: 'voo novo do e-mail', completado: 'histórico completado' }[avisos[0].tipo] || 'aviso')
+      ? 'Meus Voos: ' + avisos[0].voo + ' · ' + ({ cancelado: 'cancelado', horario: 'horário mudou', atraso: 'atrasado', portao: 'portão', desviado: 'desviado', sumiu: 'conferir', email: 'e-mail da companhia', conexao: 'conexão em risco', decolou: 'decolou', pousou: 'pousou', esteira: 'esteira da bagagem', checkin: 'check-in aberto', saida: 'hora de ir para o aeroporto', importado: 'voo novo do e-mail', completado: 'histórico completado' }[avisos[0].tipo] || 'aviso')
       : 'Meus Voos: ' + avisos.length + ' avisos';
     var corpo = avisos.map(function (a) { return (a.voo ? a.voo + ' · ' : '') + a.mensagem; }).join('\n\n')
       + '\n\nAbrir o app: ' + APP_URL + '#/proximos';

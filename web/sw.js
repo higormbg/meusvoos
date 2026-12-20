@@ -2,7 +2,7 @@
 // Nunca guarda respostas da API.
 
 // Mantenha igual a CONFIG.VERSION (js/config.js). Mudar este valor publica uma versão nova.
-const VERSION = 'mv-0.8.2';
+const VERSION = 'mv-0.9.0';
 // Sessão do aparelho (o app grava aqui) para buscar o texto do aviso quando chega um push.
 const SESSAO = 'mv-sessao';
 const SHELL = [
@@ -41,6 +41,7 @@ const TITULOS = {
   cancelado: 'Voo cancelado', horario: 'Horário mudou', atraso: 'Voo atrasado', portao: 'Portão do voo', desviado: 'Voo desviado',
   sumiu: 'Confira seu voo', email: 'E-mail da companhia', conexao: 'Conexão em risco', checkin: 'Check-in aberto',
   saida: 'Hora de ir para o aeroporto', importado: 'Voo novo pelo e-mail', completado: 'Histórico completado',
+  decolou: 'Decolou', pousou: 'Pousou', esteira: 'Bagagem na esteira',
 };
 
 async function avisosRecentes() {

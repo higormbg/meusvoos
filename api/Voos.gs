@@ -11,7 +11,9 @@ var APP_URL = 'https://higormbg.github.io/meusvoos/';
 var COLS = ['id', 'data', 'voo', 'origem', 'destino', 'partida', 'chegada', 'dias', 'duracao', 'aeronave', 'matricula',
   'assento', 'classe', 'reserva', 'status', 'notas', 'fonte', 'partida_utc', 'chegada_utc',
   'api_status', 'api_partida', 'api_chegada', 'api_terminal', 'api_portao', 'api_checado', 'api_proxima', 'api_falhas',
-  'criado', 'atualizado', 'quem'];
+  'criado', 'atualizado', 'quem',
+  // Dados ao vivo e reais (0.9): decolagem e pouso reais em UTC, chegada, esteira, posição e vigia de horário.
+  'real_partida', 'real_chegada', 'api_portao_chegada', 'api_terminal_chegada', 'api_esteira', 'api_posicao', 'api_vigia'];
 var COLS_AVISOS = ['quando', 'id', 'voo', 'tipo', 'mensagem', 'fonte'];
 var COLS_AUDITORIA = ['quando', 'email', 'acao', 'detalhe'];
 var STATUS_VALIDOS = ['programado', 'realizado', 'alterado', 'atrasado', 'cancelado', 'desviado', 'verificar'];
@@ -47,7 +49,13 @@ function aba_(nome, cols) {
     // Coluna nova no código (ex.: "quem"): entra no fim do cabeçalho, sem mexer nas outras.
     var cab = sh.getRange(1, 1, 1, Math.max(1, sh.getLastColumn())).getValues()[0].map(str_);
     var falta = cols.filter(function (c) { return cab.indexOf(c) < 0; });
-    if (falta.length) sh.getRange(1, cab.length + 1, 1, falta.length).setValues([falta]).setFontWeight('bold');
+    if (falta.length) {
+      // A grade da planilha pode não ter colunas sobrando: cria as que faltam antes de escrever.
+      var precisa = cab.length + falta.length;
+      if (sh.getMaxColumns && sh.getMaxColumns() < precisa) sh.insertColumnsAfter(sh.getMaxColumns(), precisa - sh.getMaxColumns());
+      sh.getRange(1, cab.length + 1, sh.getMaxRows ? sh.getMaxRows() : 1, falta.length).setNumberFormat('@');
+      sh.getRange(1, cab.length + 1, 1, falta.length).setValues([falta]).setFontWeight('bold');
+    }
   }
   return sh;
 }
@@ -160,7 +168,8 @@ function validarVoo_(entrada, existente) {
   // Campos do monitor: mantém o que já havia; se o voo ou a data mudaram, é outro voo: começa do zero.
   var base = existente || {};
   var outro = !existente || existente.voo !== v.voo || existente.data !== v.data;
-  ['api_status', 'api_partida', 'api_chegada', 'api_terminal', 'api_portao', 'api_checado', 'api_proxima', 'api_falhas', 'criado'].forEach(function (k) {
+  ['api_status', 'api_partida', 'api_chegada', 'api_terminal', 'api_portao', 'api_checado', 'api_proxima', 'api_falhas', 'criado',
+    'real_partida', 'real_chegada', 'api_portao_chegada', 'api_terminal_chegada', 'api_esteira', 'api_posicao', 'api_vigia'].forEach(function (k) {
     v[k] = outro && k !== 'criado' ? '' : str_(base[k]);
   });
   if (existente && existente.partida_utc !== v.partida_utc) v.api_proxima = '';
@@ -182,6 +191,7 @@ function handleListar_() {
     gmail: { ligado: p.getProperty('GMAIL_MONITOR') !== '0' && p.getProperty('GMAIL_IMPORTAR') !== '0', ultimo: p.getProperty('GMAIL_IMPORT_ULTIMO') || '' },
     lembretes: p.getProperty('LEMBRETES') !== '0',
     sync: statusSync_(),
+    cota: (function () { try { return previsaoCota_(lerVoos_(), Date.now()); } catch (e) { return []; } })(),
   };
 }
 

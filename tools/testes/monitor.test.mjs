@@ -25,6 +25,7 @@ function ambiente(respostas) {
   const props = { SPREADSHEET_ID: 'x', ALLOWED_EMAILS: 'a@b.com', ADB_KEY: 'k' };
   const linhas = [];
   let cab = null;
+  let maxCols = 30;
   const sheet = {
     getLastRow: () => (cab ? 1 + linhas.length : 0),
     getLastColumn: () => (cab ? cab.length : 0),
@@ -35,6 +36,7 @@ function ambiente(respostas) {
     }),
     appendRow: (v) => { linhas.push(v); },
     setFrozenRows() {}, deleteRow: (n) => linhas.splice(n - 2, 1),
+    getMaxColumns: () => maxCols, getMaxRows: () => 1000, insertColumnsAfter: (c, n) => { maxCols += n; },
   };
   const abas = {};
   const enviados = [];
@@ -453,4 +455,122 @@ test('relógio: menu com links, próximo voo com contagem, check-in e conexão; 
   assert.match(vg[3], /LA 9002 GRU → POA/);
   assert.equal(ctx.doGet({ parameter: { relogio: tok.slice(0, -1) + (tok.endsWith('0') ? '1' : '0'), q: 'proximo' } }).texto, 'Not found');
   assert.equal(menu['Avisos'], 'Nenhum aviso.');
+});
+
+
+// ---------- Ao vivo, vigia e cota (0.9) ----------
+
+const avs = (o = {}) => ({ data: [{
+  flight_date: o.data || '2030-03-10', flight_status: o.status || 'scheduled',
+  departure: { iata: 'POA', timezone: 'America/Sao_Paulo', scheduled: `${o.data || '2030-03-10'}T13:00:00+00:00`, estimated: `${o.data || '2030-03-10'}T13:00:00+00:00`,
+    actual: o.decolou || null, actual_runway: o.decolou || null, delay: o.atraso || null, gate: o.portao || null, terminal: '1' },
+  arrival: { iata: 'GRU', timezone: 'America/Sao_Paulo', scheduled: `${o.data || '2030-03-10'}T14:50:00+00:00`, estimated: o.prevChegada || `${o.data || '2030-03-10'}T14:50:00+00:00`,
+    actual: o.pousou || null, actual_runway: o.pousou || null, gate: o.portaoChegada || null, terminal: '2', baggage: o.esteira || null },
+  aircraft: { registration: 'PR-XBF', iata: '320', icao: 'A320' },
+  live: o.live || null,
+}] });
+
+function soAvs(ctx, props) { delete props.ADB_KEY; props.AVS_KEY = 'k'; }
+
+test('Aviationstack: lê decolagem e pouso reais, chegada, esteira e posição', () => {
+  const { ctx } = ambiente([]);
+  const f = JSON.parse(JSON.stringify(ctx.lerAvs_(avs({ status: 'active', decolou: '2030-03-10T13:12:00+00:00', live: { updated: '2030-03-10T16:40:00+00:00', latitude: -27.1, longitude: -49.2, altitude: 10600, direction: 40, speed_horizontal: 830, is_ground: false } }).data[0])));
+  assert.equal(f.real_partida, '2030-03-10T16:12:00.000Z');
+  assert.equal(f.decolou, true); assert.equal(f.chegou, false);
+  assert.deepEqual(f.posicao, { lat: -27.1, lon: -49.2, alt: 10600, vel: 830, dir: 40, quando: '2030-03-10T16:40:00.000Z' });
+  const g = JSON.parse(JSON.stringify(ctx.lerAvs_(avs({ status: 'landed', pousou: '2030-03-10T14:43:00+00:00', esteira: '5', portaoChegada: 'B12' }).data[0])));
+  assert.equal(g.real_chegada, '2030-03-10T17:43:00.000Z');
+  assert.equal(g.esteira, '5'); assert.equal(g.portao_chegada, 'B12'); assert.equal(g.chegou, true);
+});
+
+test('ao vivo: avisa decolou, pousou e esteira uma vez cada; voo vira Realizado e duração real', () => {
+  const { ctx, props } = ambiente([
+    { code: 200, body: avs({ status: 'active', decolou: '2030-03-10T13:12:00+00:00', live: { updated: '2030-03-10T16:40:00+00:00', latitude: -27, longitude: -49, altitude: 10600, speed_horizontal: 830, is_ground: false } }) },
+    { code: 200, body: avs({ status: 'active', decolou: '2030-03-10T13:12:00+00:00' }) },
+    { code: 200, body: avs({ status: 'landed', decolou: '2030-03-10T13:12:00+00:00', pousou: '2030-03-10T14:58:00+00:00' }) },
+    { code: 200, body: avs({ status: 'landed', decolou: '2030-03-10T13:12:00+00:00', pousou: '2030-03-10T14:58:00+00:00', esteira: '5' }) },
+  ]);
+  soAvs(ctx, props);
+  const v = { ...voo(), chegada_utc: '2030-03-10T17:50:00.000Z', duracao: 110 };
+  const t = (iso) => Date.parse(iso);
+  let r = ctx.verificarVoo_(v, t('2030-03-10T16:30:00Z'));
+  assert.deepEqual(JSON.parse(JSON.stringify(r.avisos.map((a) => a.tipo))), ['decolou']);
+  assert.match(r.avisos[0].mensagem, /decolou às 13:12 \(12 min de atraso\)/);
+  assert.equal(JSON.parse(v.api_posicao).alt, 10600);
+  r = ctx.verificarVoo_(v, t('2030-03-10T17:00:00Z'));
+  assert.equal(r.avisos.length, 0);
+  r = ctx.verificarVoo_(v, t('2030-03-10T18:00:00Z'));
+  assert.deepEqual(JSON.parse(JSON.stringify(r.avisos.map((a) => a.tipo))), ['pousou']);
+  assert.match(r.avisos[0].mensagem, /pousou em GRU às 14:58 \(8 min de atraso\)/);
+  assert.notEqual(v.status, 'realizado'); // falta a esteira
+  assert.equal(v.api_posicao, '');
+  assert.equal(ctx.proximaConsultaMs_(v, t('2030-03-10T18:00:00Z')), 40 * 60000);
+  r = ctx.verificarVoo_(v, t('2030-03-10T18:40:00Z'));
+  assert.deepEqual(JSON.parse(JSON.stringify(r.avisos.map((a) => a.tipo))), ['esteira']);
+  assert.match(r.avisos[0].mensagem, /bagagem na esteira 5, terminal 2/);
+  assert.equal(v.status, 'realizado');
+  assert.equal(String(v.duracao), '106');
+});
+
+test('voo longo: no meio do voo consulta a cada 3 h, perto do pouso de hora em hora', () => {
+  const { ctx } = ambiente([]);
+  const v = { voo: 'LA 9120', data: '2030-06-12', origem: 'GRU', destino: 'FCO', partida: '17:50', chegada: '10:15', dias: 1,
+    partida_utc: '2030-06-12T20:50:00.000Z', chegada_utc: '2030-06-13T08:15:00.000Z', real_partida: '2030-06-12T21:05:00.000Z', status: 'programado' };
+  const H = 3600e3;
+  assert.equal(ctx.proximaConsultaMs_(v, Date.parse('2030-06-12T22:00:00Z')), 3 * H);
+  assert.equal(ctx.proximaConsultaMs_(v, Date.parse('2030-06-13T05:00:00Z')), 1.75 * H);
+  assert.equal(ctx.proximaConsultaMs_(v, Date.parse('2030-06-13T07:00:00Z')), H);
+  assert.equal(ctx.proximaConsultaMs_({ ...v, real_partida: '' }, Date.parse('2030-06-12T21:00:00Z')), H);
+});
+
+test('vigia: com sobra de cota, olha o horário de costume e avisa mudança uma vez; sem sobra, não gasta', () => {
+  const agora = Date.parse('2030-05-20T12:00:00Z');
+  const modelo = avs({ data: '2030-05-18' });
+  modelo.data[0].departure.scheduled = '2030-05-18T14:10:00+00:00';
+  const { ctx, props } = ambiente([{ code: 200, body: modelo }, { code: 200, body: modelo }]);
+  soAvs(ctx, props);
+  const v = { id: 'v9', voo: 'LA 9001', data: '2030-06-10', origem: 'POA', destino: 'GRU', partida: '13:00', chegada: '14:50', status: 'programado' };
+  ctx.gravarVoo_(v);
+  let av = ctx.vigia_(ctx.lerVoos_(), agora);
+  assert.equal(av.length, 1);
+  assert.match(av[0].mensagem, /tem saído às 14:10 \(visto em 18\/05\); aqui está 13:00/);
+  const lido = ctx.lerVoos_()[0];
+  assert.equal(lido.status, 'verificar');
+  // Dois dias depois: ainda não é hora (de 7 em 7 dias a mais de uma semana do voo).
+  assert.equal(ctx.vigia_(ctx.lerVoos_(), agora + 2 * 864e5).length, 0);
+  // Oito dias depois: consulta de novo, mas o mesmo horário não gera aviso repetido.
+  assert.equal(ctx.vigia_(ctx.lerVoos_(), agora + 8 * 864e5).length, 0);
+  assert.equal(JSON.parse(ctx.lerVoos_()[0].api_vigia).p, '14:10');
+  // Cota quase no fim: a vigia não consulta.
+  props['USO_aviationstack_' + new Date().toISOString().slice(0, 7)] = '90';
+  assert.equal(ctx.cotaLivre_(ctx.lerVoos_(), agora + 20 * 864e5) < 1, true);
+});
+
+test('previsão da cota: soma o que cada voo costuma gastar, por mês', () => {
+  const { ctx, props } = ambiente([]);
+  soAvs(ctx, props);
+  const agora = Date.now();
+  const em = (d) => new Date(agora + d * 864e5).toISOString().slice(0, 10);
+  [['a', 40, 'POA', 'GRU', 110], ['b', 40, 'GRU', 'FCO', 685], ['c', 41, 'FCO', 'GRU', 720]].forEach(([id, d, o, de, dur]) =>
+    ctx.gravarVoo_({ id, voo: 'LA 90' + id.charCodeAt(0), data: em(d), origem: o, destino: de, partida: '12:00', duracao: dur, status: 'programado' }));
+  const p = JSON.parse(JSON.stringify(ctx.previsaoCota_(ctx.lerVoos_(), agora)));
+  const total = p.reduce((s, x) => s + x.monitor, 0);
+  assert.equal(total, 14 + 18 + 18);
+  assert.equal(p[0].limite, 95);
+});
+
+test('AeroDataBox ativo: voo distante marcado pela regra do Aviationstack é consultado já (foto)', () => {
+  const { ctx } = ambiente([{ code: 200, body: adb() }]);
+  const futuro = new Date(Date.now() + 200 * 864e5).toISOString().slice(0, 10);
+  ctx.gravarVoo_({ ...voo(), data: futuro, partida_utc: '', api_proxima: new Date(Date.now() + 180 * 864e5).toISOString(), api_checado: '' });
+  ctx.monitorar();
+  assert.notEqual(ctx.lerVoos_()[0].api_checado, '');
+});
+
+test('arquivos da API não repetem nomes de função (o Apps Script junta tudo num lugar só)', () => {
+  const nomes = {};
+  readdirSync(new URL('../../api/', import.meta.url)).filter((f) => f.endsWith('.gs')).forEach((f) => {
+    const src = readFileSync(new URL(`../../api/${f}`, import.meta.url), 'utf8');
+    for (const m of src.matchAll(/^function ([\w$]+)/gm)) { assert.ok(!nomes[m[1]], `${m[1]} em ${f} e ${nomes[m[1]]}`); nomes[m[1]] = f; }
+  });
 });

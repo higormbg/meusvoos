@@ -81,7 +81,7 @@ const ESTRELAS = (() => {
   return Array.from({ length: 140 }, () => ({ x: r(), y: r(), a: 0.2 + r() * 0.6, t: r() < 0.1 ? 1.4 : 0.8 }));
 })();
 
-export function criarGlobo(canvas, { rotas = [], pontos = [], rotulos = true } = {}) {
+export function criarGlobo(canvas, { rotas = [], pontos = [], rotulos = true, aviao = null } = {}) {
   const ctx = canvas.getContext('2d');
   const c0 = centroDe(pontos);
   const st = { lon: c0.lon, lat: Math.max(-60, Math.min(60, c0.lat)), zoom: 1, arrastando: false, pedido: false, img: null, imgKey: '', buf: null };
@@ -216,6 +216,21 @@ export function criarGlobo(canvas, { rotas = [], pontos = [], rotulos = true } =
       ctx.fillStyle = cor.texto;
       ctx.fillText(p.iata, bx, by);
     });
+
+    // Avião ao vivo: triângulo na direção do voo, com halo.
+    if (aviao) {
+      const q = projetar(aviao.lat, aviao.lon, 0.012);
+      if (q.z > 0) {
+        const sx = cx + q.x * R, sy = cy - q.y * R;
+        ctx.save();
+        ctx.translate(sx, sy);
+        ctx.beginPath(); ctx.arc(0, 0, 11, 0, Math.PI * 2); ctx.fillStyle = cor.rota; ctx.globalAlpha = 0.22; ctx.fill(); ctx.globalAlpha = 1;
+        ctx.rotate(((aviao.dir || 0) - 0) * RAD);
+        ctx.beginPath(); ctx.moveTo(0, -8); ctx.lineTo(5.5, 6); ctx.lineTo(0, 3); ctx.lineTo(-5.5, 6); ctx.closePath();
+        ctx.fillStyle = cor.rota; ctx.fill();
+        ctx.restore();
+      }
+    }
   }
 
   function pedir() {

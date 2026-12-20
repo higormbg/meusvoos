@@ -74,8 +74,15 @@ function proximoTxt_(voos, agora) {
   if (!v) return 'Nenhum voo pela frente.';
   var dep = partidaMs_(v), che = chegadaMs_(v);
   var l = [v.voo + ' · ' + v.origem + ' → ' + v.destino, diaSemana_(v.data) + (v.partida ? ' · ' + v.partida + (v.chegada ? ' → ' + v.chegada : '') : '')];
-  if (agora < dep) l.push('Sai em ' + contagem_(dep - agora));
-  else l.push('Em voo · chega em ' + contagem_(che - agora));
+  var hora = function (iso, cod) { return Utilities.formatDate(new Date(iso), fusoDe_(cod) || TZ, 'HH:mm'); };
+  if (v.real_chegada) l.push('Pousou às ' + hora(v.real_chegada, v.destino) + (v.api_esteira ? ' · esteira ' + v.api_esteira : ''));
+  else if (v.real_partida) {
+    l.push('Decolou às ' + hora(v.real_partida, v.origem) + ' · chega em ' + contagem_(Math.max(0, che - agora)));
+    var pos = null;
+    try { pos = v.api_posicao ? JSON.parse(v.api_posicao) : null; } catch (e) { pos = null; }
+    if (pos && agora - Date.parse(pos.quando) < 2 * 3600e3) l.push('No ar: ' + Math.round(pos.alt).toLocaleString('pt-BR') + ' m · ' + pos.vel + ' km/h (há ' + contagem_(Math.max(60000, agora - Date.parse(pos.quando))) + ')');
+  } else if (agora < dep) l.push('Sai em ' + contagem_(dep - agora));
+  else l.push('Embarque: confirmando a decolagem');
   var sit = SITUACOES_[v.status] || v.status;
   if (v.status === 'atrasado' && v.api_partida) sit += ': sai ' + v.api_partida;
   if (v.status === 'cancelado') sit += ': veja o voo novo com a companhia';

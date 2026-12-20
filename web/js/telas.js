@@ -2,15 +2,15 @@
 // Cada tela devolve { html, depois(raiz) }: o HTML é montado de uma vez e "depois" liga o que
 // precisa de JavaScript (globo, larguras das barras, campos com sugestão).
 
-import { CONFIG } from './config.js?v=0.8.2';
-import { api } from './api.js?v=0.8.2';
-import { esc, icon, dataCurta, diaSemana, duracao, num, toast } from './ui.js?v=0.8.2';
+import { CONFIG } from './config.js?v=0.9.0';
+import { api } from './api.js?v=0.9.0';
+import { esc, icon, dataCurta, diaSemana, duracao, num, toast } from './ui.js?v=0.9.0';
 import {
   aero, buscarAeroportos, enriquecer, ordenarPorData, viagens, diasAte, estatisticas, paraGlobo, partesVoo,
   nomeAeronave, nomePais, STATUS, utcDe, dicaVoo, conexao, cidadeCasa, agruparViagens, ordenarTrechos,
-  fusoTxt, difFuso, continente, offsetMin, pessoasDe, quemTxt, viajantes,
-} from './dados.js?v=0.8.2';
-import { criarGlobo } from './globo.js?v=0.8.2';
+  fusoTxt, difFuso, continente, offsetMin, pessoasDe, quemTxt, viajantes, progressoVoo,
+} from './dados.js?v=0.9.0';
+import { criarGlobo } from './globo.js?v=0.9.0';
 
 let globoAtivo = null;
 export function limparTela() { if (globoAtivo) { globoAtivo.destruir(); globoAtivo = null; } }
@@ -92,6 +92,23 @@ function quando(v) {
 }
 
 const hora = (t) => esc(t || '--:--');
+/** Instante UTC (ms) na hora local de um aeroporto: "13:58". */
+const horaEm = (ms, a) => (ms ? new Date(ms).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: (a && a.tz) || undefined }) : '');
+/** "+12 min", "−7 min", "no horário" (até 5 min). */
+const difTxt = (min) => (min === null || min === undefined ? '' : Math.abs(min) < 5 ? 'no horário' : min > 0 ? `${duracao(min)} de atraso` : `${duracao(-min)} adiantado`);
+
+/** Linha ao vivo do cartão: no ar (com progresso) ou recém-pousado (com esteira). */
+function aoVivoHtml(v) {
+  if (v.emVoo) {
+    const pr = progressoVoo(v);
+    const chega = v.arrUtc ? Math.max(0, v.arrUtc + (v.atrasoPartida > 0 ? v.atrasoPartida * 60000 : 0) - Date.now()) : 0;
+    return `<div class="ao-vivo"><span class="pulso" aria-hidden="true"></span><span><b>No ar</b> · decolou ${esc(horaEm(v.realDep, v.o))}${chega ? ` · chega em ${esc(duracao(Math.round(chega / 60000)))}` : ''}${pr ? ` · faltam ${num(pr.falta)} km` : ''}</span>${pr ? `<span class="progresso"><span data-w="${Math.round(pr.frac * 100)}"></span></span>` : ''}</div>`;
+  }
+  if (v.realArr && Date.now() - v.realArr < 12 * 3600e3) {
+    return `<div class="ao-vivo is-pousou">${icon('plane', 'ico ico-sm')}<span><b>Pousou ${esc(horaEm(v.realArr, v.d))}</b> (${esc(difTxt(v.atrasoChegada))})${v.api_esteira ? ` · esteira ${esc(v.api_esteira)}` : ''}${v.api_portao_chegada ? ` · portão ${esc(v.api_portao_chegada)}` : ''}</span></div>`;
+  }
+  return '';
+}
 
 function cartaoTrecho(v, grande = false) {
   const cancelado = v.status === 'cancelado';
@@ -103,6 +120,7 @@ function cartaoTrecho(v, grande = false) {
       <div class="trecho-linha"><span>${esc(v.dur ? duracao(v.dur, v.durAprox) : '')}</span>${icon('plane', 'ico aviao')}</div>
       <div class="dir"><span class="iata">${esc(v.destino)}</span><span class="cidade">${esc(v.d ? v.d.cidade : '')}</span><span class="horario ${cancelado ? 'riscado' : ''}">${hora(v.chegada)}${Number(v.dias) ? `<sup>+${esc(v.dias)}</sup>` : ''}</span></div>
     </div>
+    ${aoVivoHtml(v)}
     <div class="trecho-pe">${pill(v.status)}${v.fusoDif && v.d ? `<span class="muted" title="Horários locais de cada aeroporto">${esc(v.d.cidade)}: ${esc(difFuso(v.fusoDif))}</span>` : ''}${portao ? `<span class="muted">${esc(portao)}</span>` : ''}${v.api_partida && v.status === 'atrasado' ? `<span class="muted">Nova partida ${esc(v.api_partida)}</span>` : ''}</div>
   </a>`;
 }
@@ -115,8 +133,8 @@ function seletorAno(lista, atual, rota, sufixo = '') {
   return `<nav class="anos scroll" aria-label="Filtrar por ano">${['todos', ...lista].map((a) => `<a class="ano ${a === atual ? 'is-on' : ''}" ${a === atual ? 'aria-current="page"' : ''} href="#/${rota}/${encodeURIComponent(a)}${sufixo}">${a === 'todos' ? 'Todos' : esc(a)}</a>`).join('')}</nav>`;
 }
 
-const ICONE_AVISO = { checkin: 'ticket', saida: 'clock', importado: 'mail', completado: 'mail', email: 'mail', conexao: 'alert' };
-const ORIGEM_AVISO = { email: 'e-mail', lembrete: 'lembrete', api: 'API de voos' };
+const ICONE_AVISO = { checkin: 'ticket', saida: 'clock', importado: 'mail', completado: 'mail', email: 'mail', conexao: 'alert', decolou: 'plane', pousou: 'plane', esteira: 'bag' };
+const ORIGEM_AVISO = { email: 'e-mail', lembrete: 'lembrete', api: 'API de voos', vigia: 'vigia de horário' };
 
 function avisosHtml(avisos) {
   if (!avisos || !avisos.length) return '';
@@ -283,6 +301,13 @@ export async function telaPassaporte(ano = 'todos', pessoa = '') {
       <section class="bloco"><h2>Continentes</h2><div class="etiquetas">${e.continentes.map(([c, q]) => `<a class="etiqueta" href="${href('continente', c)}">${esc(c)} · ${plural(q, 'país', 'países')}</a>`).join('')}</div></section>
       ${barras('Aeronaves', e.aeronaves, (k) => k, (n) => num(n), '', 6, 'aeronave')}
 
+      ${e.pontual.n ? `<section class="bloco" id="sec-pontualidade"><h2>Pontualidade</h2>
+        <div class="minis"><div class="mini"><span class="muted">No horário</span><b>${Math.round((e.pontual.noHorario / e.pontual.n) * 100)}%</b><span class="muted">${num(e.pontual.noHorario)} de ${plural(e.pontual.n, 'voo')}</span></div>
+          <div class="mini"><span class="muted">Atraso médio</span><b>${esc(e.pontual.media ? duracao(e.pontual.media) : '0 min')}</b><span class="muted">na chegada</span></div>
+          ${e.pontual.pior && e.pontual.pior.atrasoChegada > 15 ? `<a class="mini" href="#/voo/${encodeURIComponent(e.pontual.pior.id)}"><span class="muted">Maior atraso</span><b>${esc(duracao(e.pontual.pior.atrasoChegada))}</b><span class="muted">${esc(e.pontual.pior.vooTxt)}</span></a>` : ''}</div>
+        ${e.pontual.porCia.length > 1 ? `<div class="barras">${e.pontual.porCia.map(([c, x]) => `<a class="barra" href="${href('cia', c)}"><span class="barra-nome">${esc(c)}</span><span class="barra-trilho"><span class="barra-cheia" data-w="${(x.noHorario / x.n) * 100}"></span></span><span class="barra-valor">${Math.round((x.noHorario / x.n) * 100)}%</span></a>`).join('')}</div>` : ''}
+        <p class="fine muted">Chegada até 15 min depois do horário conta como no horário. Só voos com pouso real registrado pela API (a partir da versão 0.9).</p>
+      </section>` : ''}
       <section class="bloco"><h2>Só no Meus Voos</h2>
         <div class="minis">
           ${e.primeiro ? mini('Voando desde', dataCurta(e.primeiro.data), `${e.primeiro.origem} → ${e.primeiro.destino}`, `#/voo/${encodeURIComponent(e.primeiro.id)}`) : ''}
@@ -341,15 +366,17 @@ export async function telaVoo(id) {
   const vg = agruparViagens(enriquecidos(d)).find((x) => x.trechos.some((t) => t.id === cru.id));
   const parte = vg ? vg.parte[cru.id] : '';
   const fuso = (a, min) => (a && min !== null ? `${a.cidade}: ${fusoTxt(min)}` : '');
-  const g = v.o && v.d ? { rotas: [{ a: v.o, b: v.d, n: 1, futura: !v.passou }], pontos: [v.o, v.d] } : null;
+  const g = v.o && v.d ? { rotas: [{ a: v.o, b: v.d, n: 1, futura: !v.passou }], pontos: [v.o, v.d], aviao: v.pos } : null;
   const monitorado = !v.passou && v.status !== 'cancelado';
+  const pos = v.pos;
   return {
     volta: aba,
     html: `
       ${!v.passou ? `<p class="contagem">${quandoDetalhe(v)}</p>` : ''}
       ${vg ? `<a class="tag-viagem" href="#/lista/viagem/${encodeURIComponent(vg.id)}">${tagParte(parte)}<span>${esc(vg.titulo)} · ${esc(periodoTxt(vg.inicio, vg.fim))}</span>${icon('chevron', 'ico ico-sm')}</a>` : ''}
       ${cartaoTrecho(v, true)}
-      ${g ? '<div class="globo-caixa globo-mini"><canvas id="globo" class="globo" aria-label="Mapa da rota"></canvas></div>' : ''}
+      ${g ? `<div class="globo-caixa globo-mini"><canvas id="globo" class="globo" aria-label="${pos ? 'Mapa com o avião agora' : 'Mapa da rota'}"></canvas></div>` : ''}
+      ${pos ? `<div class="minis"><div class="mini"><span class="muted">Altitude</span><b>${num(pos.alt)} m</b></div><div class="mini"><span class="muted">Velocidade</span><b>${num(pos.vel)} km/h</b></div><div class="mini"><span class="muted">Posição de</span><b>${esc(new Date(pos.quando).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }))}</b></div></div>` : ''}
       <section class="bloco campos">
         ${campo('Quem', quemTxt(v.pessoas), v.pessoas.length === 1 ? lista('quem', v.pessoas[0]) : '')}
         ${campo('Companhia', v.ciaNome, v.ciaNome ? lista('cia', v.ciaNome) : '')}
@@ -366,9 +393,14 @@ export async function telaVoo(id) {
         ${campo('Notas', v.notas)}
       </section>
       <p class="nota muted">Horários sempre na hora local de cada aeroporto.</p>
-      ${monitorado || v.api_checado ? `<section class="bloco">
+      ${monitorado || v.api_checado || v.realDep ? `<section class="bloco">
         <h2>Acompanhamento</h2>
         <div class="campos">
+          ${campo('Decolagem real', v.realDep ? `${horaEm(v.realDep, v.o)} (${difTxt(v.atrasoPartida)})` : '')}
+          ${campo('Pouso real', v.realArr ? `${horaEm(v.realArr, v.d)} (${difTxt(v.atrasoChegada)})` : '')}
+          ${campo('Portão de chegada', [v.api_terminal_chegada && `Terminal ${v.api_terminal_chegada}`, v.api_portao_chegada].filter(Boolean).join(' · '))}
+          ${campo('Esteira da bagagem', v.api_esteira)}
+          ${campo('Horário de costume', vigiaTxt(v))}
           ${campo('Situação na API', situacaoApi(v))}
           ${campo('Partida prevista', v.api_partida)}
           ${campo('Chegada prevista', v.api_chegada)}
@@ -387,8 +419,18 @@ export async function telaVoo(id) {
     depois(raiz) {
       const c = raiz.querySelector('#globo');
       if (c && g) globoAtivo = criarGlobo(c, g);
+      raiz.querySelectorAll('[data-w]').forEach((el) => { el.style.width = `${Math.max(2, Number(el.dataset.w))}%`; });
     },
   };
+}
+
+/** Vigia de horário (cota que sobra): "visto saindo às 14:10 em 18/05". */
+function vigiaTxt(v) {
+  let x = null;
+  try { x = v.api_vigia ? JSON.parse(v.api_vigia) : null; } catch { x = null; }
+  if (!x || !x.q) return '';
+  if (!x.p) return `não visto operando (consulta de ${dataCurta(x.q.slice(0, 10))})`;
+  return `saindo às ${x.p}${x.v ? `, visto em ${dataCurta(x.v)}` : ''}`;
 }
 
 // ---------- Lista: os voos de um item do Passaporte, de uma viagem ou de um campo do voo ----------
@@ -865,6 +907,7 @@ export async function telaMais() {
       </section>
       <a class="retro-atalho" href="#/retro">${icon('spark')}<span><b>Retrospectiva</b><span class="muted">O seu ano em voos</span></span>${icon('chevron', 'ico ico-sm')}</a>
       <section class="bloco"><h2>API de voos este mês</h2>
+        ${cotaHtml(d.cota)}
         <div class="painel"><div class="barra"><span class="barra-nome">${num(uso.unidades || 0)} de ${num(uso.limite || 0)} ${esc(uso.rotulo || 'unidades')}</span><span class="barra-trilho"><span class="barra-cheia" data-w="${pct}"></span></span></div></div>
         <p class="fine muted">Plano grátis${uso.fornecedor && uso.fornecedor !== 'demo' ? ` (${esc(uso.fornecedor)})` : ''}, sem cartão. ${uso.fornecedor === 'aerodatabox' ? 'O app espaça as consultas: semanal quando falta muito, de hora em hora no dia do voo.' : 'A API acompanha o voo a partir da véspera, de hora em hora perto da partida. Cancelamentos com antecedência chegam pelos e-mails da companhia.'} O app para sozinho antes do limite.</p>
       </section>
@@ -872,6 +915,20 @@ export async function telaMais() {
       <button class="btn" data-action="sair">${icon('out')} Sair</button>`,
     depois(raiz) { raiz.querySelectorAll('[data-w]').forEach((el) => { el.style.width = `${Math.max(2, Number(el.dataset.w))}%`; }); },
   };
+}
+
+// ---------- Previsão da cota (Mais) ----------
+
+const MESES_NOME = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+
+function cotaHtml(cota) {
+  if (!cota || !cota.length) return '';
+  const lim = cota[0].limite || 95;
+  return `<div class="painel cota"><p class="cota-tit">Previsão por mês <span class="muted">(Aviationstack, ${num(lim)} por mês)</span></p><div class="barras">${cota.map((m) => {
+    const [a, mm] = m.mes.split('-');
+    const pct = Math.min(100, (m.previsto / lim) * 100);
+    return `<div class="barra ${pct > 85 ? 'is-apertado' : ''}"><span class="barra-nome">${esc(MESES_NOME[Number(mm) - 1])}/${esc(a.slice(2))}${m.voos ? ` · ${m.voos} ${m.voos === 1 ? 'voo' : 'voos'}` : ''}</span><span class="barra-trilho"><span class="barra-cheia" data-w="${pct}"></span></span><span class="barra-valor">${num(m.previsto)}</span></div>`;
+  }).join('')}</div><p class="fine muted">Cada voo nacional gasta umas 14 consultas; um longo, umas 18. O que sobra no mês vai para a vigia de horário (voos de 2 a 45 dias à frente), sem encostar na reserva dos dias de voo.</p></div>`;
 }
 
 // ---------- Sincronização (Mais) ----------

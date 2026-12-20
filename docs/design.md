@@ -26,6 +26,8 @@ Tudo está em `web/css/app.css`: primeiro os tokens, depois os componentes. Cada
 - **Números e gráficos** (`.numero`, `.mini`, `.barras`, `.colunas`): um número grande, o rótulo embaixo em `--muted`.
 - **Viagem**: etiquetas `.tag` (Ida em azul, Volta em verde, Entre cidades em âmbar), cabeçalho de parte (`.parte`) em Próximos, cabeçalho de viagem (`.viagem-cab`) no Histórico e atalho `.tag-viagem` no detalhe do voo.
 - **Quem voou** (`.quem`): ícone de uma ou duas pessoas e os nomes ("Ana e Beto"), na viagem (Próximos e Histórico) e no detalhe. A coluna `quem` da planilha guarda os nomes separados por vírgula; o app não tem nomes fixos, usa os que aparecem nos voos. No Passaporte, `.pessoas` filtra por pessoa (`#/passaporte/<ano>/<pessoa>`); no cadastro, caixas por pessoa já usada e um campo para outra.
+- **Ao vivo** (`.ao-vivo`, `.pulso`, `.progresso`): no cartão do voo, "No ar · decolou · chega em · faltam km" com barra de progresso; depois do pouso, "Pousou (atraso) · esteira · portão". No detalhe, o globo mostra o avião na direção do voo e três números (altitude, velocidade, hora da posição).
+- **Pontualidade** (Passaporte) e **previsão da cota** (Mais, `.cota`): barras por companhia e por mês; mês acima de 85% da cota fica em âmbar.
 - **Retrospectiva** (`.retro-hero`, `.retro-grid`, `.retro-card`, `.retro-atalho`): o ano em voos, com filtro por pessoa, comparação com o ano anterior e botão Compartilhar (texto). Atalho no Passaporte e no Mais.
 - **Avisos por tipo**: ícone de bilhete para check-in, relógio para saída, envelope para o que veio do e-mail.
 - **Itens clicáveis de relatório**: números, barras, colunas, etiquetas e campos do voo levam à lista dos voos daquele item (`#/lista/<tipo>/<valor>/<ano>`), com globo, totais e as linhas.

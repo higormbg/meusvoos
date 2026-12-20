@@ -2,7 +2,7 @@
 // distância, duração, fusos, estatísticas do Passaporte e agrupamento de viagens.
 // Tudo roda no aparelho; a API só guarda e devolve os voos.
 
-import { hojeIso } from './ui.js?v=0.8.2';
+import { hojeIso } from './ui.js?v=0.9.0';
 
 let AEROS = null;
 let carregando = null;
@@ -201,13 +201,22 @@ export function enriquecer(v, agora = Date.now()) {
   // Sem horário: usa o fim do dia da partida para decidir se já passou.
   const refFim = arrUtc || (utcDe(v.data, '23:59', o && o.tz) ?? 0);
   let status = String(v.status || '').toLowerCase() || 'programado';
-  const passou = refFim < agora;
+  // Ao vivo (0.9): decolagem e pouso reais em UTC, posição do avião.
+  const realDep = v.real_partida ? Date.parse(v.real_partida) || null : null;
+  const realArr = v.real_chegada ? Date.parse(v.real_chegada) || null : null;
+  let pos = null;
+  try { pos = v.api_posicao ? JSON.parse(v.api_posicao) : null; } catch { pos = null; }
+  const emVoo = !!realDep && !realArr && status !== 'cancelado' && agora < (arrUtc || realDep) + 6 * 3600e3;
+  const passou = emVoo ? false : realArr ? realArr < agora : refFim < agora;
   if (passou && ['programado', 'atrasado', 'alterado', 'verificar', 'embarque', 'em voo'].includes(status)) status = 'realizado';
   // Fuso de cada ponta no dia do voo (horários são sempre locais de cada aeroporto).
   const fusoO = o ? offsetMin(o.tz, depUtc || refFim) : null;
   const fusoD = d ? offsetMin(d.tz, arrUtc || refFim) : null;
   return {
     ...v, o, d, km, dur, durAprox, depUtc, arrUtc, status, passou, fusoO, fusoD, pessoas: pessoasDe(v.quem),
+    realDep, realArr, emVoo, pos: emVoo && pos && agora - Date.parse(pos.quando) < 3 * 3600e3 ? pos : null,
+    atrasoPartida: realDep && depUtc ? Math.round((realDep - depUtc) / 60000) : null,
+    atrasoChegada: realArr && arrUtc ? Math.round((realArr - arrUtc) / 60000) : null,
     fusoDif: fusoO !== null && fusoD !== null ? fusoD - fusoO : 0,
     cia: p ? p.cia : '', vooTxt: p ? p.texto : String(v.voo || ''), ciaNome: p ? nomeCia(p.cia) : '',
     ano: String(v.data || '').slice(0, 4),
@@ -303,6 +312,12 @@ export function estatisticas(voos) {
   const viagensFeitas = feitos.filter((v) => v.o && v.o.cidade === casa).length;
   const anosAtivos = new Set(feitos.map((v) => v.ano)).size;
   const dom = feitos.filter((v) => v.o && v.d && v.o.pais === v.d.pais).length;
+  // Pontualidade: chegada até 15 min depois do horário conta como no horário (padrão do setor).
+  const medidos = feitos.filter((v) => v.atrasoChegada !== null && v.atrasoChegada !== undefined);
+  const pontoDe = (xs) => ({ n: xs.length, noHorario: xs.filter((v) => v.atrasoChegada <= 15).length, media: xs.length ? Math.round(xs.reduce((s2, v) => s2 + Math.max(0, v.atrasoChegada), 0) / xs.length) : 0 });
+  const porCia = new Map();
+  medidos.forEach((v) => { if (!porCia.has(v.ciaNome)) porCia.set(v.ciaNome, []); porCia.get(v.ciaNome).push(v); });
+  const pontual = { ...pontoDe(medidos), porCia: [...porCia.entries()].map(([c, xs]) => [c, pontoDe(xs)]).sort((a, b) => b[1].n - a[1].n), pior: [...medidos].sort((a, b) => b.atrasoChegada - a.atrasoChegada)[0] || null };
   return {
     voos: n, km, voltas: km / 40075, lua: km / 384400, sol: km / 940e6, mediaKm: n ? km / n : 0,
     horas: min / 60, dias: min / 1440, mediaMin: n ? min / n : 0,
@@ -318,8 +333,16 @@ export function estatisticas(voos) {
     maisLongoTempo: comTempo[0] || null, maisCurtoTempo: comTempo[comTempo.length - 1] || null,
     porAno: conta((v) => v.ano).sort((a, b) => a[0].localeCompare(b[0])),
     porMes, porSemana, periodo, assentos, mesmaAeronave, recordeMes: meses[0] || null,
+    pontual,
     primeiro: feitos[0] || null, viagens: viagensFeitas, casa, kmAno: anosAtivos ? km / anosAtivos : 0, anosAtivos, co2: km * 0.115 / 1000,
   };
+}
+
+/** No ar: quanto falta, em km e em fração do caminho (pela posição da API). */
+export function progressoVoo(v) {
+  if (!v || !v.pos || !v.o || !v.d) return null;
+  const feito = distKm(v.o, v.pos), falta = distKm(v.pos, v.d);
+  return { falta: Math.round(falta), frac: feito + falta ? feito / (feito + falta) : 0 };
 }
 
 /** Rotas e aeroportos para o globo. */

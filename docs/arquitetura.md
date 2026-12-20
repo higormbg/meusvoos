@@ -70,10 +70,11 @@ flowchart TD
   L --> Q{"Hora de consultar?"}
   Q -- "mais de 30 h: não" --> R
   Q -- "30 h a 12 h: a cada 6 h; 12 h a 3 h: a cada 3 h; depois: 1 h" --> API["API de voos"]
-  API --> V["Compara: cancelado, horário, atraso, portão"]
+  API --> V["Compara: cancelado, horário, atraso, portão; ao vivo: decolou, posição, pousou, esteira"]
   V --> C["Conexões em risco (UTC)"]
   C --> R["Lembretes: check-in (LATAM/GOL 48 h, Azul 72 h, outras 24 h) e saída (3 h nacional, 4 h internacional)"]
-  R --> S["registrarSync_('monitor')"]
+  R --> VG["Vigia: com a cota que sobra, horário de costume dos voos de 30 h a 45 dias"]
+  VG --> S["registrarSync_('monitor')"]
   S --> N{"Avisos?"}
   N -- "sim" --> E["E-mail + push sem conteúdo"]
 ```

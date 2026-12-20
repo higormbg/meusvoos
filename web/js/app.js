@@ -1,12 +1,12 @@
 // Casco do app: login, roteador e eventos. As telas ficam em telas.js.
 
-import { CONFIG } from './config.js?v=0.8.2';
-import { api } from './api.js?v=0.8.2';
-import { esc, icon, toast } from './ui.js?v=0.8.2';
-import { carregarAeroportos } from './dados.js?v=0.8.2';
+import { CONFIG } from './config.js?v=0.9.0';
+import { api } from './api.js?v=0.9.0';
+import { esc, icon, toast } from './ui.js?v=0.9.0';
+import { carregarAeroportos } from './dados.js?v=0.9.0';
 import {
   telaProximos, telaHistorico, telaPassaporte, telaVoo, telaForm, telaMais, telaLista, telaRetro, icsDaViagem, limparTela, dicaAero, buscarVooNoForm, ligarPush, desligarPush, preencherDoHistorico, dicaNoVoo, aoMudarVoo, ajustarHorarios,
-} from './telas.js?v=0.8.2';
+} from './telas.js?v=0.9.0';
 
 // Não abre dentro de moldura de outro site (proteção contra clickjacking; o GitHub Pages não
 // permite o cabeçalho frame-ancestors).
@@ -79,6 +79,8 @@ async function render() {
     if (volta && t.volta) volta.setAttribute('href', t.volta);
     $view.innerHTML = t.html;
     if (t.depois) t.depois($view);
+    // Larguras de barras e progresso (CSP sem estilo inline: aplica pelo CSSOM).
+    $view.querySelectorAll('[data-w]').forEach((el) => { if (!el.style.width) el.style.width = `${Math.max(2, Number(el.dataset.w))}%`; });
   } catch (e) {
     if (meu !== renderId) return;
     if (!api.isAuthenticated()) { telaLogin(); return; }
