@@ -3,8 +3,8 @@
 // sessão assinada, mesmo esquema do Minhas Despesas). O app guarda a última lista no aparelho
 // (só com sessão válida) para abrir rápido; quem decide acesso é sempre a API.
 
-import { CONFIG } from './config.js?v=0.1.0';
-import { vooDemo, avisosDemo } from './demo.js?v=0.1.0';
+import { CONFIG } from './config.js?v=0.2.0';
+import { vooDemo, avisosDemo } from './demo.js?v=0.2.0';
 
 const SESSION_KEY = 'mv_session';
 const CACHE_KEY = 'mv_cache';

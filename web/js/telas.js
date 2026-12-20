@@ -2,14 +2,14 @@
 // Cada tela devolve { html, depois(raiz) }: o HTML é montado de uma vez e "depois" liga o que
 // precisa de JavaScript (globo, larguras das barras, campos com sugestão).
 
-import { CONFIG } from './config.js?v=0.1.0';
-import { api } from './api.js?v=0.1.0';
-import { esc, icon, dataCurta, diaSemana, duracao, num, toast } from './ui.js?v=0.1.0';
+import { CONFIG } from './config.js?v=0.2.0';
+import { api } from './api.js?v=0.2.0';
+import { esc, icon, dataCurta, diaSemana, duracao, num, toast } from './ui.js?v=0.2.0';
 import {
   aero, buscarAeroportos, enriquecer, ordenarPorData, viagens, diasAte, estatisticas, paraGlobo, partesVoo,
   nomeAeronave, nomePais, STATUS, utcDe,
-} from './dados.js?v=0.1.0';
-import { criarGlobo } from './globo.js?v=0.1.0';
+} from './dados.js?v=0.2.0';
+import { criarGlobo } from './globo.js?v=0.2.0';
 
 let globoAtivo = null;
 export function limparTela() { if (globoAtivo) { globoAtivo.destruir(); globoAtivo = null; } }
@@ -141,36 +141,88 @@ export async function telaHistorico(ano = 'todos', busca = '') {
 
 // ---------- Passaporte ----------
 
+const MESES_CURTOS = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+const SEMANA_CURTA = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+
+function diasHoras(min) {
+  const d = Math.floor(min / 1440), h = Math.round((min % 1440) / 60);
+  return d ? `${d}d ${h}h` : `${h}h`;
+}
+
 export async function telaPassaporte(ano = 'todos') {
   const d = await api.listar();
   const todos = d.voos.map((v) => enriquecer(v));
   const voos = todos.filter((v) => ano === 'todos' || v.ano === ano);
   const e = estatisticas(voos);
   const g = paraGlobo(voos);
-  const barras = (titulo, lista, fmt = (k) => k) => (lista.length ? `<section class="bloco"><h2>${esc(titulo)}</h2><div class="barras">${lista.slice(0, 5).map(([k, n]) => `
-    <div class="barra"><span class="barra-nome">${esc(fmt(k))}</span><span class="barra-trilho"><span class="barra-cheia" data-w="${(n / lista[0][1]) * 100}"></span></span><span class="barra-n">${n}</span></div>`).join('')}</div></section>` : '');
-  const recorde = (rot, v) => (v ? `<a class="recorde" href="#/voo/${encodeURIComponent(v.id)}"><span class="muted">${esc(rot)}</span><b>${esc(v.origem)} → ${esc(v.destino)}</b><span>${num(v.km)} km · ${esc(duracao(v.dur, v.durAprox))}</span></a>` : '');
+  const plural = (n, s, p = `${s}s`) => `${num(n)} ${n === 1 ? s : p}`;
+  const barras = (titulo, lista, fmt = (k) => k, valor = (n) => num(n), nota = '', max = 6) => (lista.length ? `<section class="bloco"><h2>${esc(titulo)}</h2><div class="barras">${lista.slice(0, max).map(([k, n]) => `
+    <div class="barra"><span class="barra-nome">${esc(fmt(k))}</span><span class="barra-trilho"><span class="barra-cheia" data-w="${(n / lista[0][1]) * 100}"></span></span><span class="barra-n">${esc(valor(n, k))}</span></div>`).join('')}</div>${nota ? `<p class="nota muted">${esc(nota)}</p>` : ''}</section>` : '');
+  const colunas = (rotulos, valores) => {
+    const max = Math.max(1, ...valores);
+    return `<div class="colunas">${valores.map((n, i) => `<div class="coluna" title="${esc(rotulos[i])}: ${n}"><span class="coluna-n">${n || ''}</span><span class="coluna-barra" data-h="${(n / max) * 100}"></span><span class="coluna-rot">${esc(rotulos[i])}</span></div>`).join('')}</div>`;
+  };
+  const recorde = (rot, v, extra) => (v ? `<a class="recorde" href="#/voo/${encodeURIComponent(v.id)}"><span class="muted">${esc(rot)}</span><b>${esc(v.origem)} → ${esc(v.destino)}</b><span>${esc(extra(v))}</span></a>` : '');
+  const kmDe = (v) => `${num(v.km)} km · ${v.vooTxt} · ${dataCurta(v.data)}`;
+  const tempoDe = (v) => `${duracao(v.dur)} · ${v.vooTxt} · ${dataCurta(v.data)}`;
+  const temPeriodo = Object.values(e.periodo).some(Boolean);
+  const temAssento = Object.values(e.assentos).reduce((a, b) => a + b, 0) >= 5;
+  const mini = (rot, val, sub = '') => `<div class="mini"><span class="muted">${esc(rot)}</span><b>${esc(val)}</b>${sub ? `<span class="muted">${esc(sub)}</span>` : ''}</div>`;
+
   return {
     html: `
       ${seletorAno(anos(todos), ano, 'passaporte')}
       <div class="globo-caixa"><canvas id="globo" class="globo" aria-label="Globo com ${g.rotas.length} rotas voadas"></canvas><p class="globo-dica muted">Arraste para girar · pinça para aproximar</p></div>
       <div class="numeros">
-        <div class="numero numero-destaque"><b>${num(e.voos)}</b><span>voos</span></div>
+        <div class="numero numero-destaque"><b>${num(e.voos)}</b><span>voos · ${num(e.domesticos)} nacionais, ${num(e.internacionais)} internacionais, ${num(e.longos)} longos</span></div>
         <div class="numero"><b>${num(e.km)}</b><span>km · ${num(e.voltas, 1)} volta${e.voltas >= 1.95 ? 's' : ''} na Terra</span></div>
-        <div class="numero"><b>${e.aprox ? '~' : ''}${num(e.horas)} h</b><span>no ar</span></div>
-        <div class="numero"><b>${num(e.aeroportos.length)}</b><span>aeroportos</span></div>
+        <div class="numero"><b>${e.aprox ? '~' : ''}${esc(diasHoras(e.horas * 60))}</b><span>no ar · ${e.aprox ? '~' : ''}${num(e.horas)} h</span></div>
+        <div class="numero"><b>${num(e.aeroportos.length)}</b><span>aeroportos · ${plural(e.cidades, 'cidade')}</span></div>
         <div class="numero"><b>${num(e.paises.length)}</b><span>${esc(e.paises.map(nomePais).join(', ') || 'países')}</span></div>
         <div class="numero"><b>${num(e.cias.length)}</b><span>companhias</span></div>
       </div>
-      ${e.voos ? `<div class="recordes">${recorde('Mais longo', e.maisLongo)}${e.maisCurto !== e.maisLongo ? recorde('Mais curto', e.maisCurto) : ''}</div>` : '<p class="vazio-curto muted">Nenhum voo realizado neste período.</p>'}
-      ${barras('Companhias', e.cias)}
+      ${!e.voos ? '<p class="vazio-curto muted">Nenhum voo realizado neste período.</p>' : `
+
+      <section class="bloco"><h2>Distância</h2>
+        <div class="minis">${mini('Média por voo', `${num(e.mediaKm)} km`)}${mini('Até a Lua', `${num(e.lua, 2)}×`, '384 mil km')}${mini('Por ano', `${num(e.kmAno)} km`, `média de ${plural(e.anosAtivos, 'ano')} voando`)}</div>
+        <div class="recordes">${recorde('Mais longo', e.maisLongo, kmDe)}${e.maisCurto !== e.maisLongo ? recorde('Mais curto', e.maisCurto, kmDe) : ''}</div>
+      </section>
+
+      <section class="bloco"><h2>Tempo no ar</h2>
+        <div class="minis">${mini('Total', `${e.aprox ? '~' : ''}${diasHoras(e.horas * 60)}`, `${num(e.dias, 1)} dias`)}${mini('Média por voo', duracao(e.mediaMin, e.aprox))}${mini('Semanas', num(e.dias / 7, 1))}</div>
+        <div class="recordes">${recorde('Mais demorado', e.maisLongoTempo, tempoDe)}${e.maisCurtoTempo !== e.maisLongoTempo ? recorde('Mais rápido', e.maisCurtoTempo, tempoDe) : ''}</div>
+      </section>
+
+      <section class="bloco"><h2>Quando você voa</h2>
+        <div class="painel"><h3>Por mês</h3>${colunas(MESES_CURTOS, e.porMes)}</div>
+        <div class="painel"><h3>Por dia da semana</h3>${colunas(SEMANA_CURTA, e.porSemana)}</div>
+        ${temPeriodo ? `<div class="painel"><h3>Horário de partida (voos com horário)</h3>${colunas(['madrugada', 'manhã', 'tarde', 'noite'], [e.periodo.madrugada, e.periodo.manha, e.periodo.tarde, e.periodo.noite])}</div>` : ''}
+      </section>
+
+      ${barras('Aeroportos mais visitados', e.aeroportos, (k) => { const a = aero(k); return a ? `${k} · ${a.cidade}` : k; }, (n) => num(n), 'Conexão de menos de 8 h conta como uma visita só.')}
+      ${barras('Companhias', e.cias, (k) => k, (n, k) => { const km = (e.ciasKm.find(([c]) => c === k) || [0, 0])[1]; return `${num(n)} · ${num(km / 1000, 0)} mil km`; })}
       ${barras('Rotas', e.rotas)}
-      ${barras('Aeroportos', e.aeroportos, (k) => { const a = aero(k); return a ? `${k} · ${a.cidade}` : k; })}
+      ${barras('Países (voos de chegada)', e.paisesVoos, nomePais)}
+      <section class="bloco"><h2>Continentes</h2><div class="etiquetas">${e.continentes.map(([c, q]) => `<span class="etiqueta">${esc(c)} · ${plural(q, 'país', 'países')}</span>`).join('')}</div></section>
       ${barras('Aeronaves', e.aeronaves)}
-      ${ano === 'todos' ? barras('Voos por ano', [...e.porAno].reverse()) : ''}
-      ${e.aprox ? '<p class="nota muted">~ Alguns voos sem horário ou duração: tempo estimado pela distância.</p>' : ''}`,
+
+      <section class="bloco"><h2>Só no Meus Voos</h2>
+        <div class="minis">
+          ${e.primeiro ? mini('Voando desde', dataCurta(e.primeiro.data), `${e.primeiro.origem} → ${e.primeiro.destino}`) : ''}
+          ${mini('Viagens', num(e.viagens), `saindo de ${e.casa}`)}
+          ${e.recordeMes ? mini('Mês com mais voos', `${MESES_CURTOS[Number(e.recordeMes[0].slice(5, 7)) - 1]} ${e.recordeMes[0].slice(0, 4)}`, plural(e.recordeMes[1], 'voo')) : ''}
+          ${mini('CO₂ estimado', `${num(e.co2, 1)} t`, '0,115 kg por km')}
+        </div>
+        ${e.ufs.length ? `<div class="painel"><h3>Estados do Brasil (${e.ufs.length} de 27)</h3><div class="etiquetas">${e.ufs.map((u) => `<span class="etiqueta">${esc(u)}</span>`).join('')}</div></div>` : ''}
+        ${e.mesmaAeronave.length ? `<div class="painel"><h3>Mesmo avião mais de uma vez</h3><div class="etiquetas">${e.mesmaAeronave.slice(0, 12).map(([m, q]) => `<span class="etiqueta">${esc(m)} · ${q}×</span>`).join('')}</div></div>` : ''}
+        ${temAssento ? `<div class="painel"><h3>Assento</h3>${colunas(['janela', 'meio', 'corredor'], [e.assentos.janela, e.assentos.meio, e.assentos.corredor])}</div>` : ''}
+      </section>
+
+      ${ano === 'todos' ? barras('Voos por ano', [...e.porAno].reverse(), (k) => k, (n) => num(n), '', 30) : ''}
+      ${e.aprox ? '<p class="nota muted">~ Alguns voos sem horário ou duração: tempo estimado pela distância.</p>' : ''}`}`,
     depois(raiz) {
       raiz.querySelectorAll('[data-w]').forEach((el) => { el.style.width = `${Math.max(2, Number(el.dataset.w))}%`; });
+      raiz.querySelectorAll('[data-h]').forEach((el) => { el.style.height = `${Math.max(Number(el.dataset.h) ? 4 : 0, Number(el.dataset.h))}%`; });
       const c = raiz.querySelector('#globo');
       if (c) globoAtivo = criarGlobo(c, g);
     },

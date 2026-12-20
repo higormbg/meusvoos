@@ -2,7 +2,7 @@
 // distância, duração, fusos, estatísticas do Passaporte e agrupamento de viagens.
 // Tudo roda no aparelho; a API só guarda e devolve os voos.
 
-import { hojeIso } from './ui.js?v=0.1.0';
+import { hojeIso } from './ui.js?v=0.2.0';
 
 let AEROS = null;
 let carregando = null;
@@ -23,7 +23,7 @@ export function aero(code) {
   const c = String(code || '').trim().toUpperCase();
   const a = AEROS && AEROS[c];
   if (!a) return null;
-  return { iata: c, nome: a[0], cidade: a[1] || c, pais: a[2], lat: a[3], lon: a[4], tz: a[5] };
+  return { iata: c, nome: a[0], cidade: a[1] || c, pais: a[2], lat: a[3], lon: a[4], tz: a[5], uf: a[6] || '' };
 }
 
 /** Busca por código, cidade ou nome (para o campo de origem/destino). */
@@ -48,6 +48,12 @@ const PAISES = (() => {
   try { return new Intl.DisplayNames(['pt-BR'], { type: 'region' }); } catch { return null; }
 })();
 export const nomePais = (cc) => (PAISES && cc ? PAISES.of(cc) : cc) || cc;
+
+// País (ISO) → continente, a partir do OurAirports, com América Central e Caribe separados.
+const CONTINENTES = {"Europa": "AD AL AT BA BE BG BY CH CZ DE DK EE ES FI FO FR GB GG GI GR HR HU IE IM IS IT JE LI LT LU LV MC MD ME MK MT NL NO PL PT RO RS RU SE SI SK SM UA VA XK", "Oriente Médio": "AE BH IL IQ IR JO KW LB OM PS QA SA SY TR YE", "Ásia": "AF AM AZ BD BN BT CC CN CX CY GE HK ID IN IO JP KG KH KP KR KZ LA LK MM MN MO MV MY NP PH PK SG TH TJ TL TM TW UZ VN", "Caribe": "AG AI AW BB BL BQ BS CU CW DM DO GD GP HT JM KN KY LC MF MQ MS PR SX TC TT VC VG VI", "África": "AO BF BI BJ BW CD CF CG CI CM CV DJ DZ EG EH ER ET GA GH GM GN GQ GW KE KM LR LS LY MA MG ML MR MU MW MZ NA NE NG RE RW SC SD SH SL SN SO SS ST SZ TD TF TG TN TZ UG YT ZA ZM ZW ZZ", "Antártida": "AQ GS", "Am. do Sul": "AR BO BR CL CO EC FK GF GY PE PY SR UY VE", "Oceania": "AS AU CK FJ FM GU HM KI MH MP NC NF NR NU NZ PF PG PN PW SB TK TO TV UM VU WF WS", "Am. do Norte": "BM CA GL MX PM US", "Am. Central": "BZ CR GT HN NI PA SV"};
+const CONTINENTE_DE = {};
+Object.entries(CONTINENTES).forEach(([c, ps]) => ps.split(' ').forEach((p) => { CONTINENTE_DE[p] = c; }));
+export const continente = (cc) => CONTINENTE_DE[cc] || 'Outros';
 
 export const CIAS = {
   LA: 'LATAM', JJ: 'LATAM Brasil', G3: 'GOL', AD: 'Azul', '2Z': 'Voepass', TP: 'TAP', CM: 'Copa', AR: 'Aerolíneas Argentinas',
@@ -189,33 +195,74 @@ export function diasAte(dataIso) {
 
 /** Estatísticas do Passaporte (só voos realizados; cancelados ficam de fora). */
 export function estatisticas(voos) {
-  const feitos = voos.filter((v) => v.passou && v.conta);
-  const conta = (f) => {
+  const feitos = ordenarPorData(voos.filter((v) => v.passou && v.conta));
+  const n = feitos.length;
+  const conta = (f, peso = () => 1) => {
     const m = new Map();
-    feitos.forEach((v) => { const k = f(v); if (k) m.set(k, (m.get(k) || 0) + 1); });
+    feitos.forEach((v) => { const k = f(v); if (k) m.set(k, (m.get(k) || 0) + peso(v)); });
     return [...m.entries()].sort((a, b) => b[1] - a[1]);
   };
-  const aeroportos = new Map();
-  feitos.forEach((v) => [v.origem, v.destino].forEach((c) => aeroportos.set(c, (aeroportos.get(c) || 0) + 1)));
-  const paises = new Set();
-  feitos.forEach((v) => [v.o, v.d].forEach((a) => a && paises.add(a.pais)));
   const km = feitos.reduce((s, v) => s + v.km, 0);
   const min = feitos.reduce((s, v) => s + v.dur, 0);
-  const porDist = [...feitos].filter((v) => v.km).sort((a, b) => b.km - a.km);
+  const porDist = feitos.filter((v) => v.km).sort((a, b) => b.km - a.km);
+  const comTempo = feitos.filter((v) => v.dur && !v.durAprox).sort((a, b) => b.dur - a.dur);
+
+  // Visitas a aeroportos: conexão de menos de 8 h conta como uma visita só (regra do Flighty).
+  const visitas = new Map();
+  const soma = (c) => visitas.set(c, (visitas.get(c) || 0) + 1);
+  feitos.forEach((v, i) => {
+    const ant = feitos[i - 1];
+    const gap = ant && ant.arrUtc && v.depUtc ? v.depUtc - ant.arrUtc : (ant && ant.data === v.data ? 0 : Infinity);
+    if (!(ant && ant.destino === v.origem && gap >= 0 && gap < 8 * 3600e3)) soma(v.origem);
+    soma(v.destino);
+  });
+
+  const paises = conta((v) => (v.d ? v.d.pais : null));
+  const todosPaises = new Set(); feitos.forEach((v) => [v.o, v.d].forEach((a) => a && todosPaises.add(a.pais)));
+  const continentes = new Map();
+  todosPaises.forEach((p) => { const c = continente(p); continentes.set(c, (continentes.get(c) || 0) + 1); });
+  const ufs = new Set(); const cidades = new Set();
+  feitos.forEach((v) => [v.o, v.d].forEach((a) => { if (!a) return; cidades.add(`${a.cidade}|${a.pais}`); if (a.pais === 'BR' && a.uf) ufs.add(a.uf); }));
+
+  const porMes = Array(12).fill(0), porSemana = Array(7).fill(0), periodo = { madrugada: 0, manha: 0, tarde: 0, noite: 0 };
+  feitos.forEach((v) => {
+    const [y, m, d] = v.data.split('-').map(Number);
+    porMes[m - 1] += 1; porSemana[new Date(y, m - 1, d).getDay()] += 1;
+    const h = Number(String(v.partida || '').slice(0, 2));
+    if (v.partida) periodo[h < 6 ? 'madrugada' : h < 12 ? 'manha' : h < 18 ? 'tarde' : 'noite'] += 1;
+  });
+  const assentos = { janela: 0, meio: 0, corredor: 0 };
+  feitos.forEach((v) => {
+    const l = (String(v.assento || '').match(/[A-K]$/i) || [''])[0].toUpperCase();
+    if ('AFK'.includes(l) && l) assentos.janela += 1; else if ('BEJ'.includes(l) && l) assentos.meio += 1; else if ('CDGH'.includes(l) && l) assentos.corredor += 1;
+  });
+  const mesmaAeronave = conta((v) => v.matricula).filter(([, q]) => q > 1);
+  const meses = conta((v) => v.data.slice(0, 7));
+  // Viagens: cada saída da cidade de casa (a cidade mais visitada) abre uma viagem nova.
+  const casa = (() => {
+    const m = new Map();
+    feitos.forEach((v) => [v.o, v.d].forEach((a) => a && m.set(a.cidade, (m.get(a.cidade) || 0) + 1)));
+    return [...m.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] || '';
+  })();
+  const viagensFeitas = feitos.filter((v) => v.o && v.o.cidade === casa).length;
+  const anosAtivos = new Set(feitos.map((v) => v.ano)).size;
+  const dom = feitos.filter((v) => v.o && v.d && v.o.pais === v.d.pais).length;
   return {
-    voos: feitos.length,
-    km,
-    voltas: km / 40075,
-    horas: min / 60,
+    voos: n, km, voltas: km / 40075, lua: km / 384400, sol: km / 940e6, mediaKm: n ? km / n : 0,
+    horas: min / 60, dias: min / 1440, mediaMin: n ? min / n : 0,
     aprox: feitos.some((v) => v.durAprox),
-    aeroportos: [...aeroportos.entries()].sort((a, b) => b[1] - a[1]),
-    paises: [...paises],
-    cias: conta((v) => v.ciaNome),
+    domesticos: dom, internacionais: n - dom, longos: feitos.filter((v) => v.dur >= 360).length,
+    aeroportos: [...visitas.entries()].sort((a, b) => b[1] - a[1]),
+    paises: [...todosPaises], paisesVoos: paises, continentes: [...continentes.entries()].sort((a, b) => b[1] - a[1]),
+    ufs: [...ufs].sort(), cidades: cidades.size,
+    cias: conta((v) => v.ciaNome), ciasKm: conta((v) => v.ciaNome, (v) => v.km),
     aeronaves: conta((v) => v.aeronave && nomeAeronave(v.aeronave)),
     rotas: conta((v) => [v.origem, v.destino].sort().join(' ⇄ ')),
-    maisLongo: porDist[0] || null,
-    maisCurto: porDist[porDist.length - 1] || null,
+    maisLongo: porDist[0] || null, maisCurto: porDist[porDist.length - 1] || null,
+    maisLongoTempo: comTempo[0] || null, maisCurtoTempo: comTempo[comTempo.length - 1] || null,
     porAno: conta((v) => v.ano).sort((a, b) => a[0].localeCompare(b[0])),
+    porMes, porSemana, periodo, assentos, mesmaAeronave, recordeMes: meses[0] || null,
+    primeiro: feitos[0] || null, viagens: viagensFeitas, casa, kmAno: anosAtivos ? km / anosAtivos : 0, anosAtivos, co2: km * 0.115 / 1000,
   };
 }
 

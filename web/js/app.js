@@ -1,12 +1,12 @@
 // Casco do app: login, roteador e eventos. As telas ficam em telas.js.
 
-import { CONFIG } from './config.js?v=0.1.0';
-import { api } from './api.js?v=0.1.0';
-import { esc, icon, toast } from './ui.js?v=0.1.0';
-import { carregarAeroportos } from './dados.js?v=0.1.0';
+import { CONFIG } from './config.js?v=0.2.0';
+import { api } from './api.js?v=0.2.0';
+import { esc, icon, toast } from './ui.js?v=0.2.0';
+import { carregarAeroportos } from './dados.js?v=0.2.0';
 import {
   telaProximos, telaHistorico, telaPassaporte, telaVoo, telaForm, telaMais, limparTela, dicaAero, buscarVooNoForm, ligarPush, desligarPush, preencherDoHistorico,
-} from './telas.js?v=0.1.0';
+} from './telas.js?v=0.2.0';
 
 const $view = document.getElementById('view');
 const $top = document.getElementById('topbar');

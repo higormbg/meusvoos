@@ -153,6 +153,19 @@ body.is-login .tabbar, body.is-login .topbar { display: none; }
 .barra-cheia { display: block; height: 100%; width: 0; background: var(--accent); border-radius: 99px; }
 .barra-n { font-weight: 700; min-width: 2ch; text-align: right; }
 .nota { font-size: 13px; }
+.minis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 8px; }
+.mini { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; display: flex; flex-direction: column; gap: 1px; font-size: 12.5px; }
+.mini b { font-size: 19px; font-weight: 800; color: var(--ink); line-height: 1.2; }
+.painel { background: var(--card); border: 1px solid var(--line); border-radius: var(--r); padding: 12px 14px; margin-bottom: 8px; }
+.painel h3 { font-size: 14px; font-weight: 700; color: var(--muted); margin: 0 0 8px; }
+.colunas { display: flex; gap: 4px; align-items: flex-end; height: 120px; }
+.coluna { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; gap: 3px; }
+.coluna-barra { width: 100%; max-width: 34px; background: var(--accent); border-radius: 6px 6px 2px 2px; height: 0; }
+.coluna-n { font-size: 11.5px; font-weight: 700; }
+.coluna-rot { font-size: 11px; color: var(--muted); white-space: nowrap; }
+.etiquetas { display: flex; flex-wrap: wrap; gap: 6px; }
+.etiqueta { font-size: 13px; padding: 5px 10px; border-radius: 99px; background: var(--card2); border: 1px solid var(--line); }
+.recorde span:last-child { font-size: 13px; color: var(--muted); }
 
 /* Detalhe */
 .voo-cab { display: flex; align-items: center; gap: 12px; margin: 0 0 12px; }
