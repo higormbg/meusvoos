@@ -45,7 +45,7 @@ function ambiente(respostas) {
     unescape,
     SpreadsheetApp: { openById: () => ({ getSheetByName: (n) => abas[n] || null, insertSheet: (n) => { abas[n] = n === 'Voos' ? sheet : { ...mini(), }; return abas[n]; } }) },
     Utilities: {
-      formatDate: (d, tz, f) => (f === 'Z' ? zona(d, tz) : f === 'yyyy-MM' ? d.toISOString().slice(0, 7) : f === 'MM/yyyy' ? d.toISOString().slice(5, 7) + '/' + d.toISOString().slice(0, 4) : d.toISOString().slice(0, 10)),
+      formatDate: (d, tz, f) => (f === 'Z' ? zona(d, tz) : f === 'HH:mm' ? new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(d) : f === 'yyyy-MM-dd' ? new Intl.DateTimeFormat('en-CA', { timeZone: tz }).format(d) : f === 'yyyy-MM' ? d.toISOString().slice(0, 7) : f === 'MM/yyyy' ? d.toISOString().slice(5, 7) + '/' + d.toISOString().slice(0, 4) : d.toISOString().slice(0, 10)),
       getUuid: () => cripto.randomUUID(),
       DigestAlgorithm: { SHA_256: 'sha256' },
       computeDigest: (alg, txt) => [...cripto.createHash('sha256').update(String(txt)).digest()].map((b) => (b > 127 ? b - 256 : b)),
@@ -376,7 +376,7 @@ test('agenda: link secreto devolve calendário com hora certa; token errado não
   assert.match(r.texto.replace(/\r\n /g, ''), /Localizador: XKQ7PZ\\nQuem: Ana e Beto/);
   assert.ok(!r.texto.includes('LA 9002'));
   assert.ok(r.texto.split('\r\n').every((l) => Buffer.byteLength(l) <= 75));
-  assert.equal(ctx.doGet({ parameter: { cal: tok.replace(/.$/, 'x') } }).texto, 'Not found');
+  assert.equal(ctx.doGet({ parameter: { cal: tok.slice(0, -1) + (tok.endsWith('0') ? '1' : '0') } }).texto, 'Not found');
   const novo = ctx.handleAgendaLink_({ novo: true }, 'a@b.com').token;
   assert.notEqual(novo, tok);
   assert.equal(ctx.doGet({ parameter: { cal: tok } }).texto, 'Not found');
@@ -422,4 +422,35 @@ Nova opção: Voo LA 9003 · 12 jun 2030 · Porto Alegre (POA) 16:10 → São Pa
 Volta: Voo LA 9500 · 20 jun 2030 · São Paulo (GRU) 10:00 → Porto Alegre (POA) 11:40`;
   assert.equal(ctx.vooNovoNoEmail_(v, texto, []), 'LA 9003 (12/06, POA → GRU, 16:10)');
   assert.equal(ctx.vooNovoNoEmail_(v, texto, [{ voo: 'LA 9003', data: '2030-06-12' }]), '');
+});
+
+
+// ---------- Apple Watch (Atalhos) ----------
+
+test('relógio: menu com links, próximo voo com contagem, check-in e conexão; viagem até voltar; token errado não', () => {
+  const { ctx } = ambiente([]);
+  const agora = Date.now();
+  const dia = (n) => new Date(agora + n * 864e5).toISOString().slice(0, 10);
+  const base = (d, h) => new Date(Date.parse(`${d}T${h}:00-03:00`)).toISOString();
+  ctx.gravarVoo_({ id: 'r1', voo: 'LA 9001', data: dia(1), origem: 'POA', destino: 'GRU', partida: '13:45', chegada: '15:35', partida_utc: base(dia(1), '13:45'), chegada_utc: base(dia(1), '15:35'), status: 'programado', reserva: 'XKQ7PZ', quem: 'Ana, Beto', api_portao: '5' });
+  ctx.gravarVoo_({ id: 'r2', voo: 'LA 9120', data: dia(1), origem: 'GRU', destino: 'FCO', partida: '17:50', partida_utc: base(dia(1), '17:50'), status: 'programado' });
+  ctx.gravarVoo_({ id: 'r3', voo: 'LA 9121', data: dia(10), origem: 'FCO', destino: 'GRU', partida: '13:05', status: 'programado' });
+  ctx.gravarVoo_({ id: 'r4', voo: 'LA 9002', data: dia(11), origem: 'GRU', destino: 'POA', partida: '22:50', status: 'programado' });
+  ctx.gravarVoo_({ id: 'r5', voo: 'LA 9003', data: dia(30), origem: 'POA', destino: 'CGH', partida: '08:00', status: 'programado' });
+  const tok = ctx.handleRelogioLink_({ base: 'https://script.google.com/macros/s/ABC_123/exec' }, 'a@b.com').token;
+  const menu = JSON.parse(ctx.doGet({ parameter: { relogio: tok } }).texto);
+  assert.deepEqual(Object.keys(menu), ['Próximo voo', 'Viagem', 'Avisos']);
+  assert.equal(menu['Próximo voo'], ctx.doGet({ parameter: { relogio: tok, q: 'proximo' } }).texto);
+  const prox = menu['Próximo voo'];
+  assert.match(prox, /^LA 9001 · POA → GRU\n/);
+  assert.match(prox, /Sai em \d+ h/);
+  assert.match(prox, /portão 5/);
+  assert.match(prox, /Check-in aberto/);
+  assert.match(prox, /Conexão: LA 9120 GRU → FCO 17:50 \(2 h 15 min\)/);
+  assert.match(prox, /Localizador XKQ7PZ\nAna e Beto$/);
+  const vg = ctx.doGet({ parameter: { relogio: tok, q: 'viagem' } }).texto.split('\n');
+  assert.equal(vg.length, 4);
+  assert.match(vg[3], /LA 9002 GRU → POA/);
+  assert.equal(ctx.doGet({ parameter: { relogio: tok.slice(0, -1) + (tok.endsWith('0') ? '1' : '0'), q: 'proximo' } }).texto, 'Not found');
+  assert.equal(menu['Avisos'], 'Nenhum aviso.');
 });

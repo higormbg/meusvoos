@@ -1,12 +1,12 @@
 // Casco do app: login, roteador e eventos. As telas ficam em telas.js.
 
-import { CONFIG } from './config.js?v=0.8.1';
-import { api } from './api.js?v=0.8.1';
-import { esc, icon, toast } from './ui.js?v=0.8.1';
-import { carregarAeroportos } from './dados.js?v=0.8.1';
+import { CONFIG } from './config.js?v=0.8.2';
+import { api } from './api.js?v=0.8.2';
+import { esc, icon, toast } from './ui.js?v=0.8.2';
+import { carregarAeroportos } from './dados.js?v=0.8.2';
 import {
   telaProximos, telaHistorico, telaPassaporte, telaVoo, telaForm, telaMais, telaLista, telaRetro, icsDaViagem, limparTela, dicaAero, buscarVooNoForm, ligarPush, desligarPush, preencherDoHistorico, dicaNoVoo, aoMudarVoo, ajustarHorarios,
-} from './telas.js?v=0.8.1';
+} from './telas.js?v=0.8.2';
 
 // Não abre dentro de moldura de outro site (proteção contra clickjacking; o GitHub Pages não
 // permite o cabeçalho frame-ancestors).
@@ -162,6 +162,27 @@ const ACOES = {
   'agenda-trocar': async () => {
     if (!window.confirm('Trocar o link da agenda? O link antigo para de funcionar e você precisa assinar de novo.')) return;
     try { await api.agenda(true); toast('Link trocado. Assine a agenda de novo.'); } catch (e) { toast(e.message); }
+  },
+  'relogio-copiar': async (el) => {
+    try {
+      const l = await api.relogio();
+      const url = l[el.dataset.qual] || l.menu;
+      try { await navigator.clipboard.writeText(url); toast('Endereço copiado. Cole no app Atalhos.'); } catch { window.prompt('Copie o endereço:', url); }
+    } catch (e) { toast(e.message); }
+  },
+  'relogio-ver': async (el) => {
+    const pre = $view.querySelector('#relogio-previa');
+    el.disabled = true;
+    try {
+      const l = await api.relogio();
+      const r = await fetch(l.proximo, { redirect: 'follow' });
+      pre.textContent = await r.text();
+      pre.hidden = false;
+    } catch (e) { toast('Não deu para carregar a prévia.'); } finally { el.disabled = false; }
+  },
+  'relogio-trocar': async () => {
+    if (!window.confirm('Trocar o endereço do relógio? O antigo para de funcionar e você cola o novo nos atalhos.')) return;
+    try { await api.relogio(true); toast('Endereço trocado. Copie o novo para os atalhos.'); } catch (e) { toast(e.message); }
   },
   'viagem-ics': async (el) => { try { await icsDaViagem(el.dataset.id); } catch (e) { toast(e.message); } },
   'retro-compartilhar': async (el) => {

@@ -11,7 +11,7 @@ function tokenAgenda_(novo) {
   var tok = p.getProperty('CAL_TOKEN');
   if (!tok || novo) {
     var bytes = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, Utilities.getUuid() + Date.now() + Math.random());
-    tok = Utilities.base64EncodeWebSafe(bytes).replace(/[^A-Za-z0-9]/g, '').slice(0, 32);
+    tok = bytes.map(function (b) { return ((b + 256) % 256).toString(16).padStart(2, '0'); }).join('').slice(0, 32);
     p.setProperty('CAL_TOKEN', tok);
   }
   return tok;

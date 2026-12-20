@@ -3,11 +3,12 @@
  * Cada rotina grava o resultado da última execução (SYNC_<rotina>) e, quando algo aconteceu
  * (consultou, cadastrou, avisou) ou deu erro, uma linha no histórico (SYNC_LOG, últimas ~60).
  * Rotinas: monitor (API de voos + lembretes), gmail (e-mails de alteração), reservas (cadastro
- * pelo e-mail), email (aviso por e-mail), push (aviso no celular), agenda (leitura do calendário).
+ * pelo e-mail), email (aviso por e-mail), push (aviso no celular), agenda (leitura do calendário),
+ * relogio (Apple Watch pelo app Atalhos).
  * Guarda só contagens e mensagens de erro, nunca dados de voo nem de e-mail.
  */
 
-var SYNC_ROTINAS_ = ['monitor', 'gmail', 'reservas', 'push', 'email', 'agenda'];
+var SYNC_ROTINAS_ = ['monitor', 'gmail', 'reservas', 'push', 'email', 'agenda', 'relogio'];
 
 function registrarSync_(rotina, ok, msg, relevante) {
   try {

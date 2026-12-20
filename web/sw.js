@@ -2,7 +2,7 @@
 // Nunca guarda respostas da API.
 
 // Mantenha igual a CONFIG.VERSION (js/config.js). Mudar este valor publica uma versão nova.
-const VERSION = 'mv-0.8.1';
+const VERSION = 'mv-0.8.2';
 // Sessão do aparelho (o app grava aqui) para buscar o texto do aviso quando chega um push.
 const SESSAO = 'mv-sessao';
 const SHELL = [

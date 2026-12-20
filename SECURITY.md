@@ -46,6 +46,11 @@ Mesmo modelo do Minhas Despesas: o repositório é público e nenhuma decisão d
 
 Web Push com VAPID e **sem conteúdo**: nada sobre os voos passa pelo serviço de push da Apple ou do Google. Ao receber, o `sw.js` pede à API (com a sessão do aparelho) os últimos avisos e monta o texto ali; sem rede ou sem sessão, mostra um texto genérico. Os detalhes também chegam por e-mail.
 
+## Apple Watch (Atalhos)
+
+- `GET ?relogio=<token>` devolve o menu (próximo voo, viagem, avisos) e `&q=consultar` consulta a API de voos para o próximo voo (no máximo a cada 15 min e dentro da cota). Token próprio de 32 caracteres, separado do da agenda, comparado em tempo constante, com limite de requisições; "Trocar o endereço" no app invalida o anterior.
+- Quem tiver o endereço vê os voos. Ele fica só nos atalhos do dono.
+
 ## Sincronização
 
 O registro (`SYNC_*` e `SYNC_LOG` nas propriedades do script) guarda só data, sucesso ou erro e uma mensagem curta (contagens ou texto do erro). Nada de dados de voo, e-mail, token ou endereço de aparelho. Só aparece para quem entrou no app.

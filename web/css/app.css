@@ -339,3 +339,12 @@ main > .btn-pri:last-child, #view > .btn-pri:last-child { width: 100%; margin: v
 .sync-hist summary { cursor: pointer; min-height: var(--tap); display: flex; align-items: center; color: var(--accent); font-weight: 600; font-size: var(--t-footnote); }
 .sync-hist ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s2); font-size: 12.5px; }
 .sync-hist li { padding: var(--s2) 0; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
+
+/* Apple Watch (Mais) */
+.relogio-previa { margin: var(--s3) auto 0; max-width: 260px; padding: 14px 16px; border-radius: 34px; background: #000; color: #fff; border: 6px solid color-mix(in srgb, var(--ink) 20%, #333);
+  font: 600 14px/1.35 -apple-system, "SF Pro Text", Inter, system-ui, sans-serif; white-space: pre-wrap; overflow-wrap: anywhere; }
+.passo-a-passo { margin-top: var(--s3); }
+.passo-a-passo summary { cursor: pointer; min-height: var(--tap); display: flex; align-items: center; color: var(--accent); font-weight: 600; }
+.passo-a-passo ol { margin: 0 0 var(--s3); padding-left: 1.3em; display: grid; gap: 6px; }
+.passo-a-passo p { margin: var(--s2) 0; }
+.btn-sec + .relogio-previa { margin-top: var(--s3); }

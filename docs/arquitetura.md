@@ -123,6 +123,19 @@ sequenceDiagram
   end
 ```
 
+## Apple Watch (app Atalhos)
+
+```mermaid
+sequenceDiagram
+  participant W as Apple Watch (atalho Meu voo)
+  participant AS as Apps Script
+  W->>AS: GET ?relogio=token
+  AS-->>W: { "Próximo voo": texto, "Viagem": texto, "Avisos": texto }
+  W->>W: Escolher da Lista (prévia: 1ª linha) › Mostrar Resultado
+  W->>AS: GET ?relogio=token&q=consultar (atalho Consultar voo)
+  AS-->>W: consulta a API agora (máx. a cada 15 min) e devolve o texto
+```
+
 ## Publicação
 
 ```mermaid

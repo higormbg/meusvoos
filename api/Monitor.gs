@@ -323,7 +323,12 @@ function partidaMs_(v) {
     || Date.parse(v.data + 'T' + (v.partida || '12:00') + ':00-03:00');
 }
 function chegadaMs_(v) {
-  return Date.parse(v.chegada_utc) || partidaMs_(v) + (Number(v.duracao) || 240) * 60000;
+  var dep = partidaMs_(v);
+  var chega = function (d) { return Date.parse(utcLocal_(somarDias_(v.data, d), v.chegada, fusoDe_(v.destino))); };
+  var local = v.chegada ? chega(Number(v.dias) || 0) : NaN;
+  if (v.chegada && !Number(v.dias) && local <= dep) local = chega(1);
+  return Date.parse(v.chegada_utc) || (Number(v.duracao) ? dep + Number(v.duracao) * 60000 : 0)
+    || (local > dep && local - dep < 30 * 3600e3 ? local : 0) || dep + 240 * 60000;
 }
 function minutos_(hhmm) { var m = /^(\d{2}):(\d{2})$/.exec(str_(hhmm)); return m ? Number(m[1]) * 60 + Number(m[2]) : null; }
 function dataBr_(iso) { return iso ? iso.slice(8, 10) + '/' + iso.slice(5, 7) : ''; }

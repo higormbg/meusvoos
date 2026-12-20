@@ -2,15 +2,15 @@
 // Cada tela devolve { html, depois(raiz) }: o HTML é montado de uma vez e "depois" liga o que
 // precisa de JavaScript (globo, larguras das barras, campos com sugestão).
 
-import { CONFIG } from './config.js?v=0.8.1';
-import { api } from './api.js?v=0.8.1';
-import { esc, icon, dataCurta, diaSemana, duracao, num, toast } from './ui.js?v=0.8.1';
+import { CONFIG } from './config.js?v=0.8.2';
+import { api } from './api.js?v=0.8.2';
+import { esc, icon, dataCurta, diaSemana, duracao, num, toast } from './ui.js?v=0.8.2';
 import {
   aero, buscarAeroportos, enriquecer, ordenarPorData, viagens, diasAte, estatisticas, paraGlobo, partesVoo,
   nomeAeronave, nomePais, STATUS, utcDe, dicaVoo, conexao, cidadeCasa, agruparViagens, ordenarTrechos,
   fusoTxt, difFuso, continente, offsetMin, pessoasDe, quemTxt, viajantes,
-} from './dados.js?v=0.8.1';
-import { criarGlobo } from './globo.js?v=0.8.1';
+} from './dados.js?v=0.8.2';
+import { criarGlobo } from './globo.js?v=0.8.2';
 
 let globoAtivo = null;
 export function limparTela() { if (globoAtivo) { globoAtivo.destruir(); globoAtivo = null; } }
@@ -839,6 +839,26 @@ export async function telaMais() {
         <div class="acoes"><button class="btn btn-pri" data-action="agenda-assinar">${icon('calendar')} Assinar</button><button class="btn" data-action="agenda-copiar">${icon('copy')} Copiar link</button></div>
         <p class="fine muted">No Google Agenda: Outras agendas › Do URL, e cole o link. Quem tiver o link vê os voos; <button class="link" data-action="agenda-trocar">trocar o link</button> desliga o antigo.</p>
       </section>
+      <section class="bloco"><h2>Apple Watch</h2>
+        <p class="muted">Pelo app Atalhos, sem instalar nada: no relógio, um menu com Próximo voo, Viagem e Avisos, e um atalho que consulta o voo na hora. Funciona pela Siri ("Meu voo", "Consultar voo") e como complicação no mostrador.</p>
+        <div class="acoes"><button class="btn btn-pri" data-action="relogio-copiar" data-qual="menu">${icon('copy')} Copiar menu</button><button class="btn" data-action="relogio-copiar" data-qual="consultar">${icon('copy')} Copiar consulta</button></div>
+        <button class="btn btn-sec" data-action="relogio-ver">${icon('clock')} Ver o que aparece no relógio</button>
+        <pre class="relogio-previa" id="relogio-previa" hidden></pre>
+        <details class="passo-a-passo"><summary>Montar os atalhos (uma vez, 2 minutos)</summary>
+          <p><b>Meu voo</b> (menu):</p>
+          <ol>
+            <li>Toque em <b>Copiar menu</b> acima.</li>
+            <li>No iPhone, abra o app <b>Atalhos</b>, toque em <b>+</b> e dê o nome <b>Meu voo</b>.</li>
+            <li>Adicione a ação <b>Obter Conteúdo do URL</b> e cole o endereço no campo URL.</li>
+            <li>Adicione <b>Escolher da Lista</b>. Ela já usa o conteúdo do passo anterior.</li>
+            <li>Adicione <b>Mostrar Resultado</b>.</li>
+            <li>Toque no <b>ⓘ</b> do atalho e ligue <b>Mostrar no Apple Watch</b>.</li>
+          </ol>
+          <p><b>Consultar voo</b>: repita com <b>Copiar consulta</b>, só com <b>Obter Conteúdo do URL</b> e <b>Mostrar Resultado</b>.</p>
+          <p class="fine muted">No relógio: app Atalhos, ou "E aí Siri, meu voo". No mostrador: toque e segure › Editar › Complicações › Atalhos › Meu voo.</p>
+        </details>
+        <p class="fine muted">Quem tiver o endereço vê os voos. <button class="link" data-action="relogio-trocar">Trocar o endereço</button> desliga o antigo; depois cole o novo nos atalhos.</p>
+      </section>
       <section class="bloco"><h2>Reservas pelo Gmail</h2>
         <p class="muted">A cada 6 h o app lê no seu Gmail as confirmações de companhias e agências e cadastra os voos novos sozinho. E-mails encaminhados para você também valem, e completam o número de voos antigos.</p>
         <p class="fine muted">${d.gmail && d.gmail.ultimo ? `Última leitura: ${esc(new Date(d.gmail.ultimo).toLocaleString('pt-BR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }))}. ` : ''}Para um e-mail antigo, encaminhe para o seu Gmail ou aplique o marcador "meusvoos".</p>
@@ -863,6 +883,7 @@ const ROTINAS = [
   { id: 'email', nome: 'Aviso por e-mail' },
   { id: 'push', nome: 'Aviso no celular' },
   { id: 'agenda', nome: 'Agenda (calendário)' },
+  { id: 'relogio', nome: 'Apple Watch (Atalhos)' },
 ];
 
 function haQuanto(iso) {
@@ -886,7 +907,7 @@ function syncHtml(d) {
     const parado = st && x.parado && Date.now() - Date.parse(st.q) > x.parado * 3600e3;
     const cls = !st ? 'nunca' : !st.ok ? 'erro' : parado ? 'parado' : 'ok';
     const rotulo = { nunca: 'ainda não rodou', erro: 'erro', parado: 'parado', ok: 'ok' }[cls];
-    const nota = parado ? `Não roda desde ${quando(st.q)}. O gatilho pode ter parado: no Apps Script, rode configurar.` : st ? st.m : (x.id === 'agenda' ? 'O calendário ainda não leu o link.' : 'Aparece depois da primeira execução.');
+    const nota = parado ? `Não roda desde ${quando(st.q)}. O gatilho pode ter parado: no Apps Script, rode configurar.` : st ? st.m : ({ agenda: 'O calendário ainda não leu o link.', relogio: 'O relógio ainda não usou o atalho.' }[x.id] || 'Aparece depois da primeira execução.');
     return `<li class="sync sync-${cls}"><span class="sync-ponto" aria-hidden="true"></span><span class="sync-txt"><b>${esc(x.nome)}</b><span class="muted">${esc(nota)}</span></span><span class="sync-quando"><span class="sync-rotulo">${esc(rotulo)}</span>${st ? `<span class="muted">${esc(haQuanto(st.q))}</span>` : ''}</span></li>`;
   }).join('');
   const nomes = Object.fromEntries(ROTINAS.map((x) => [x.id, x.nome]));

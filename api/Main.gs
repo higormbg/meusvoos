@@ -3,7 +3,8 @@
  * Implantação: Executar como "Eu" e acesso "Qualquer pessoa". A proteção NÃO depende disso:
  * toda ação, exceto auth.login, exige sessão válida e e-mail na lista de acesso.
  * Gmail e o monitor rodam só por gatilho de tempo; nenhuma ação da API web lê e-mails.
- * GET só serve a agenda (?cal=<token secreto>, Agenda.gs); qualquer outro GET dá erro.
+ * GET só serve a agenda (?cal=<token>, Agenda.gs) e o Apple Watch (?relogio=<token>, Relogio.gs),
+ * cada um com o seu token secreto; qualquer outro GET dá erro.
  */
 
 var PUBLIC_ACTIONS = { 'auth.login': true };
@@ -36,6 +37,7 @@ function handlers_() {
     'push.teste': handlePushTeste_,
     'avisos.ultimos': handleAvisosUltimos_,
     'agenda.link': handleAgendaLink_,
+    'relogio.link': handleRelogioLink_,
   };
 }
 
@@ -70,9 +72,12 @@ function doPost(e) {
 }
 
 function doGet(e) {
-  var cal = e && e.parameter ? str_(e.parameter.cal) : '';
-  if (cal) {
-    try { return agendaGet_(cal); } catch (err) { return ContentService.createTextOutput('Erro').setMimeType(ContentService.MimeType.TEXT); }
+  var par = (e && e.parameter) || {};
+  if (par.cal) {
+    try { return agendaGet_(str_(par.cal)); } catch (err) { return ContentService.createTextOutput('Erro').setMimeType(ContentService.MimeType.TEXT); }
+  }
+  if (par.relogio) {
+    try { return relogioGet_(str_(par.relogio), str_(par.q).slice(0, 20)); } catch (err) { return ContentService.createTextOutput('Erro: ' + (err.code ? err.message : 'tente de novo')).setMimeType(ContentService.MimeType.TEXT); }
   }
   return json_({ ok: false, error: 'METHOD_NOT_ALLOWED', message: 'Use POST.' });
 }
