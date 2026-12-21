@@ -463,3 +463,24 @@ body.publica .trecho { cursor: default; }
 .bandeira { margin-right: 8px; font-size: 17px; vertical-align: -2px; }
 .bandeiras { font-size: 18px; letter-spacing: 2px; font-weight: 400; }
 .bandeiras.grande { font-size: 28px; letter-spacing: 4px; margin: 0 0 var(--s3); line-height: 1.3; }
+
+/* ---------- Seus aviões (js/aeronaves.js) ---------- */
+.silhueta { display: block; width: 100%; height: auto; }
+.avioes-atalho { display: flex; align-items: center; gap: var(--s3); padding: 12px var(--s4); margin: var(--s3) 0; border-radius: var(--r-lg); background: var(--surface); border: 1px solid var(--border); }
+.avioes-atalho > span { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.avioes-atalho .muted { font-size: var(--t-footnote); }
+.avioes-atalho .silhueta.mini { width: 96px; flex: none; }
+.avioes-atalho:active, .aviao-destaque:active, .aviao-linha:active, .aviao-repetido:active { transform: scale(.98); }
+.aviao-destaque { display: flex; flex-direction: column; gap: 2px; padding: 18px var(--s4) 8px; margin: var(--s3) 0; border-radius: var(--r-lg); overflow: hidden;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 22%, var(--surface)), color-mix(in srgb, var(--accent) 6%, var(--surface))); border: 1px solid var(--border); }
+.aviao-destaque .aviao-nome { font-size: 34px; line-height: 1.1; letter-spacing: -0.02em; }
+.aviao-destaque .silhueta.grande { margin: 8px -6px 0 0; }
+.avioes { display: flex; flex-direction: column; }
+.aviao-linha { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); align-items: center; gap: var(--s3); padding: 10px 0; border-top: 1px solid var(--border); }
+.aviao-linha:first-child { border-top: 0; }
+.aviao-linha > span { display: flex; flex-direction: column; min-width: 0; }
+.aviao-linha .muted { font-size: var(--t-footnote); }
+.aviao-repetido { display: flex; flex-direction: column; gap: 4px; padding: 14px var(--s4); border-radius: var(--r-lg); background: var(--surface); border: 1px solid var(--border); }
+.aviao-rep-topo { display: flex; align-items: center; justify-content: space-between; }
+.aviao-matricula { font-size: 28px; letter-spacing: .02em; }
+.bandeira.grande { font-size: 30px; margin: 0; }

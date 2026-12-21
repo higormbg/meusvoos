@@ -180,3 +180,24 @@ test('Avião estimado: anda pela rota, recomeça da posição da API e estima pe
   // Pousou: sem avião.
   assert.equal(enriquecer({ ...base, real_partida: new Date(dep).toISOString(), real_chegada: new Date(arr).toISOString() }, arr + 60000).pos, null);
 });
+
+test('Seus aviões: família, fabricante, país da matrícula e contagens', async () => {
+  const { familia, fabricante, paisMatricula, statsAeronaves, silhueta } = await import(new URL('js/aeronaves.js', raiz));
+  assert.equal(familia('B77W'), 'largo');
+  assert.equal(familia('E295'), 'regional');
+  assert.equal(familia('AT76'), 'turboelice');
+  assert.equal(familia('A20N'), 'estreito');
+  assert.deepEqual(['B38M', 'A321', 'E295', 'AT72'].map(fabricante), ['Boeing', 'Airbus', 'Embraer', 'ATR']);
+  assert.deepEqual(['PR-MYV', 'PT-MXE', 'N801AN', 'CC-BHH', 'HP-1847CMP', 'ZZ-123'].map(paisMatricula), ['BR', 'BR', 'US', 'CL', 'PA', '']);
+  const v = (aeronave, matricula, dur) => ({ conta: true, aeronave, matricula, dur, km: 1000 });
+  const s = statsAeronaves([v('B38M', 'PR-AAA', 100), v('B38M', 'PR-AAA', 90), v('A320', 'PR-BBB', 80), v('', 'PR-CCC', 60), { ...v('B738', '', 50), conta: false }]);
+  assert.equal(s.total, 3);
+  assert.equal(s.semModelo, 1);
+  assert.equal(s.modelos[0].codigo, 'B38M');
+  assert.equal(s.modelos[0].min, 190);
+  assert.deepEqual(s.fabricantes, [['Boeing', 2], ['Airbus', 1]]);
+  assert.equal(s.repetidos[0].matricula, 'PR-AAA');
+  assert.equal(s.matriculas, 3);
+  assert.match(silhueta('B77W'), /^<svg class="silhueta/);
+  assert.ok(!/style=/.test(silhueta('A320', { cheio: true })), 'sem estilo inline (CSP)');
+});

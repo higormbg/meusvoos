@@ -1,13 +1,13 @@
 // Casco do app: login, roteador e eventos. As telas ficam em telas.js.
 
-import { CONFIG } from './config.js?v=1.2.1';
-import { api, urlAcomp } from './api.js?v=1.2.1';
-import { esc, icon, toast } from './ui.js?v=1.2.1';
-import { carregarAeroportos } from './dados.js?v=1.2.1';
-import { ligarLogos } from './logos.js?v=1.2.1';
+import { CONFIG } from './config.js?v=1.3.0';
+import { api, urlAcomp } from './api.js?v=1.3.0';
+import { esc, icon, toast } from './ui.js?v=1.3.0';
+import { carregarAeroportos } from './dados.js?v=1.3.0';
+import { ligarLogos } from './logos.js?v=1.3.0';
 import {
-  telaProximos, telaHistorico, telaPassaporte, telaVoo, telaForm, telaMais, telaLista, telaRetro, telaMapa, icsDaViagem, limparTela, dicaAero, buscarVooNoForm, ligarPush, desligarPush, preencherDoHistorico, dicaNoVoo, aoMudarVoo, ajustarHorarios,
-} from './telas.js?v=1.2.1';
+  telaProximos, telaHistorico, telaPassaporte, telaVoo, telaForm, telaMais, telaLista, telaRetro, telaMapa, telaAeronaves, icsDaViagem, limparTela, dicaAero, buscarVooNoForm, ligarPush, desligarPush, preencherDoHistorico, dicaNoVoo, aoMudarVoo, ajustarHorarios,
+} from './telas.js?v=1.3.0';
 
 // Não abre dentro de moldura de outro site (proteção contra clickjacking; o GitHub Pages não
 // permite o cabeçalho frame-ancestors).
@@ -31,8 +31,8 @@ const ABAS = [
   { rota: 'passaporte', txt: 'Passaporte', ico: 'globe' },
   { rota: 'mais', txt: 'Mais', ico: 'more' },
 ];
-const TITULOS = { proximos: 'Próximos', historico: 'Histórico', passaporte: 'Passaporte', mais: 'Mais', voo: 'Voo', novo: 'Novo voo', editar: 'Editar voo', lista: 'Voos', retro: 'Retrospectiva', mapa: 'Mapa' };
-const SUB = ['voo', 'novo', 'editar', 'lista', 'retro', 'mapa'];
+const TITULOS = { proximos: 'Próximos', historico: 'Histórico', passaporte: 'Passaporte', mais: 'Mais', voo: 'Voo', novo: 'Novo voo', editar: 'Editar voo', lista: 'Voos', retro: 'Retrospectiva', mapa: 'Mapa', aeronaves: 'Seus aviões' };
+const SUB = ['voo', 'novo', 'editar', 'lista', 'retro', 'mapa', 'aeronaves'];
 
 function rota() {
   const partes = (location.hash.replace(/^#\/?/, '') || 'proximos').split('/').map(decodeURIComponent);
@@ -75,6 +75,7 @@ async function render() {
     else if (nome === 'lista') t = await telaLista(arg, arg2, arg3 || 'todos', arg4);
     else if (nome === 'retro') t = await telaRetro(arg, arg2);
     else if (nome === 'mapa') t = await telaMapa();
+    else if (nome === 'aeronaves') t = await telaAeronaves(arg || 'todos', arg2);
     else t = await telaProximos();
     if (meu !== renderId) return;
     $view.dataset.rota = nome;

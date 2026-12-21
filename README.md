@@ -60,6 +60,7 @@ web/                 PWA publicada no GitHub Pages
   js/mapa.js         Mapa grande com zoom (MapLibre GL, carregado sob demanda)
   js/logos.js        Logos das companhias com fontes de reserva
   js/clima.js        Clima no destino (Open-Meteo)
+  js/aeronaves.js    Seus aviões: modelos, fabricantes, matrículas e silhuetas desenhadas em SVG
   js/cartao.js       Cartão do trecho (app e página pública)
   js/acompanhar.js   Página pública de acompanhamento (acompanhar.html)
   vendor/maplibre/   MapLibre GL JS 5.24.2, versão "csp" (licença BSD-3, LICENSE.txt)
