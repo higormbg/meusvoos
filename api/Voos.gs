@@ -192,6 +192,8 @@ function handleListar_() {
     lembretes: p.getProperty('LEMBRETES') !== '0',
     sync: statusSync_(),
     cota: (function () { try { return previsaoCota_(lerVoos_(), Date.now()); } catch (e) { return []; } })(),
+    backup: infoBackup_(),
+    acomp: listaAcomp_(),
   };
 }
 

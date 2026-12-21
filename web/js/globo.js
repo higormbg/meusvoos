@@ -1,10 +1,12 @@
 // Globo 3D em canvas, sem bibliotecas: projeção ortográfica pixel a pixel sobre as imagens da
 // Terra da NASA (Blue Marble de dia, Black Marble de noite, equirretangulares 2048×1024), com o
 // lado da noite onde o Sol está posto agora. Rotas em arco e aeroportos por cima.
-// Arrastar gira o globo; dois dedos (ou a roda do mouse) aproximam; um toque abre o mapa grande.
+// Arrastar para o lado gira o globo; para cima ou para baixo, a página rola normalmente (o globo
+// pequeno não "prende" o dedo). Um toque ou a pinça abrem o mapa grande, que tem zoom de verdade.
+// Sem aoTocar (ex.: computador com roda do mouse), a pinça e a roda aproximam o próprio globo.
 // Se as imagens não carregarem, usa a máscara simples de terra e mar (data/terra.png).
 
-import { pontoSubsolar } from './sol.js?v=1.0.1';
+import { pontoSubsolar } from './sol.js?v=1.1.0';
 
 const RAD = Math.PI / 180;
 const LUT = 8192; // tabela seno da latitude → linha da imagem (evita um asin por pixel)
@@ -334,8 +336,15 @@ export function criarGlobo(canvas, { rotas = [], pontos = [], rotulos = true, av
     if (toques.size === 2) {
       const [a, b] = [...toques.values()];
       const dist = Math.hypot(a.x - b.x, a.y - b.y);
-      if (pinca) st.zoom = Math.max(0.8, Math.min(8, st.zoom * dist / pinca));
-      pinca = dist;
+      // Pinça no globo pequeno: abre o mapa grande (o globo pequeno não tem detalhe para zoom).
+      if (aoTocar && pinca && Math.abs(dist - pinca) > 12) {
+        const visao = { lon: st.lon, lat: st.lat, zoom: Math.max(st.zoom, dist > pinca ? 2 : 1) };
+        toques.clear(); pinca = 0; inicio = null; st.arrastando = false;
+        aoTocar(visao);
+        return;
+      }
+      if (!aoTocar && pinca) st.zoom = Math.max(0.8, Math.min(8, st.zoom * dist / pinca));
+      if (!pinca || !aoTocar) pinca = dist;
     } else {
       const R = raio();
       st.lon -= (atual.x - ant.x) / R / RAD;

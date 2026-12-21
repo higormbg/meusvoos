@@ -7,8 +7,8 @@
 // Nada dos voos sai do aparelho: os servidores de mapa só recebem os pedaços (tiles) que aparecem
 // na tela, como em qualquer mapa.
 
-import { pontoSubsolar } from './sol.js?v=1.0.1';
-import { carregarTerra, texturaNoite } from './globo.js?v=1.0.1';
+import { pontoSubsolar } from './sol.js?v=1.1.0';
+import { carregarTerra, texturaNoite } from './globo.js?v=1.1.0';
 
 const MLV = '5.24.2';
 const BASE = 'vendor/maplibre/';
@@ -17,7 +17,8 @@ const EOX = 'https://tiles.maps.eox.at/wmts/1.0.0';
 const ANO_S2 = 2024;
 const RAD = Math.PI / 180;
 const MODOS = [['satelite', 'Satélite'], ['noite', 'Noite'], ['mapa', 'Mapa']];
-const CREDITO_S2 = `<a href="https://s2maps.eu" target="_blank" rel="noopener">Sentinel-2 cloudless ${ANO_S2}</a> by EOX IT Services GmbH (Contains modified Copernicus Sentinel data ${ANO_S2})`;
+// Texto de crédito pedido pela EOX (licença CC BY-NC-SA 4.0 para uso não comercial).
+const CREDITO_S2 = `<a href="https://cloudless.eox.at" target="_blank" rel="noopener">EOxCloudless</a> by EOX IT Services GmbH (Contains modified Copernicus Sentinel data ${ANO_S2})`;
 const CREDITO_NASA = 'Luzes da noite: <a href="https://earthobservatory.nasa.gov/features/NightLights" target="_blank" rel="noopener">NASA Black Marble</a>';
 
 let carregando = null;

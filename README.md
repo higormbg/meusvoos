@@ -14,6 +14,9 @@ Custo zero: GitHub Pages, Google Apps Script e plano grátis (sem cartão) de um
 | Globo | Canvas, no aparelho (`globo.js`, `sol.js`) | Foto da Terra da NASA com o dia e a noite de agora (posição real do Sol) e as luzes das cidades no lado escuro. Na tela inicial, a próxima viagem em destaque. |
 | Mapa grande | MapLibre GL, carregado só ao abrir (`mapa.js`, `vendor/maplibre/`) | Zoom até a cidade e a pista: satélite Sentinel-2 sem nuvens (EOX), luzes da noite (NASA Black Marble) ou ruas (OpenFreeMap), com a sombra da noite, rotas, aeroportos e o avião ao vivo. Sem chave e sem cadastro. |
 | Logos das companhias | Imagens públicas, carregadas no aparelho (`logos.js`) | Google, Kiwi.com e Aviasales, nessa ordem; se nenhuma tiver, fica o selo na cor da companhia. Nenhum logo fica no repositório. |
+| Clima no destino | Open-Meteo, chamado do aparelho (`clima.js`) | Previsão dia a dia quando faltam até 16 dias; antes disso, o clima típico dos mesmos dias nos 3 anos anteriores. Só a coordenada da cidade e as datas saem do aparelho. |
+| Família acompanhando | Apps Script `GET ?acomp=<token>` + página `acompanhar.html` (`Acompanhar.gs`) | Link por viagem, sem login: número do voo, horários, situação, portão, esteira e o avião no mapa. Sem nomes nem localizador. Vence 2 dias depois da volta; dá para desativar. |
+| Backup | Apps Script, no monitor, uma vez por semana (`Backup.gs`) | Copia as abas Voos e Avisos para a planilha "Meus Voos — backup" no Drive do dono e guarda 8 semanas. Usa só a permissão de planilhas que o script já tem. |
 | API | Google Apps Script (`api/`) | Login Google, lista de acesso, lê e grava a planilha. |
 | Dados | Google Sheets (privado) | Abas Voos, Avisos e Auditoria. |
 | Monitor | Apps Script, gatilho de hora em hora | Consulta a API de voos no ritmo certo e avisa quando muda algo. |
@@ -55,6 +58,9 @@ web/                 PWA publicada no GitHub Pages
   js/sol.js          Posição do Sol (lado do dia e da noite)
   js/mapa.js         Mapa grande com zoom (MapLibre GL, carregado sob demanda)
   js/logos.js        Logos das companhias com fontes de reserva
+  js/clima.js        Clima no destino (Open-Meteo)
+  js/cartao.js       Cartão do trecho (app e página pública)
+  js/acompanhar.js   Página pública de acompanhamento (acompanhar.html)
   vendor/maplibre/   MapLibre GL JS 5.24.2, versão "csp" (licença BSD-3, LICENSE.txt)
   js/telas.js        Próximos, Histórico, Passaporte, Voo, Cadastro, Mais
   js/app.js          Login, roteador e eventos

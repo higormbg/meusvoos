@@ -1,13 +1,13 @@
 // Casco do app: login, roteador e eventos. As telas ficam em telas.js.
 
-import { CONFIG } from './config.js?v=1.0.1';
-import { api } from './api.js?v=1.0.1';
-import { esc, icon, toast } from './ui.js?v=1.0.1';
-import { carregarAeroportos } from './dados.js?v=1.0.1';
-import { ligarLogos } from './logos.js?v=1.0.1';
+import { CONFIG } from './config.js?v=1.1.0';
+import { api, urlAcomp } from './api.js?v=1.1.0';
+import { esc, icon, toast } from './ui.js?v=1.1.0';
+import { carregarAeroportos } from './dados.js?v=1.1.0';
+import { ligarLogos } from './logos.js?v=1.1.0';
 import {
   telaProximos, telaHistorico, telaPassaporte, telaVoo, telaForm, telaMais, telaLista, telaRetro, telaMapa, icsDaViagem, limparTela, dicaAero, buscarVooNoForm, ligarPush, desligarPush, preencherDoHistorico, dicaNoVoo, aoMudarVoo, ajustarHorarios,
-} from './telas.js?v=1.0.1';
+} from './telas.js?v=1.1.0';
 
 // Não abre dentro de moldura de outro site (proteção contra clickjacking; o GitHub Pages não
 // permite o cabeçalho frame-ancestors).
@@ -126,6 +126,15 @@ function iniciarGoogle() {
 
 // ---------- Eventos (um ouvinte por tipo) ----------
 
+/** Manda o link de acompanhamento pela folha de compartilhar do iPhone (ou copia). */
+async function enviarAcomp(url, titulo) {
+  const texto = `Acompanhe nossos voos${titulo ? ` para ${titulo}` : ''} (horários, atrasos e o avião no mapa):`;
+  try {
+    if (navigator.share) { await navigator.share({ title: 'Meus Voos', text: texto, url }); return; }
+  } catch (e) { if (e && e.name === 'AbortError') return; }
+  try { await navigator.clipboard.writeText(url); toast('Link copiado. Mande para quem vai acompanhar.'); } catch { window.prompt('Copie o link:', url); }
+}
+
 const ACOES = {
   'entrar-demo': async () => { await api.loginDemo(); render(); },
   recarregar: async () => { await api.listar({ forcar: true }).catch(() => {}); render(); },
@@ -192,6 +201,23 @@ const ACOES = {
     try { await api.relogio(true); toast('Endereço trocado. Copie o novo para os atalhos.'); } catch (e) { toast(e.message); }
   },
   'viagem-ics': async (el) => { try { await icsDaViagem(el.dataset.id); } catch (e) { toast(e.message); } },
+  'acomp-criar': async (el) => {
+    el.disabled = true;
+    try {
+      const r = await api.acompLink(el.dataset.ids.split(',').filter(Boolean), el.dataset.titulo || '');
+      await enviarAcomp(r.url, el.dataset.titulo);
+      render();
+    } catch (e) { el.disabled = false; toast(e.message); }
+  },
+  'acomp-copiar': async (el) => { await enviarAcomp(urlAcomp(el.dataset.token), ''); },
+  'acomp-desligar': async (el) => {
+    el.disabled = true;
+    try { await api.acompDesligar(el.dataset.token); toast('Link desativado: ele parou de funcionar.'); render(); } catch (e) { el.disabled = false; toast(e.message); }
+  },
+  'backup-agora': async (el) => {
+    el.disabled = true;
+    try { await api.backupAgora(); toast('Backup feito.'); render(); } catch (e) { el.disabled = false; toast(e.message); }
+  },
   'retro-compartilhar': async (el) => {
     const texto = el.dataset.texto;
     try {

@@ -89,3 +89,44 @@ test('Mapa: link do app Mapas da Apple sem dados além do lugar', async () => {
   const { appleMaps } = await import(new URL('js/mapa.js', raiz));
   assert.equal(appleMaps([-51.1714, -29.9939], 'Salgado Filho'), 'https://maps.apple.com/?ll=-29.99390,-51.17140&q=Salgado%20Filho');
 });
+
+test('Clima: previsão até 16 dias, antes disso o clima típico dos 3 anos anteriores', async () => {
+  const { planoClima, resumirTipico, tempoDe, estadias } = await import(new URL('js/clima.js', raiz));
+  const prev = planoClima('2030-06-12', '2030-06-26', '2030-06-05');
+  assert.deepEqual(prev, { tipo: 'previsao', de: '2030-06-12', ate: '2030-06-20' }, 'corta no 16º dia');
+  assert.deepEqual(planoClima('2030-06-01', '2030-06-04', '2030-06-02'), { tipo: 'previsao', de: '2030-06-02', ate: '2030-06-04' }, 'durante a viagem começa hoje');
+  const tip = planoClima('2030-06-12', '2030-06-26', '2029-12-20');
+  assert.equal(tip.tipo, 'tipico');
+  assert.deepEqual(tip.anos.map((a) => `${a.de}/${a.ate}`), ['2029-06-12/2029-06-26', '2028-06-12/2028-06-26', '2027-06-12/2027-06-26']);
+  assert.equal(planoClima('2030-06-12', '2030-06-26', '2030-07-01'), null, 'viagem que já passou');
+  const serie = (max, min, chuva, cod) => ({ daily: { time: max.map((_, i) => `d${i}`), temperature_2m_max: max, temperature_2m_min: min, precipitation_sum: chuva, weather_code: cod } });
+  const r = resumirTipico([serie([30, 28], [18, 20], [0, 5], [0, 1]), serie([29, null], [17, 19], [0, 0], [2, 0])]);
+  assert.deepEqual(r, { max: 29, min: 18, chuvaPct: 33, codigo: 0, dias: 3 });
+  assert.equal(resumirTipico([]), null);
+  assert.equal(tempoDe(0)[0], '☀️');
+  assert.equal(tempoDe(63)[1], 'Chuva');
+  assert.equal(tempoDe(95)[0], '⛈️');
+  // Estadia: chega em Roma no dia seguinte (voo noturno) e fica até a volta.
+  const a = (iata, cidade) => ({ iata, cidade, lat: 1, lon: 2 });
+  const vg = { paradas: ['Roma'], fim: '2030-06-26', trechos: [
+    { conta: true, data: '2030-06-12', dias: '0', o: a('POA', 'Porto Alegre'), d: a('GRU', 'São Paulo') },
+    { conta: true, data: '2030-06-12', dias: '1', o: a('GRU', 'São Paulo'), d: a('FCO', 'Roma') },
+    { conta: true, data: '2030-06-26', dias: '0', o: a('FCO', 'Roma'), d: a('GRU', 'São Paulo') },
+  ] };
+  assert.deepEqual(estadias(vg), [{ cidade: 'Roma', lat: 1, lon: 2, inicio: '2030-06-13', fim: '2030-06-26' }]);
+});
+
+test('Página pública de acompanhamento: CSP fechada, sem login do Google e sem dados pessoais no código', () => {
+  const html = readFileSync(new URL('acompanhar.html', raiz), 'utf8');
+  const csp = html.match(/Content-Security-Policy" content="([^"]+)"/)[1];
+  assert.ok(!csp.includes('accounts.google.com'), 'não carrega o login do Google');
+  assert.ok(!csp.includes("'unsafe-inline'") && !csp.includes("'unsafe-eval'"));
+  assert.match(csp, /connect-src 'self' https:\/\/script\.google\.com https:\/\/script\.googleusercontent\.com;/);
+  assert.match(html, /noindex, nofollow/);
+  const js = readFileSync(new URL('js/acompanhar.js', raiz), 'utf8');
+  assert.match(js, /location\.hash/, 'o token vem depois do #');
+  assert.ok(!/localStorage|mv_session/.test(js), 'não usa a sessão do app');
+  // App principal: libera o Open-Meteo para o clima.
+  const app = readFileSync(new URL('index.html', raiz), 'utf8');
+  assert.match(app, /connect-src [^;]*https:\/\/api\.open-meteo\.com https:\/\/archive-api\.open-meteo\.com/);
+});

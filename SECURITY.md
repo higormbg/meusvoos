@@ -24,6 +24,7 @@ Mesmo modelo do Minhas Despesas: o repositório é público e nenhuma decisão d
 ## App (navegador)
 
 - CSP em meta tag: scripts só do próprio site e do login Google; sem estilos inline; conexões só com a API do Apps Script, o Google e os dois servidores de mapa (`tiles.openfreemap.org`, `tiles.maps.eox.at`). Imagens também dos três serviços de logos (`*.gstatic.com`, `images.kiwi.com`, `pics.avs.io`). Um teste confere a CSP a cada publicação.
+- O clima vem do Open-Meteo, chamado direto do aparelho: só vão a coordenada da cidade de destino e as datas.
 - O mapa grande usa a biblioteca MapLibre hospedada no próprio site, na versão própria para CSP (sem `eval` e sem worker em `blob:`). Os servidores de mapa e de logos só recebem pedidos de imagens (pedaços do mapa na tela e o código da companhia, como `LA`); nenhum voo, data, nome ou e-mail é enviado. O link "Abrir no app Mapas" leva só a coordenada do aeroporto.
 - Todo texto vindo da planilha passa por escape antes de entrar na tela.
 - O app se recusa a abrir dentro de moldura de outro site (proteção contra clickjacking, já que o GitHub Pages não permite o cabeçalho `frame-ancestors`).
@@ -55,3 +56,17 @@ Web Push com VAPID e **sem conteúdo**: nada sobre os voos passa pelo serviço d
 ## Sincronização
 
 O registro (`SYNC_*` e `SYNC_LOG` nas propriedades do script) guarda só data, sucesso ou erro e uma mensagem curta (contagens ou texto do erro). Nada de dados de voo, e-mail, token ou endereço de aparelho. Só aparece para quem entrou no app.
+
+## Link de acompanhamento (família)
+
+- Criado no app, por viagem. O endereço é `acompanhar.html#t=<token>`: o token vai depois do `#`, então não chega ao GitHub; só a API recebe o token.
+- Token aleatório de 128 bits (32 caracteres hexadecimais), comparado em tempo constante, com limite de 60 consultas por minuto.
+- A resposta tem só os trechos daquela viagem e só os campos para acompanhar o voo (número, aeroportos, horários, situação, terminal, portão, esteira, horários reais e a posição do avião, se recente). Nunca vão quem viaja, localizador, assento, classe, notas ou e-mails. Um teste confere isso a cada publicação.
+- Vence 2 dias depois do último pouso da viagem e pode ser desativado no app (Mais › Família acompanhando, ou na tela da viagem). No máximo 10 links ativos.
+- A página pública tem CSP própria, mais fechada que a do app (sem o login do Google), e `noindex`.
+
+## Backup
+
+- Uma vez por semana, o monitor copia as abas Voos e Avisos para a planilha "Meus Voos — backup", criada pelo próprio script no Drive do dono (privada como a principal). Guarda as últimas 8 semanas.
+- Não pede permissão nova: usa só o acesso a planilhas que o script já tinha.
+- O link do backup aparece só no app, para quem entrou.

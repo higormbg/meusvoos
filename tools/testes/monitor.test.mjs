@@ -574,3 +574,70 @@ test('arquivos da API não repetem nomes de função (o Apps Script junta tudo n
     for (const m of src.matchAll(/^function ([\w$]+)/gm)) { assert.ok(!nomes[m[1]], `${m[1]} em ${f} e ${nomes[m[1]]}`); nomes[m[1]] = f; }
   });
 });
+
+// ---------- Acompanhamento e backup ----------
+
+test('acompanhar: link da viagem mostra só o necessário; expira, desativa e não vaza dados pessoais', () => {
+  const { ctx } = ambiente([]);
+  ctx.gravarVoo_({ id: 'a1', voo: 'LA 9120', data: '2030-06-12', origem: 'GRU', destino: 'FCO', partida: '17:50', chegada: '10:15', dias: 1, status: 'programado', reserva: 'XKQ7PZ', quem: 'Ana, Beto', assento: '12A', notas: 'nota pessoal', api_portao: 'B12' });
+  ctx.gravarVoo_({ id: 'a2', voo: 'LA 9121', data: '2030-06-26', origem: 'FCO', destino: 'GRU', partida: '13:05', chegada: '19:55', status: 'programado', reserva: 'XKQ7PZ', quem: 'Ana, Beto' });
+  ctx.gravarVoo_({ id: 'outro', voo: 'G3 9999', data: '2030-07-01', origem: 'POA', destino: 'GRU', status: 'programado' });
+  const r = ctx.handleAcompLink_({ ids: ['a2', 'a1'], titulo: 'Roma' }, 'a@b.com');
+  assert.equal(r.token.length, 32);
+  assert.equal(ctx.handleAcompLink_({ ids: ['a1', 'a2'], titulo: 'Roma' }, 'a@b.com').token, r.token, 'mesma viagem, mesmo link');
+  const out = JSON.parse(ctx.doGet({ parameter: { acomp: r.token } }).texto);
+  assert.equal(out.ok, true);
+  assert.equal(out.result.titulo, 'Roma');
+  assert.deepEqual(out.result.trechos.map((t) => t.voo), ['LA 9120', 'LA 9121'], 'só os trechos da viagem, em ordem');
+  const txt = JSON.stringify(out);
+  ['XKQ7PZ', 'Ana', 'Beto', '12A', 'nota pessoal', 'G3 9999'].forEach((x) => assert.ok(!txt.includes(x), `não pode vazar: ${x}`));
+  assert.equal(out.result.trechos[0].api_portao, 'B12');
+  // Token errado, desativado ou vencido: não mostra nada.
+  const errado = r.token.slice(0, -1) + (r.token.endsWith('0') ? '1' : '0');
+  assert.equal(JSON.parse(ctx.doGet({ parameter: { acomp: errado } }).texto).ok, false);
+  assert.equal(JSON.parse(ctx.acompanharGet_(r.token, Date.parse('2030-06-29T00:00:00Z')).texto).ok, false, 'vence 2 dias depois do pouso');
+  assert.equal(ctx.listaAcomp_().length, 1);
+  ctx.handleAcompDesligar_({ token: r.token }, 'a@b.com');
+  assert.equal(JSON.parse(ctx.doGet({ parameter: { acomp: r.token } }).texto).ok, false);
+  assert.equal(ctx.listaAcomp_().length, 0);
+  assert.throws(() => ctx.handleAcompLink_({ ids: ['nao-existe'] }, 'a@b.com'), /não encontrada/);
+});
+
+test('backup: copia Voos e Avisos uma vez por semana e guarda só as últimas 8 semanas', () => {
+  const { ctx, props } = ambiente([]);
+  ctx.gravarVoo_({ id: 'b1', voo: 'LA 9120', data: '2030-06-12', origem: 'GRU', destino: 'FCO', status: 'programado' });
+  ctx.registrarAvisos_([{ voo: 'LA 9120', tipo: 'portao', mensagem: 'portão B12' }]);
+  // Planilha de backup simulada: abas com nome; copyTo põe uma aba nova nela.
+  const abasBk = [{ nome: 'Página1' }];
+  const bk = {
+    getId: () => 'BK',
+    getSheets: () => abasBk.map((a) => ({ getName: () => a.nome, _a: a })),
+    getSheetByName: (n) => { const a = abasBk.find((x) => x.nome === n); return a ? { getName: () => a.nome, _a: a } : null; },
+    deleteSheet: (s) => { const i = abasBk.indexOf(s._a); if (i >= 0) abasBk.splice(i, 1); },
+  };
+  const principal = ctx.planilha_();
+  ['Voos', 'Avisos'].forEach((n) => {
+    const aba = principal.getSheetByName(n);
+    aba.copyTo = () => { const a = { nome: `Cópia de ${n}` }; abasBk.push(a); return { setName: (x) => { a.nome = x; } }; };
+  });
+  let criadas = 0;
+  ctx.SpreadsheetApp.create = () => { criadas += 1; return bk; };
+  const abrir = ctx.SpreadsheetApp.openById;
+  ctx.SpreadsheetApp.openById = (id) => (id === 'BK' ? bk : abrir(id));
+  const t0 = Date.parse('2030-01-06T12:00:00Z');
+  const r = ctx.backupSemanal_(false, t0);
+  assert.deepEqual(JSON.parse(JSON.stringify(r)), { dia: '2030-01-06', voos: 1 });
+  assert.deepEqual(abasBk.map((a) => a.nome).sort(), ['Avisos 2030-01-06', 'Voos 2030-01-06']);
+  assert.equal(props.BACKUP_ID, 'BK');
+  assert.equal(ctx.backupSemanal_(false, t0 + 3 * 86400e3), null, 'menos de uma semana: não copia');
+  for (let s = 1; s <= 10; s++) ctx.backupSemanal_(false, t0 + s * 7 * 86400e3);
+  assert.equal(criadas, 1, 'usa sempre a mesma planilha de backup');
+  const voos = abasBk.map((a) => a.nome).filter((n) => n.startsWith('Voos ')).sort();
+  assert.equal(voos.length, 8);
+  assert.equal(voos[0], 'Voos 2030-01-27');
+  assert.equal(voos[7], 'Voos 2030-03-17');
+  assert.match(ctx.statusSync_().rotinas.backup.m, /cópia de 2030-03-17/);
+  props.BACKUP = '0';
+  assert.equal(ctx.backupSemanal_(true, t0 + 100 * 86400e3), null, 'BACKUP=0 desliga');
+  assert.equal(ctx.infoBackup_().url, 'https://docs.google.com/spreadsheets/d/BK/edit');
+});

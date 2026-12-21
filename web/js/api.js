@@ -3,7 +3,7 @@
 // sessão assinada, mesmo esquema do Minhas Despesas). O app guarda a última lista no aparelho
 // (só com sessão válida) para abrir rápido; quem decide acesso é sempre a API.
 
-import { CONFIG } from './config.js?v=1.0.1';
+import { CONFIG } from './config.js?v=1.1.0';
 
 const SESSION_KEY = 'mv_session';
 const CACHE_KEY = 'mv_cache';
@@ -68,6 +68,9 @@ function idNovo() {
   return Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
+/** Endereço da página pública de acompanhamento (o token vai depois do #: não chega ao GitHub). */
+export const urlAcomp = (token) => `${new URL('acompanhar.html', location.href).href.split('#')[0]}#t=${encodeURIComponent(token)}`;
+
 export const api = {
   mode: CONFIG.MODE,
   onChange(fn) { ouvintes.add(fn); return () => ouvintes.delete(fn); },
@@ -90,7 +93,7 @@ export const api = {
     if (DEMO) {
       if (!demo) {
         // Os voos fictícios só são baixados na demonstração.
-        const { vooDemo, avisosDemo } = await import('./demo.js?v=1.0.1');
+        const { vooDemo, avisosDemo } = await import('./demo.js?v=1.1.0');
         demo = { voos: vooDemo(), avisos: avisosDemo(), uso: { unidades: 12, limite: 95, rotulo: 'consultas', fornecedor: 'demo' } };
       }
       return demo;
@@ -157,6 +160,25 @@ export const api = {
     const token = DEMO ? 'demonstracao' : (await request('relogio.link', { novo, base: CONFIG.API_URL })).token;
     const menu = `${CONFIG.API_URL || 'https://script.google.com/macros/s/demo/exec'}?relogio=${encodeURIComponent(token)}`;
     return { menu, consultar: `${menu}&q=consultar`, proximo: `${menu}&q=proximo` };
+  },
+  /** Link público para a família acompanhar uma viagem (sem login). */
+  async acompLink(ids, titulo) {
+    if (DEMO) throw erro('DEMO', 'Indisponível na demonstração.');
+    const r = await request('acomp.link', { ids, titulo });
+    await this.listar({ forcar: true });
+    return { ...r, url: urlAcomp(r.token) };
+  },
+  async acompDesligar(token) {
+    if (DEMO) throw erro('DEMO', 'Indisponível na demonstração.');
+    const r = await request('acomp.desligar', { token });
+    await this.listar({ forcar: true });
+    return r;
+  },
+  async backupAgora() {
+    if (DEMO) throw erro('DEMO', 'Indisponível na demonstração.');
+    const r = await request('backup.agora', {});
+    await this.listar({ forcar: true });
+    return r;
   },
   async push(acao, params = {}) {
     if (DEMO) throw erro('DEMO', 'Indisponível na demonstração.');

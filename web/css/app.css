@@ -255,18 +255,18 @@ a.etiqueta { min-height: 32px; display: inline-flex; align-items: center; }
 
 /* ---------- Passaporte ---------- */
 .globo-caixa { position: relative; margin: 0 calc(-1 * var(--s4)); }
-.globo { display: block; width: 100%; height: min(52vh, 460px); touch-action: none; cursor: grab; }
+.globo { display: block; width: 100%; height: min(52vh, 460px); touch-action: pan-y; cursor: grab; } /* para cima/baixo rola a página; para o lado gira */
 .globo-mini .globo { height: 240px; }
 .globo-home { margin-top: calc(-1 * var(--s1)); margin-bottom: var(--s2); }
-.globo-home .globo { height: min(38vh, 340px); touch-action: pan-y; } /* arrastar para cima/baixo rola a página */
+.globo-home .globo { height: min(38vh, 340px); }
 .globo-dica { position: absolute; bottom: var(--s1); width: 100%; text-align: center; font-size: var(--t-caption); margin: 0; pointer-events: none; }
 .globo-ampliar { position: absolute; top: 8px; right: calc(var(--s4) + 2px); display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; border-radius: var(--r-pill); border: 1px solid color-mix(in srgb, var(--border) 70%, transparent); background: color-mix(in srgb, var(--surface) 78%, transparent); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); color: var(--ink); font: inherit; font-size: var(--t-footnote); font-weight: 650; cursor: pointer; }
 .globo-ampliar:active { transform: scale(.96); }
 
 /* ---------- Mapa grande (js/mapa.js) ---------- */
-body.is-mapa { overflow: hidden; }
+html:has(body.is-mapa), body.is-mapa { overflow: hidden; overscroll-behavior: none; }
 body.is-mapa .topbar, body.is-mapa .tabbar { display: none; }
-.mapa-tela { position: fixed; inset: 0; z-index: 30; background: #02050b; color: #fff; }
+.mapa-tela { position: fixed; inset: 0; z-index: 30; background: #02050b; color: #fff; touch-action: none; overscroll-behavior: none; }
 /* O MapLibre põe position: relative no contêiner; o seletor mais específico vence. */
 .mapa-tela > .mapa { position: absolute; inset: 0; width: 100%; height: 100%; }
 .mapa-topo { position: absolute; z-index: 2; top: calc(var(--safe-t) + 10px); left: 12px; right: 12px; display: flex; align-items: center; justify-content: space-between; gap: var(--s2); pointer-events: none; }
@@ -421,3 +421,40 @@ main > .btn-pri:last-child, #view > .btn-pri:last-child { width: 100%; margin: v
 .cota-tit { margin: 0 0 var(--s2); font-weight: 650; font-size: var(--t-subhead); }
 .barra.is-apertado .barra-cheia { background: var(--warn); }
 .aviso-decolou .ico, .aviso-pousou .ico, .aviso-esteira .ico { color: var(--ok); }
+
+/* ---------- Clima no destino (js/clima.js) ---------- */
+.clima { margin: var(--s3) 0; padding: 14px var(--s4); border-radius: var(--r-lg); background: var(--surface); border: 1px solid var(--border); }
+.clima-cab { display: flex; justify-content: space-between; align-items: baseline; gap: var(--s2); flex-wrap: wrap; margin-bottom: var(--s2); }
+.clima-cab .muted { font-size: var(--t-footnote); }
+.clima-dias { display: flex; gap: var(--s2); overflow-x: auto; padding-bottom: 4px; scrollbar-width: none; }
+.clima-dia { flex: none; display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 56px; padding: 8px 6px; border-radius: var(--r-md); background: var(--surface-2); font-size: 13px; }
+.clima-dia .muted { font-size: 11.5px; }
+.clima-ico { font-size: 22px; line-height: 1.2; }
+.clima-ico.grande { font-size: 34px; }
+.clima-chuva { font-size: 11.5px; color: var(--accent); font-weight: 650; }
+.clima-tipico { display: flex; align-items: center; gap: var(--s3); }
+.clima-tipico div { display: flex; flex-direction: column; }
+.clima-tipico b { font-size: 20px; }
+.clima .fine { margin: var(--s2) 0 0; }
+.clima .fonte { color: inherit; text-decoration: underline; }
+
+/* ---------- Família acompanhando ---------- */
+.acomp { display: flex; gap: var(--s3); align-items: flex-start; padding: 14px var(--s4); margin: var(--s3) 0; border-radius: var(--r-lg); background: var(--surface); border: 1px solid var(--border); }
+.acomp > .ico { flex: none; margin-top: 2px; color: var(--accent); }
+.acomp > div { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.acomp .muted { font-size: var(--t-footnote); }
+.acomp .acoes { margin-top: var(--s2); }
+.acomp.is-on { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); background: color-mix(in srgb, var(--accent) 8%, var(--surface)); }
+.lista-simples { list-style: none; margin: var(--s2) 0 0; padding: 0; }
+.lista-simples li { display: flex; justify-content: space-between; align-items: center; gap: var(--s3); padding: 10px 0; border-top: 1px solid var(--border); }
+.lista-simples li > span:first-child { display: flex; flex-direction: column; }
+.acoes-linha { display: flex; gap: var(--s3); }
+.link-perigo { color: var(--bad); }
+
+/* ---------- Página pública de acompanhamento (acompanhar.html) ---------- */
+body.publica .view { padding-top: calc(var(--safe-t) + var(--s4)); padding-bottom: calc(var(--safe-b) + var(--s5, 24px)); }
+.pub-cab h1 { margin: 2px 0 var(--s2); font-size: 30px; letter-spacing: -0.02em; }
+.pub-cab .muted { font-size: var(--t-footnote); text-transform: uppercase; letter-spacing: .06em; font-weight: 650; }
+.pub-resumo { font-size: 17px; line-height: 1.45; margin: 0 0 var(--s3); }
+.pub-pe { margin-top: var(--s4); }
+body.publica .trecho { cursor: default; }

@@ -1,0 +1,48 @@
+// Cartão de um trecho de voo (Próximos, Voo e a página pública de acompanhamento).
+
+import { esc, icon, dataCurta, diaSemana, duracao, num } from './ui.js?v=1.1.0';
+import { STATUS, difFuso, progressoVoo } from './dados.js?v=1.1.0';
+import { logoCia } from './logos.js?v=1.1.0';
+
+export const pill = (status) => {
+  const s = STATUS[status] || STATUS.programado;
+  return `<span class="pill pill-${s.cls}">${esc(s.txt)}</span>`;
+};
+
+export const badge = (v) => logoCia(v.cia);
+
+export const hora = (t) => esc(t || '--:--');
+/** Instante UTC (ms) na hora local de um aeroporto: "13:58". */
+export const horaEm = (ms, a) => (ms ? new Date(ms).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: (a && a.tz) || undefined }) : '');
+/** "+12 min", "−7 min", "no horário" (até 5 min). */
+export const difTxt = (min) => (min === null || min === undefined ? '' : Math.abs(min) < 5 ? 'no horário' : min > 0 ? `${duracao(min)} de atraso` : `${duracao(-min)} adiantado`);
+
+/** Linha ao vivo do cartão: no ar (com progresso) ou recém-pousado (com esteira). */
+export function aoVivoHtml(v) {
+  if (v.emVoo) {
+    const pr = progressoVoo(v);
+    const chega = v.arrUtc ? Math.max(0, v.arrUtc + (v.atrasoPartida > 0 ? v.atrasoPartida * 60000 : 0) - Date.now()) : 0;
+    return `<div class="ao-vivo"><span class="pulso" aria-hidden="true"></span><span><b>No ar</b> · decolou ${esc(horaEm(v.realDep, v.o))}${chega ? ` · chega em ${esc(duracao(Math.round(chega / 60000)))}` : ''}${pr ? ` · faltam ${num(pr.falta)} km` : ''}</span>${pr ? `<span class="progresso"><span data-w="${Math.round(pr.frac * 100)}"></span></span>` : ''}</div>`;
+  }
+  if (v.realArr && Date.now() - v.realArr < 12 * 3600e3) {
+    return `<div class="ao-vivo is-pousou">${icon('plane', 'ico ico-sm')}<span><b>Pousou ${esc(horaEm(v.realArr, v.d))}</b> (${esc(difTxt(v.atrasoChegada))})${v.api_esteira ? ` · esteira ${esc(v.api_esteira)}` : ''}${v.api_portao_chegada ? ` · portão ${esc(v.api_portao_chegada)}` : ''}</span></div>`;
+  }
+  return '';
+}
+
+/** `link`: false na página pública (o cartão não abre o detalhe). */
+export function cartaoTrecho(v, grande = false, { link = true } = {}) {
+  const cancelado = v.status === 'cancelado';
+  const portao = [v.api_terminal && `Terminal ${v.api_terminal}`, v.api_portao && `Portão ${v.api_portao}`].filter(Boolean).join(' · ');
+  const tag = link ? 'a' : 'div';
+  return `<${tag} class="trecho ${grande ? 'trecho-grande' : ''} ${cancelado ? 'is-cancelado' : ''}"${link ? ` href="#/voo/${encodeURIComponent(v.id)}"` : ''}>
+    <div class="trecho-cab">${badge(v)}<span><b>${esc(v.vooTxt)}</b> · ${esc(v.ciaNome)}</span><span class="trecho-data">${esc(diaSemana(v.data))}, ${esc(dataCurta(v.data))}</span></div>
+    <div class="trecho-rota">
+      <div><span class="iata">${esc(v.origem)}</span><span class="cidade">${esc(v.o ? v.o.cidade : '')}</span><span class="horario ${cancelado ? 'riscado' : ''}">${hora(v.partida)}</span></div>
+      <div class="trecho-linha"><span>${esc(v.dur ? duracao(v.dur, v.durAprox) : '')}</span>${icon('plane', 'ico aviao')}</div>
+      <div class="dir"><span class="iata">${esc(v.destino)}</span><span class="cidade">${esc(v.d ? v.d.cidade : '')}</span><span class="horario ${cancelado ? 'riscado' : ''}">${hora(v.chegada)}${Number(v.dias) ? `<sup>+${esc(v.dias)}</sup>` : ''}</span></div>
+    </div>
+    ${aoVivoHtml(v)}
+    <div class="trecho-pe">${pill(v.status)}${v.fusoDif && v.d ? `<span class="muted" title="Horários locais de cada aeroporto">${esc(v.d.cidade)}: ${esc(difFuso(v.fusoDif))}</span>` : ''}${portao ? `<span class="muted">${esc(portao)}</span>` : ''}${v.api_partida && v.status === 'atrasado' ? `<span class="muted">Nova partida ${esc(v.api_partida)}</span>` : ''}</div>
+  </${tag}>`;
+}
