@@ -17,7 +17,7 @@ Custo zero: GitHub Pages, Google Apps Script e plano grátis (sem cartão) de um
 | Logos das companhias | Imagens públicas, carregadas no aparelho (`logos.js`) | Google, Kiwi.com e Aviasales, nessa ordem; se nenhuma tiver, fica o selo na cor da companhia. Nenhum logo fica no repositório. |
 | Clima no destino | Open-Meteo, chamado do aparelho (`clima.js`) | Previsão dia a dia quando faltam até 16 dias; antes disso, o clima típico dos mesmos dias nos 3 anos anteriores. Só a coordenada da cidade e as datas saem do aparelho. |
 | Família acompanhando | Apps Script `GET ?acomp=<token>` + página `acompanhar.html` (`Acompanhar.gs`) | Link por viagem, sem login: número do voo, horários, situação, portão, esteira e o avião no mapa. Sem nomes nem localizador. Vence 2 dias depois da volta; dá para desativar. |
-| Backup | Apps Script, no monitor, uma vez por semana (`Backup.gs`) | Copia as abas Voos e Avisos para a planilha "Meus Voos — backup" no Drive do dono e guarda 8 semanas. Usa só a permissão de planilhas que o script já tem. |
+| Backup | Apps Script, no monitor, uma vez por mês (`Backup.gs`) | Copia as abas Voos e Avisos para a planilha "Meus Voos — backup" no Drive do dono e guarda 12 cópias (um ano). Usa só a permissão de planilhas que o script já tem. |
 | API | Google Apps Script (`api/`) | Login Google, lista de acesso, lê e grava a planilha. |
 | Dados | Google Sheets (privado) | Abas Voos, Avisos e Auditoria. |
 | Monitor | Apps Script, gatilho de hora em hora | Consulta a API de voos no ritmo certo e avisa quando muda algo. |

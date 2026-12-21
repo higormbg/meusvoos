@@ -24,7 +24,7 @@ flowchart LR
   Logos["Logos: Google, Kiwi.com, Aviasales"]
   Clima["Clima: Open-Meteo"]
   Familia["Família: página acompanhar.html"]
-  Backup[("Planilha de backup (8 semanas)")]
+  Backup[("Planilha de backup (12 meses)")]
 
   Repo -- "publica (Actions)" --> Pages
   Repo -- "publica a API (clasp)" --> API
@@ -40,7 +40,7 @@ flowchart LR
   Logos -- "logo pelo código da companhia" --> iPhone
   Clima -- "previsão pela coordenada do destino" --> iPhone
   Familia -- "GET ?acomp=token (só os trechos da viagem)" --> API
-  API -- "cópia semanal" --> Backup
+  API -- "cópia mensal" --> Backup
 ```
 
 O globo das telas é pintado no próprio aparelho com as fotos da NASA (dia e noite) que vêm com o app. O mapa grande baixa a biblioteca MapLibre do próprio site na primeira vez e só pede aos servidores de mapa os pedaços que aparecem na tela; nada dos voos sai do aparelho.

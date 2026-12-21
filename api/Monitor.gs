@@ -579,8 +579,8 @@ function monitorar() {
       + (erros.length ? '. Erro: ' + erros[0] : '');
   registrarSync_('monitor', !parou && !erros.length, msg, consultados > 0 || avisos.length > 0);
   if (avisos.length) notificar_(avisos);
-  // Uma vez por semana, cópia da planilha (Backup.gs). Erro aqui não atrapalha o monitor.
-  try { backupSemanal_(false); } catch (e) { console.warn('Backup: ' + e.message); }
+  // Uma vez por mês, cópia da planilha (Backup.gs). Erro aqui não atrapalha o monitor.
+  try { backupMensal_(false); } catch (e) { console.warn('Backup: ' + e.message); }
 }
 
 /** Grava os avisos, manda um e-mail com todos e uma notificação (sem conteúdo) aos aparelhos. */

@@ -67,6 +67,6 @@ O registro (`SYNC_*` e `SYNC_LOG` nas propriedades do script) guarda só data, s
 
 ## Backup
 
-- Uma vez por semana, o monitor copia as abas Voos e Avisos para a planilha "Meus Voos — backup", criada pelo próprio script no Drive do dono (privada como a principal). Guarda as últimas 8 semanas.
+- Uma vez por mês, o monitor copia as abas Voos e Avisos para a planilha "Meus Voos — backup", criada pelo próprio script no Drive do dono (privada como a principal). Guarda as últimas 12 cópias.
 - Não pede permissão nova: usa só o acesso a planilhas que o script já tinha.
 - O link do backup aparece só no app, para quem entrou.

@@ -603,7 +603,7 @@ test('acompanhar: link da viagem mostra só o necessário; expira, desativa e n�
   assert.throws(() => ctx.handleAcompLink_({ ids: ['nao-existe'] }, 'a@b.com'), /não encontrada/);
 });
 
-test('backup: copia Voos e Avisos uma vez por semana e guarda só as últimas 8 semanas', () => {
+test('backup: copia Voos e Avisos uma vez por mês e guarda só as últimas 12 cópias', () => {
   const { ctx, props } = ambiente([]);
   ctx.gravarVoo_({ id: 'b1', voo: 'LA 9120', data: '2030-06-12', origem: 'GRU', destino: 'FCO', status: 'programado' });
   ctx.registrarAvisos_([{ voo: 'LA 9120', tipo: 'portao', mensagem: 'portão B12' }]);
@@ -625,19 +625,19 @@ test('backup: copia Voos e Avisos uma vez por semana e guarda só as últimas 8 
   const abrir = ctx.SpreadsheetApp.openById;
   ctx.SpreadsheetApp.openById = (id) => (id === 'BK' ? bk : abrir(id));
   const t0 = Date.parse('2030-01-06T12:00:00Z');
-  const r = ctx.backupSemanal_(false, t0);
+  const r = ctx.backupMensal_(false, t0);
   assert.deepEqual(JSON.parse(JSON.stringify(r)), { dia: '2030-01-06', voos: 1 });
   assert.deepEqual(abasBk.map((a) => a.nome).sort(), ['Avisos 2030-01-06', 'Voos 2030-01-06']);
   assert.equal(props.BACKUP_ID, 'BK');
-  assert.equal(ctx.backupSemanal_(false, t0 + 3 * 86400e3), null, 'menos de uma semana: não copia');
-  for (let s = 1; s <= 10; s++) ctx.backupSemanal_(false, t0 + s * 7 * 86400e3);
+  assert.equal(ctx.backupMensal_(false, t0 + 20 * 86400e3), null, 'menos de um mês: não copia');
+  for (let s = 1; s <= 14; s++) ctx.backupMensal_(false, t0 + s * 30 * 86400e3);
   assert.equal(criadas, 1, 'usa sempre a mesma planilha de backup');
   const voos = abasBk.map((a) => a.nome).filter((n) => n.startsWith('Voos ')).sort();
-  assert.equal(voos.length, 8);
-  assert.equal(voos[0], 'Voos 2030-01-27');
-  assert.equal(voos[7], 'Voos 2030-03-17');
-  assert.match(ctx.statusSync_().rotinas.backup.m, /cópia de 2030-03-17/);
+  assert.equal(voos.length, 12);
+  assert.equal(voos[0], 'Voos 2030-04-06');
+  assert.equal(voos[11], 'Voos 2031-03-02');
+  assert.match(ctx.statusSync_().rotinas.backup.m, /cópia de 2031-03-02/);
   props.BACKUP = '0';
-  assert.equal(ctx.backupSemanal_(true, t0 + 100 * 86400e3), null, 'BACKUP=0 desliga');
+  assert.equal(ctx.backupMensal_(true, t0 + 100 * 86400e3), null, 'BACKUP=0 desliga');
   assert.equal(ctx.infoBackup_().url, 'https://docs.google.com/spreadsheets/d/BK/edit');
 });

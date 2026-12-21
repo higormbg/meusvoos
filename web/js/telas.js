@@ -1032,10 +1032,10 @@ function acompMaisHtml(d) {
 function backupHtml(b) {
   if (!b) return '';
   return `<section class="bloco"><h2>Backup da planilha</h2>
-    <p class="muted">${b.ligado === false ? 'Desligado (propriedade BACKUP=0 no Apps Script).' : `Toda semana o app copia as abas Voos e Avisos para a planilha <b>Meus Voos — backup</b>, no seu Drive, e guarda as últimas ${esc(b.semanas || 8)} semanas.`}</p>
+    <p class="muted">${b.ligado === false ? 'Desligado (propriedade BACKUP=0 no Apps Script).' : `Todo mês o app copia as abas Voos e Avisos para a planilha <b>Meus Voos — backup</b>, no seu Drive, e guarda as últimas ${esc(b.copias || 12)} cópias (um ano).`}</p>
     <p>${b.ultimo ? `Último backup: <b>${esc(quandoTxt(b.ultimo))}</b>` : 'Ainda sem backup: o primeiro sai na próxima rodada do monitor (até 1 h).'}</p>
     <div class="acoes">${b.url ? `<a class="btn" href="${esc(b.url)}" target="_blank" rel="noopener">${icon('list')} Abrir o backup</a>` : ''}<button class="btn" data-action="backup-agora">${icon('refresh')} Fazer agora</button></div>
-    <p class="fine muted">Para restaurar: abra a aba da semana no backup, copie as linhas e cole na aba Voos da planilha principal.</p>
+    <p class="fine muted">Para restaurar: abra a aba da data no backup, copie as linhas e cole na aba Voos da planilha principal.</p>
   </section>`;
 }
 
@@ -1047,7 +1047,7 @@ const ROTINAS = [
   { id: 'push', nome: 'Aviso no celular' },
   { id: 'agenda', nome: 'Agenda (calendário)' },
   { id: 'relogio', nome: 'Apple Watch (Atalhos)' },
-  { id: 'backup', nome: 'Backup semanal da planilha', parado: 8 * 24 },
+  { id: 'backup', nome: 'Backup mensal da planilha', parado: 32 * 24 },
   { id: 'acompanhar', nome: 'Link da família (aberto)' },
 ];
 

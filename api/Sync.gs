@@ -4,7 +4,7 @@
  * (consultou, cadastrou, avisou) ou deu erro, uma linha no histórico (SYNC_LOG, últimas ~60).
  * Rotinas: monitor (API de voos + lembretes), gmail (e-mails de alteração), reservas (cadastro
  * pelo e-mail), email (aviso por e-mail), push (aviso no celular), agenda (leitura do calendário),
- * relogio (Apple Watch pelo app Atalhos), backup (cópia semanal da planilha) e acompanhar
+ * relogio (Apple Watch pelo app Atalhos), backup (cópia mensal da planilha) e acompanhar
  * (link público de acompanhamento aberto).
  * Guarda só contagens e mensagens de erro, nunca dados de voo nem de e-mail.
  */
