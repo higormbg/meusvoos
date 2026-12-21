@@ -113,6 +113,10 @@ body.is-login .tabbar, body.is-login .topbar { display: none; }
 .login-logo img { border-radius: var(--s6); box-shadow: 0 12px 40px rgba(0, 0, 0, .35); }
 .login h1 { font-size: var(--t-display); font-weight: 800; letter-spacing: -0.02em; }
 .login p { margin: 0; max-width: 30ch; }
+/* Botão do Google: o oficial vem num iframe. Se o navegador mostrar o botão reserva (sem iframe),
+   estas regras impedem o "G" gigante e o texto duplicado. */
+#gsi { min-height: 44px; max-width: 100%; display: grid; justify-items: center; }
+#gsi svg, #gsi img { width: 18px; height: 18px; }
 
 /* ---------- Seções ---------- */
 .bloco { margin: 22px 0; }
@@ -449,6 +453,8 @@ main > .btn-pri:last-child, #view > .btn-pri:last-child { width: 100%; margin: v
 .lista-simples li { display: flex; justify-content: space-between; align-items: center; gap: var(--s3); padding: 10px 0; border-top: 1px solid var(--border); }
 .lista-simples li > span:first-child { display: flex; flex-direction: column; }
 .acoes-linha { display: flex; gap: var(--s3); }
+.seg-lista li { align-items: flex-start; }
+.seg-lista li > span:last-child { white-space: nowrap; }
 .link-perigo { color: var(--bad); }
 
 /* ---------- Página pública de acompanhamento (acompanhar.html) ---------- */

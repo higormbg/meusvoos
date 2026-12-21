@@ -3,7 +3,7 @@
 // sessão assinada, mesmo esquema do Minhas Despesas). O app guarda a última lista no aparelho
 // (só com sessão válida) para abrir rápido; quem decide acesso é sempre a API.
 
-import { CONFIG } from './config.js?v=1.3.0';
+import { CONFIG } from './config.js?v=1.4.0';
 
 const SESSION_KEY = 'mv_session';
 const CACHE_KEY = 'mv_cache';
@@ -71,6 +71,16 @@ function idNovo() {
 /** Endereço da página pública de acompanhamento (o token vai depois do #: não chega ao GitHub). */
 export const urlAcomp = (token) => `${new URL('acompanhar.html', location.href).href.split('#')[0]}#t=${encodeURIComponent(token)}`;
 
+/** Resumo curto do aparelho ("iPhone · Safari"), sem identificar a pessoa. */
+export function aparelho(ua = navigator.userAgent, instalado = globalThis.matchMedia?.('(display-mode: standalone)')?.matches) {
+  const so = /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Android/.test(ua) ? 'Android'
+    : /Windows/.test(ua) ? 'Windows' : /Mac OS X|Macintosh/.test(ua) ? 'Mac' : /Linux/.test(ua) ? 'Linux' : 'outro sistema';
+  const nav = /WhatsApp/.test(ua) ? 'WhatsApp' : /Instagram/.test(ua) ? 'Instagram' : /FBAN|FBAV/.test(ua) ? 'Facebook'
+    : /EdgA?\/|EdgiOS/.test(ua) ? 'Edge' : /SamsungBrowser/.test(ua) ? 'Samsung Internet' : /FxiOS|Firefox\//.test(ua) ? 'Firefox'
+      : /CriOS|Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : 'navegador';
+  return `${so} · ${nav}${instalado ? ' (app instalado)' : ''}`;
+}
+
 export const api = {
   mode: CONFIG.MODE,
   onChange(fn) { ouvintes.add(fn); return () => ouvintes.delete(fn); },
@@ -78,7 +88,8 @@ export const api = {
 
   async loginDemo() { demoLogado = true; },
   async loginWithGoogle(idToken) {
-    const r = await request('auth.login', { idToken });
+    // O aparelho só aparece no e-mail de alerta se a conta não tiver acesso.
+    const r = await request('auth.login', { idToken, aparelho: aparelho() });
     gravar(SESSION_KEY, r.session);
     return r;
   },
@@ -93,7 +104,7 @@ export const api = {
     if (DEMO) {
       if (!demo) {
         // Os voos fictícios só são baixados na demonstração.
-        const { vooDemo, avisosDemo } = await import('./demo.js?v=1.3.0');
+        const { vooDemo, avisosDemo } = await import('./demo.js?v=1.4.0');
         demo = { voos: vooDemo(), avisos: avisosDemo(), uso: { unidades: 12, limite: 95, rotulo: 'consultas', fornecedor: 'demo' } };
       }
       return demo;
@@ -173,6 +184,10 @@ export const api = {
     const r = await request('acomp.desligar', { token });
     await this.listar({ forcar: true });
     return r;
+  },
+  async segurancaTeste() {
+    if (DEMO) throw erro('DEMO', 'Indisponível na demonstração.');
+    return request('seguranca.teste', {});
   },
   async backupAgora() {
     if (DEMO) throw erro('DEMO', 'Indisponível na demonstração.');

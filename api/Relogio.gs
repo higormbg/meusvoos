@@ -36,7 +36,10 @@ function relogioGet_(token, q) {
   rateLimit_('relogio', 30);
   var p = PropertiesService.getScriptProperties();
   var certo = p.getProperty('RELOGIO_TOKEN');
-  if (!certo || !mesmoToken_(token, certo)) return ContentService.createTextOutput('Not found').setMimeType(ContentService.MimeType.TEXT);
+  if (!certo || !mesmoToken_(token, certo)) {
+    suspeita_('link', 'relogio');
+    return ContentService.createTextOutput('Not found').setMimeType(ContentService.MimeType.TEXT);
+  }
   var agora = Date.now();
   if (q === 'menu' || !q) {
     var voos = lerVoos_();

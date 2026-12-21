@@ -2,20 +2,20 @@
 // Cada tela devolve { html, depois(raiz) }: o HTML é montado de uma vez e "depois" liga o que
 // precisa de JavaScript (globo, larguras das barras, campos com sugestão).
 
-import { CONFIG } from './config.js?v=1.3.0';
-import { api } from './api.js?v=1.3.0';
-import { esc, icon, dataCurta, diaSemana, duracao, num, toast } from './ui.js?v=1.3.0';
+import { CONFIG } from './config.js?v=1.4.0';
+import { api } from './api.js?v=1.4.0';
+import { esc, icon, dataCurta, diaSemana, duracao, num, toast } from './ui.js?v=1.4.0';
 import {
   aero, buscarAeroportos, enriquecer, ordenarPorData, viagens, diasAte, estatisticas, paraGlobo, partesVoo,
   nomeAeronave, nomePais, STATUS, utcDe, dicaVoo, conexao, cidadeCasa, agruparViagens, ordenarTrechos,
   fusoTxt, difFuso, continente, offsetMin, pessoasDe, quemTxt, viajantes, CIAS,
-} from './dados.js?v=1.3.0';
-import { criarGlobo } from './globo.js?v=1.3.0';
-import { logoCia } from './logos.js?v=1.3.0';
-import { abrirMapa, MODOS_MAPA } from './mapa.js?v=1.3.0';
-import { pill, badge, horaEm, difTxt, cartaoTrecho, relogioAoVivo, aviaoDe } from './cartao.js?v=1.3.0';
-import { estadias, ligarClima } from './clima.js?v=1.3.0';
-import { silhueta, statsAeronaves, paisMatricula } from './aeronaves.js?v=1.3.0';
+} from './dados.js?v=1.4.0';
+import { criarGlobo } from './globo.js?v=1.4.0';
+import { logoCia } from './logos.js?v=1.4.0';
+import { abrirMapa, MODOS_MAPA } from './mapa.js?v=1.4.0';
+import { pill, badge, horaEm, difTxt, cartaoTrecho, relogioAoVivo, aviaoDe } from './cartao.js?v=1.4.0';
+import { estadias, ligarClima } from './clima.js?v=1.4.0';
+import { silhueta, statsAeronaves, paisMatricula } from './aeronaves.js?v=1.4.0';
 
 /** As estatísticas agrupam pela companhia (nome); o logo precisa do código IATA. */
 const logoNome = (nome, tam = 'peq') => logoCia(Object.keys(CIAS).find((c) => CIAS[c] === nome) || nome, tam);
@@ -1023,6 +1023,7 @@ export async function telaMais() {
       </section>
       ${api.mode === 'live' ? acompMaisHtml(d) : ''}
       ${api.mode === 'live' ? backupHtml(d.backup) : ''}
+      ${api.mode === 'live' ? segurancaHtml(d.seguranca) : ''}
       <section class="bloco"><h2>Apple Watch</h2>
         <p class="muted">Pelo app Atalhos, sem instalar nada: no relógio, um menu com Próximo voo, Viagem e Avisos, e um atalho que consulta o voo na hora. Funciona pela Siri ("Meu voo", "Consultar voo") e como complicação no mostrador.</p>
         <div class="acoes"><button class="btn btn-pri" data-action="relogio-copiar" data-qual="menu">${icon('copy')} Copiar menu</button><button class="btn" data-action="relogio-copiar" data-qual="consultar">${icon('copy')} Copiar consulta</button></div>
@@ -1094,6 +1095,17 @@ function backupHtml(b) {
     <p>${b.ultimo ? `Último backup: <b>${esc(quandoTxt(b.ultimo))}</b>` : 'Ainda sem backup: o primeiro sai na próxima rodada do monitor (até 1 h).'}</p>
     <div class="acoes">${b.url ? `<a class="btn" href="${esc(b.url)}" target="_blank" rel="noopener">${icon('list')} Abrir o backup</a>` : ''}<button class="btn" data-action="backup-agora">${icon('refresh')} Fazer agora</button></div>
     <p class="fine muted">Para restaurar: abra a aba da data no backup, copie as linhas e cole na aba Voos da planilha principal.</p>
+  </section>`;
+}
+
+function segurancaHtml(sg) {
+  if (!sg) return '';
+  const ev = sg.eventos || [];
+  return `<section class="bloco"><h2>Segurança</h2>
+    <p class="muted">${sg.ligado === false ? 'Alertas por e-mail desligados (propriedade SEGURANCA_ALERTAS=0).' : `Alertas por e-mail para <b>${esc(sg.para || 'o dono')}</b> quando uma conta sem acesso tenta entrar, ou quando alguém insiste com sessão falsa ou endereço secreto errado.`}</p>
+    ${ev.length ? `<ul class="lista-simples seg-lista">${ev.slice(0, 8).map((x) => `<li><span><b>${esc(x.nome)}</b>${x.detalhe ? `<span class="fine muted">${esc(x.detalhe)}</span>` : ''}</span><span class="fine muted">${esc(quandoTxt(x.quando))}</span></li>`).join('')}</ul>` : '<p>Nenhuma tentativa suspeita registrada.</p>'}
+    <div class="acoes"><button class="btn" data-action="seguranca-teste">${icon('mail')} Mandar e-mail de teste</button></div>
+    <p class="fine muted">Senha errada do Google não chega até o app: quem confere a senha é o Google, que manda o próprio alerta no Gmail. Mantenha a verificação em duas etapas ligada.</p>
   </section>`;
 }
 

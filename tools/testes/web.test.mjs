@@ -201,3 +201,24 @@ test('Seus aviões: família, fabricante, país da matrícula e contagens', asyn
   assert.match(silhueta('B77W'), /^<svg class="silhueta/);
   assert.ok(!/style=/.test(silhueta('A320', { cheio: true })), 'sem estilo inline (CSP)');
 });
+
+test('Login: o Google precisa da origem (sem no-referrer no app); a página pública continua sem', () => {
+  const app = readFileSync(new URL('index.html', raiz), 'utf8');
+  const pub = readFileSync(new URL('acompanhar.html', raiz), 'utf8');
+  assert.match(app, /<meta name="referrer" content="strict-origin-when-cross-origin">/);
+  assert.doesNotMatch(app, /no-referrer/);
+  assert.match(pub, /<meta name="referrer" content="no-referrer">/);
+});
+
+test('Segurança: resumo do aparelho no login e nomes do mapa em português', async () => {
+  const { aparelho } = await import(new URL('js/api.js', raiz));
+  assert.equal(aparelho('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1', false), 'iPhone · Safari');
+  assert.equal(aparelho('Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36', false), 'Android · Chrome');
+  assert.equal(aparelho('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36 Edg/131.0', false), 'Windows · Edge');
+  assert.equal(aparelho('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148', true), 'iPhone · navegador (app instalado)');
+  const { emPortugues } = await import(new URL('js/mapa.js', raiz));
+  const tf = ['case', ['has', 'name:nonlatin'], ['concat', ['get', 'name:latin'], '\n', ['get', 'name:nonlatin']], ['coalesce', ['get', 'name_en'], ['get', 'name']]];
+  const st = emPortugues({ layers: [{ id: 'label_country_1', layout: { 'text-field': tf } }, { id: 'shield', layout: { 'text-field': ['to-string', ['get', 'ref']] } }, { id: 'agua', paint: {} }] });
+  assert.deepEqual(st.layers[0].layout['text-field'], ['coalesce', ['get', 'name:pt'], tf]);
+  assert.deepEqual(st.layers[1].layout['text-field'], ['to-string', ['get', 'ref']], 'número de rodovia fica como está');
+});

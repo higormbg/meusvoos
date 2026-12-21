@@ -3,18 +3,19 @@
 // só a API do Apps Script recebe o token, e ela devolve apenas os trechos daquela viagem, sem
 // nomes, localizador, assento ou anotações (api/Acompanhar.gs). Atualiza sozinha a cada 5 min.
 
-import { CONFIG } from './config.js?v=1.3.0';
-import { esc, icon, diaSemana, dataCurta, duracao } from './ui.js?v=1.3.0';
-import { carregarAeroportos, enriquecer, paraGlobo } from './dados.js?v=1.3.0';
-import { cartaoTrecho, horaEm, relogioAoVivo, aviaoDe } from './cartao.js?v=1.3.0';
-import { criarGlobo } from './globo.js?v=1.3.0';
-import { ligarLogos } from './logos.js?v=1.3.0';
+import { CONFIG } from './config.js?v=1.4.0';
+import { esc, icon, diaSemana, dataCurta, duracao } from './ui.js?v=1.4.0';
+import { carregarAeroportos, enriquecer, paraGlobo } from './dados.js?v=1.4.0';
+import { cartaoTrecho, horaEm, relogioAoVivo, aviaoDe } from './cartao.js?v=1.4.0';
+import { criarGlobo } from './globo.js?v=1.4.0';
+import { ligarLogos } from './logos.js?v=1.4.0';
 
 const view = document.getElementById('view');
 const token = new URLSearchParams(location.hash.slice(1)).get('t') || '';
 let globo = null;
 let relogio = null;
 let ultima = 0;
+let parado = false;
 
 const aviso = (titulo, texto) => {
   view.innerHTML = `<div class="vazio">${icon('plane', 'ico ico-xl')}<h1>${esc(titulo)}</h1><p class="muted">${esc(texto)}</p></div>`;
@@ -53,7 +54,12 @@ async function carregar() {
     if (!ultima) aviso('Sem conexão', 'Não deu para buscar os voos agora. Tente de novo em instantes.');
     return;
   }
-  if (!r || !r.ok) { aviso('Link indisponível', (r && r.message) || 'Este link expirou ou foi desativado.'); return; }
+  if (!r || !r.ok) {
+    // Link expirado ou desativado: para de perguntar (cada tentativa errada conta no alerta de segurança).
+    if (r && r.error === 'NOT_FOUND') parado = true;
+    aviso('Link indisponível', (r && r.message) || 'Este link expirou ou foi desativado.');
+    return;
+  }
   await carregarAeroportos();
   const trechos = r.result.trechos.map((t) => enriquecer(t)).filter((t) => t.o && t.d)
     .sort((a, b) => (a.depUtc || 0) - (b.depUtc || 0));
@@ -83,5 +89,5 @@ async function carregar() {
 
 ligarLogos();
 carregar();
-setInterval(() => { if (!document.hidden) carregar(); }, 5 * 60000);
-document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - ultima > 2 * 60000) carregar(); });
+setInterval(() => { if (!document.hidden && !parado) carregar(); }, 5 * 60000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && !parado && Date.now() - ultima > 2 * 60000) carregar(); });

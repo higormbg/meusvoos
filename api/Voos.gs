@@ -193,6 +193,7 @@ function handleListar_() {
     sync: statusSync_(),
     cota: (function () { try { return previsaoCota_(lerVoos_(), Date.now()); } catch (e) { return []; } })(),
     backup: infoBackup_(),
+    seguranca: infoSeguranca_(),
     acomp: listaAcomp_(),
   };
 }

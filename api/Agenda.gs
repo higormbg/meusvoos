@@ -36,6 +36,7 @@ function agendaGet_(token) {
   rateLimit_('cal', 60);
   var certo = PropertiesService.getScriptProperties().getProperty('CAL_TOKEN');
   if (!certo || !mesmoToken_(token, certo)) {
+    suspeita_('link', 'agenda');
     return ContentService.createTextOutput('Not found').setMimeType(ContentService.MimeType.TEXT);
   }
   var voos = lerVoos_();

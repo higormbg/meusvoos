@@ -95,6 +95,7 @@ function acompanharGet_(token, agora) {
   var m = lerAcomp_(p, agora);
   var achado = null;
   Object.keys(m).forEach(function (k) { if (mesmoToken_(k, token)) achado = m[k]; });
+  if (!achado) suspeita_('link', 'familia');
   if (!achado) return json_({ ok: false, error: 'NOT_FOUND', message: 'Este link expirou ou foi desativado.' });
   var trechos = lerVoos_().filter(function (v) { return achado.ids.indexOf(v.id) >= 0; })
     .sort(function (a, b) { return (partidaMs_(a) || 0) - (partidaMs_(b) || 0); })

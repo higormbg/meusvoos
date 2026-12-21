@@ -7,9 +7,10 @@
  * ADB_VIA, LIMITE_aviationstack, LIMITE_aerodatabox, GMAIL_MONITOR (0 desliga todo o Gmail),
  * GMAIL_IMPORTAR (0 desliga só o cadastro pelo e-mail), LEMBRETES (0 desliga check-in e saída),
  * SAIDA_NACIONAL e SAIDA_INTERNACIONAL (horas antes do voo para o lembrete de saída: 3 e 4),
- * BACKUP (0 desliga o backup mensal; Backup.gs).
+ * BACKUP (0 desliga o backup mensal; Backup.gs), SEGURANCA_ALERTAS (0 desliga os e-mails de segurança;
+ * Seguranca.gs).
  * Gravadas pelo próprio script: BACKUP_ID e BACKUP_ULTIMO (backup), ACOMP (links de acompanhamento),
- * CAL_TOKEN, RELOGIO_TOKEN, SYNC_* e outras de controle.
+ * CAL_TOKEN, RELOGIO_TOKEN, SEG_LOG e SEG_DIA (alertas de segurança), SYNC_* e outras de controle.
  */
 
 function configurar() {

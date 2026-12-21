@@ -641,3 +641,80 @@ test('backup: copia Voos e Avisos uma vez por mês e guarda só as últimas 12 c
   assert.equal(ctx.backupMensal_(true, t0 + 100 * 86400e3), null, 'BACKUP=0 desliga');
   assert.equal(ctx.infoBackup_().url, 'https://docs.google.com/spreadsheets/d/BK/edit');
 });
+
+test('segurança: alerta de conta sem acesso, tentativas repetidas, teto diário e teste', () => {
+  const { ctx, props, enviados } = ambiente([]);
+  // Cache de verdade (o padrão do ambiente não guarda nada).
+  const mem = new Map();
+  ctx.CacheService.getScriptCache = () => ({ get: (k) => (mem.has(k) ? mem.get(k) : null), put: (k, v) => { mem.set(k, String(v)); } });
+  props.SESSION_SECRET = 'segredo-de-teste';
+  props.SESSION_VERSION = '1';
+  ctx.Utilities.computeHmacSha256Signature = (v, k) => [...cripto.createHmac('sha256', k).update(v).digest()].map((b) => (b > 127 ? b - 256 : b));
+  ctx.Utilities.base64DecodeWebSafe = (s) => [...Buffer.from(s, 'base64url')];
+  ctx.Utilities.newBlob = (b) => ({ getDataAsString: () => Buffer.from(b.map((x) => x & 255)).toString('utf8') });
+  const t = Date.parse('2030-01-01T12:00:00Z');
+
+  // Conta sem acesso: e-mail na hora, com aparelho; a mesma conta não repete na hora seguinte.
+  ctx.alertDeniedLogin_({ email: 'estranho@exemplo.com', nome: 'Fulano', aparelho: 'Android · Chrome' }, t);
+  ctx.alertDeniedLogin_({ email: 'estranho@exemplo.com' }, t + 60e3);
+  assert.equal(enviados.length, 1);
+  assert.equal(enviados[0].to, 'a@b.com');
+  assert.match(enviados[0].subject, /acesso negada/);
+  assert.match(enviados[0].body, /estranho@exemplo\.com/);
+  assert.match(enviados[0].body, /Nome na conta: Fulano/);
+  assert.match(enviados[0].body, /Android · Chrome/);
+  assert.match(enviados[0].body, /Senha errada do Google/);
+
+  // Sessão adulterada: só avisa ao chegar em 5 na janela de 10 min, e uma vez só.
+  const post = (session) => JSON.parse(ctx.doPost({ postData: { contents: JSON.stringify({ action: 'voos.listar', session }) } }).texto);
+  for (let i = 0; i < 4; i++) assert.equal(post(i % 2 ? 'malformada' : 'eyJ4IjoxfQ.assinatura-falsa').error, 'UNAUTHENTICATED');
+  assert.equal(enviados.length, 1, 'abaixo do limite: sem e-mail');
+  post('eyJ4IjoxfQ.assinatura-falsa');
+  assert.equal(enviados.length, 2);
+  assert.match(enviados[1].subject, /sessão inválida/);
+  assert.match(enviados[1].body, /revogarSessoes/);
+  for (let i = 0; i < 6; i++) post('x.y');
+  assert.equal(enviados.length, 2, 'não repete o alerta');
+  // Sem sessão nenhuma não conta (é só o app sem login).
+  assert.equal(post('').error, 'UNAUTHENTICATED');
+
+  // Endereço secreto errado: 20 tentativas na agenda viram um alerta que diz onde.
+  props.CAL_TOKEN = 'c'.repeat(32);
+  for (let i = 0; i < 19; i++) ctx.doGet({ parameter: { cal: 'errado' + i } });
+  assert.equal(enviados.length, 2);
+  ctx.doGet({ parameter: { cal: 'errado' } });
+  assert.equal(enviados.length, 3);
+  assert.match(enviados[2].body, /agenda/);
+  assert.equal(ctx.doGet({ parameter: { cal: 'c'.repeat(32) } }).tipo, 'ical', 'o endereço certo continua funcionando');
+
+  // O que aparece no app: e-mail mascarado e os eventos, do mais novo para o mais velho.
+  const info = ctx.infoSeguranca_();
+  assert.equal(info.para, 'a•••@b.com');
+  assert.deepEqual(info.eventos.map((e) => e.tipo), ['link', 'credencial', 'negado']);
+  assert.match(info.eventos[0].detalhe, /agenda/);
+  assert.ok(!JSON.stringify(info).includes('segredo'), 'nada de segredo na resposta');
+
+  // Teste pedido no app; o segundo em seguida é recusado.
+  assert.equal(ctx.handleSegurancaTeste_({}, 'a@b.com').ok, true);
+  assert.equal(enviados.length, 4);
+  assert.throws(() => ctx.handleSegurancaTeste_({}, 'a@b.com'), /10 minutos/);
+
+  // Teto diário de e-mails de segurança (para não gastar a cota dos avisos de voo).
+  const hoje = ctx.Utilities.formatDate(new Date(), 'America/Sao_Paulo', 'yyyy-MM-dd');
+  props.SEG_DIA = JSON.stringify({ dia: hoje, n: 8 });
+  ctx.alertDeniedLogin_({ email: 'outro@exemplo.com' });
+  assert.equal(enviados.length, 4);
+  assert.equal(ctx.infoSeguranca_().eventos[0].tipo, 'negado', 'registra mesmo sem mandar e-mail');
+  // Desligado: registra, mas não manda.
+  props.SEG_DIA = '{}';
+  props.SEGURANCA_ALERTAS = '0';
+  ctx.alertDeniedLogin_({ email: 'mais@exemplo.com' });
+  assert.equal(enviados.length, 4);
+  assert.equal(ctx.infoSeguranca_().ligado, false);
+
+  // revogarSessoes derruba as sessões existentes.
+  const sessao = ctx.issueSession_('a@b.com');
+  assert.equal(ctx.verifySession_(sessao).email, 'a@b.com');
+  ctx.revogarSessoes();
+  assert.throws(() => ctx.verifySession_(sessao), /revogada/);
+});

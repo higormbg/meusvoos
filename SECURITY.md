@@ -17,12 +17,19 @@ Mesmo modelo do Minhas Despesas: o repositório é público e nenhuma decisão d
 - Login com ID token do Google validado no `tokeninfo` (audiência, emissor, validade, e-mail verificado, lista `ALLOWED_EMAILS`), depois sessão própria HMAC de 7 dias, revalidando a lista a cada chamada.
 - Toda escrita valida os campos no servidor, usa `LockService` e é registrada na aba Auditoria.
 - Limite de requisições por usuário (`CacheService`).
+- Alertas por e-mail (`Seguranca.gs`), para `ALERT_EMAIL` ou o primeiro da lista de acesso:
+  - conta Google fora da lista tentou entrar: na hora, com conta, nome e aparelho (o aparelho é o que o navegador informa, como "iPhone · Safari"); no máximo 1 por hora para a mesma conta;
+  - sessão adulterada ou login inválido 5 vezes em 10 minutos;
+  - endereço secreto errado (agenda, relógio ou link da família) 20 vezes em 10 minutos.
+  A contagem fica no `CacheService`; só o alerta grava (Auditoria e `SEG_LOG`, últimos 15) e há teto de 8 e-mails de segurança por dia, para não gastar a cota do Gmail dos avisos de voo. `SEGURANCA_ALERTAS=0` desliga os e-mails. A função `revogarSessoes` (no editor) derruba todas as sessões.
+- Senha errada do Google nunca chega até o app: a senha é conferida pelo Google, que manda os próprios alertas de segurança. Por isso a verificação em duas etapas da conta Google é a proteção principal.
 - A chave da API de voos só é usada no servidor; o app nunca a vê.
 - Requisições acima de 64 KB ou fora do formato são recusadas antes de qualquer processamento.
 - Texto que começa com `=`, `+`, `-` ou `@` é gravado na planilha como texto, nunca como fórmula (dados da API de voos e de e-mails podem trazer qualquer coisa).
 
 ## App (navegador)
 
+- Política de referência `strict-origin-when-cross-origin`: outros sites só recebem a origem (`https://higormbg.github.io`), nunca o caminho. O login do Google precisa dessa origem; com `no-referrer` o botão oficial não carrega. A página pública da família continua com `no-referrer`.
 - CSP em meta tag: scripts só do próprio site e do login Google; sem estilos inline; conexões só com a API do Apps Script, o Google e os dois servidores de mapa (`tiles.openfreemap.org`, `tiles.maps.eox.at`). Imagens também dos três serviços de logos (`*.gstatic.com`, `images.kiwi.com`, `pics.avs.io`). Um teste confere a CSP a cada publicação.
 - O clima vem do Open-Meteo, chamado direto do aparelho: só vão a coordenada da cidade de destino e as datas.
 - O mapa grande usa a biblioteca MapLibre hospedada no próprio site, na versão própria para CSP (sem `eval` e sem worker em `blob:`). Os servidores de mapa e de logos só recebem pedidos de imagens (pedaços do mapa na tela e o código da companhia, como `LA`); nenhum voo, data, nome ou e-mail é enviado. O link "Abrir no app Mapas" leva só a coordenada do aeroporto.

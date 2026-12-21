@@ -7,8 +7,8 @@
 // Nada dos voos sai do aparelho: os servidores de mapa só recebem os pedaços (tiles) que aparecem
 // na tela, como em qualquer mapa.
 
-import { pontoSubsolar } from './sol.js?v=1.3.0';
-import { carregarTerra, texturaNoite } from './globo.js?v=1.3.0';
+import { pontoSubsolar } from './sol.js?v=1.4.0';
+import { carregarTerra, texturaNoite } from './globo.js?v=1.4.0';
 
 const MLV = '5.24.2';
 const BASE = 'vendor/maplibre/';
@@ -189,6 +189,15 @@ async function estiloRuas() {
   const st = await res.json();
   st.projection = { type: 'globe' };
   st.sky = CEU;
+  return emPortugues(st);
+}
+
+/** Nomes do mapa em português quando o OpenStreetMap tem (name:pt); senão, o nome original. */
+export function emPortugues(st) {
+  for (const l of st.layers || []) {
+    const tf = l.layout && l.layout['text-field'];
+    if (Array.isArray(tf) && JSON.stringify(tf).includes('"name')) l.layout['text-field'] = ['coalesce', ['get', 'name:pt'], tf];
+  }
   return st;
 }
 

@@ -16,7 +16,8 @@ function handlers_() {
       try {
         email = verifyGoogleIdToken_(params.idToken);
       } catch (e) {
-        if (e && e.code === 'FORBIDDEN') alertDeniedLogin_(e.email);
+        if (e && e.suspeita) suspeita_('credencial');
+        if (e && e.code === 'FORBIDDEN') alertDeniedLogin_({ email: e.email, nome: e.nome, aparelho: params.aparelho });
         throw e;
       }
       audit_(email, 'auth.login', 'Login');
@@ -41,6 +42,7 @@ function handlers_() {
     'backup.agora': handleBackupAgora_,
     'acomp.link': handleAcompLink_,
     'acomp.desligar': handleAcompDesligar_,
+    'seguranca.teste': handleSegurancaTeste_,
   };
 }
 
@@ -58,7 +60,12 @@ function doPost(e) {
     if (PUBLIC_ACTIONS[action]) {
       rateLimit_('anon', 30);
     } else {
-      session = verifySession_(body.session);
+      try {
+        session = verifySession_(body.session);
+      } catch (e) {
+        if (e && e.suspeita) suspeita_('credencial');
+        throw e;
+      }
       email = session.email;
       rateLimit_(email, 60);
     }

@@ -1,13 +1,13 @@
 // Casco do app: login, roteador e eventos. As telas ficam em telas.js.
 
-import { CONFIG } from './config.js?v=1.3.0';
-import { api, urlAcomp } from './api.js?v=1.3.0';
-import { esc, icon, toast } from './ui.js?v=1.3.0';
-import { carregarAeroportos } from './dados.js?v=1.3.0';
-import { ligarLogos } from './logos.js?v=1.3.0';
+import { CONFIG } from './config.js?v=1.4.0';
+import { api, urlAcomp } from './api.js?v=1.4.0';
+import { esc, icon, toast } from './ui.js?v=1.4.0';
+import { carregarAeroportos } from './dados.js?v=1.4.0';
+import { ligarLogos } from './logos.js?v=1.4.0';
 import {
   telaProximos, telaHistorico, telaPassaporte, telaVoo, telaForm, telaMais, telaLista, telaRetro, telaMapa, telaAeronaves, icsDaViagem, limparTela, dicaAero, buscarVooNoForm, ligarPush, desligarPush, preencherDoHistorico, dicaNoVoo, aoMudarVoo, ajustarHorarios,
-} from './telas.js?v=1.3.0';
+} from './telas.js?v=1.4.0';
 
 // Não abre dentro de moldura de outro site (proteção contra clickjacking; o GitHub Pages não
 // permite o cabeçalho frame-ancestors).
@@ -122,6 +122,10 @@ function iniciarGoogle() {
     });
     window.google.accounts.id.renderButton(document.getElementById('gsi'), { theme: 'outline', size: 'large', shape: 'pill', text: 'signin_with', locale: 'pt-BR' });
   };
+  s.onerror = () => {
+    const caixa = document.getElementById('gsi');
+    if (caixa) caixa.innerHTML = '<p class="muted">Não deu para carregar o login do Google. Confira a conexão e abra de novo.</p>';
+  };
   document.head.appendChild(s);
 }
 
@@ -214,6 +218,10 @@ const ACOES = {
   'acomp-desligar': async (el) => {
     el.disabled = true;
     try { await api.acompDesligar(el.dataset.token); toast('Link desativado: ele parou de funcionar.'); render(); } catch (e) { el.disabled = false; toast(e.message); }
+  },
+  'seguranca-teste': async (el) => {
+    el.disabled = true;
+    try { const r = await api.segurancaTeste(); toast(`E-mail de teste enviado para ${r.para || 'o dono'}.`); render(); } catch (e) { el.disabled = false; toast(e.message); }
   },
   'backup-agora': async (el) => {
     el.disabled = true;
