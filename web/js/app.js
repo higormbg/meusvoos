@@ -1,13 +1,13 @@
 // Casco do app: login, roteador e eventos. As telas ficam em telas.js.
 
-import { CONFIG } from './config.js?v=1.2.0';
-import { api, urlAcomp } from './api.js?v=1.2.0';
-import { esc, icon, toast } from './ui.js?v=1.2.0';
-import { carregarAeroportos } from './dados.js?v=1.2.0';
-import { ligarLogos } from './logos.js?v=1.2.0';
+import { CONFIG } from './config.js?v=1.2.1';
+import { api, urlAcomp } from './api.js?v=1.2.1';
+import { esc, icon, toast } from './ui.js?v=1.2.1';
+import { carregarAeroportos } from './dados.js?v=1.2.1';
+import { ligarLogos } from './logos.js?v=1.2.1';
 import {
   telaProximos, telaHistorico, telaPassaporte, telaVoo, telaForm, telaMais, telaLista, telaRetro, telaMapa, icsDaViagem, limparTela, dicaAero, buscarVooNoForm, ligarPush, desligarPush, preencherDoHistorico, dicaNoVoo, aoMudarVoo, ajustarHorarios,
-} from './telas.js?v=1.2.0';
+} from './telas.js?v=1.2.1';
 
 // Não abre dentro de moldura de outro site (proteção contra clickjacking; o GitHub Pages não
 // permite o cabeçalho frame-ancestors).

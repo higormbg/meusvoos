@@ -2,19 +2,24 @@
 // Cada tela devolve { html, depois(raiz) }: o HTML é montado de uma vez e "depois" liga o que
 // precisa de JavaScript (globo, larguras das barras, campos com sugestão).
 
-import { CONFIG } from './config.js?v=1.2.0';
-import { api } from './api.js?v=1.2.0';
-import { esc, icon, dataCurta, diaSemana, duracao, num, toast } from './ui.js?v=1.2.0';
+import { CONFIG } from './config.js?v=1.2.1';
+import { api } from './api.js?v=1.2.1';
+import { esc, icon, dataCurta, diaSemana, duracao, num, toast } from './ui.js?v=1.2.1';
 import {
   aero, buscarAeroportos, enriquecer, ordenarPorData, viagens, diasAte, estatisticas, paraGlobo, partesVoo,
   nomeAeronave, nomePais, STATUS, utcDe, dicaVoo, conexao, cidadeCasa, agruparViagens, ordenarTrechos,
-  fusoTxt, difFuso, continente, offsetMin, pessoasDe, quemTxt, viajantes,
-} from './dados.js?v=1.2.0';
-import { criarGlobo } from './globo.js?v=1.2.0';
-import { logoCia } from './logos.js?v=1.2.0';
-import { abrirMapa, MODOS_MAPA } from './mapa.js?v=1.2.0';
-import { pill, badge, horaEm, difTxt, cartaoTrecho, relogioAoVivo, aviaoDe } from './cartao.js?v=1.2.0';
-import { estadias, ligarClima } from './clima.js?v=1.2.0';
+  fusoTxt, difFuso, continente, offsetMin, pessoasDe, quemTxt, viajantes, CIAS,
+} from './dados.js?v=1.2.1';
+import { criarGlobo } from './globo.js?v=1.2.1';
+import { logoCia } from './logos.js?v=1.2.1';
+import { abrirMapa, MODOS_MAPA } from './mapa.js?v=1.2.1';
+import { pill, badge, horaEm, difTxt, cartaoTrecho, relogioAoVivo, aviaoDe } from './cartao.js?v=1.2.1';
+import { estadias, ligarClima } from './clima.js?v=1.2.1';
+
+/** As estatísticas agrupam pela companhia (nome); o logo precisa do código IATA. */
+const logoNome = (nome, tam = 'peq') => logoCia(Object.keys(CIAS).find((c) => CIAS[c] === nome) || nome, tam);
+/** Bandeira (emoji) a partir do código do país: BR → 🇧🇷. */
+const bandeira = (cc) => (/^[A-Z]{2}$/.test(cc || '') ? String.fromCodePoint(...[...cc].map((c) => 0x1f1e6 + c.charCodeAt(0) - 65)) : '');
 
 const blocosClima = (lista) => lista.map((_, i) => `<section class="clima" data-i="${i}" hidden></section>`).join('');
 
@@ -308,7 +313,7 @@ export async function telaPassaporte(ano = 'todos', pessoa = '') {
   // Tudo leva à lista dos voos daquele item (respeitando o ano escolhido).
   const href = (tipo, k) => `#/lista/${tipo}/${encodeURIComponent(k)}/${encodeURIComponent(ano)}${sufixo}`;
   const barras = (titulo, lista, fmt = (k) => k, valor = (n) => num(n), nota = '', max = 6, tipo = '', id = '', link = null) => (lista.length ? `<section class="bloco" ${id ? `id="${id}"` : ''}><h2>${esc(titulo)}</h2><div class="barras">${lista.slice(0, max).map(([k, n]) => `
-    <a class="barra" href="${link ? link(k) : href(tipo, k)}"><span class="barra-nome">${tipo === 'cia' ? logoCia(k, 'peq') : ''}${esc(fmt(k))}</span><span class="barra-trilho"><span class="barra-cheia" data-w="${(n / lista[0][1]) * 100}"></span></span><span class="barra-n">${esc(valor(n, k))}</span></a>`).join('')}</div>${lista.length > max ? `<a class="mais-itens" href="#/lista/todos/-/${encodeURIComponent(ano)}${sufixo}">${esc(`e mais ${lista.length - max}`)}</a>` : ''}${nota ? `<p class="nota muted">${esc(nota)}</p>` : ''}</section>` : '');
+    <a class="barra" href="${link ? link(k) : href(tipo, k)}"><span class="barra-nome">${tipo === 'cia' ? logoNome(k) : tipo === 'pais' ? `<span class="bandeira" aria-hidden="true">${bandeira(k)}</span>` : ''}${esc(fmt(k))}</span><span class="barra-trilho"><span class="barra-cheia" data-w="${(n / lista[0][1]) * 100}"></span></span><span class="barra-n">${esc(valor(n, k))}</span></a>`).join('')}</div>${lista.length > max ? `<a class="mais-itens" href="#/lista/todos/-/${encodeURIComponent(ano)}${sufixo}">${esc(`e mais ${lista.length - max}`)}</a>` : ''}${nota ? `<p class="nota muted">${esc(nota)}</p>` : ''}</section>` : '');
   const colunas = (rotulos, valores, tipo, chaves) => {
     const max = Math.max(1, ...valores);
     return `<div class="colunas">${valores.map((n, i) => `<a class="coluna" href="${href(tipo, chaves ? chaves[i] : i)}" aria-label="${esc(rotulos[i])}: ${n} voo${n === 1 ? '' : 's'}"><span class="coluna-n">${n || ''}</span><span class="coluna-barra" data-h="${(n / max) * 100}"></span><span class="coluna-rot">${esc(rotulos[i])}</span></a>`).join('')}</div>`;
@@ -357,14 +362,14 @@ export async function telaPassaporte(ano = 'todos', pessoa = '') {
       ${barras('Companhias', e.cias, (k) => k, (n, k) => { const km = (e.ciasKm.find(([c]) => c === k) || [0, 0])[1]; return `${num(n)} · ${num(km / 1000, 0)} mil km`; }, '', 6, 'cia', 'sec-cias')}
       ${barras('Rotas', e.rotas, (k) => k, (n) => num(n), '', 6, 'rota')}
       ${barras('Países (voos de chegada)', e.paisesVoos, nomePais, (n) => num(n), '', 6, 'pais', 'sec-paises')}
-      <section class="bloco"><h2>Continentes</h2><div class="etiquetas">${e.continentes.map(([c, q]) => `<a class="etiqueta" href="${href('continente', c)}">${esc(c)} · ${plural(q, 'país', 'países')}</a>`).join('')}</div></section>
+      <section class="bloco"><h2>Continentes</h2>${e.paises.length ? `<p class="bandeiras grande" aria-label="Países: ${esc(e.paises.map(nomePais).join(', '))}">${e.paises.map(bandeira).join(' ')}</p>` : ''}<div class="etiquetas">${e.continentes.map(([c, q]) => `<a class="etiqueta" href="${href('continente', c)}">${esc(c)} · ${plural(q, 'país', 'países')}</a>`).join('')}</div></section>
       ${barras('Aeronaves', e.aeronaves, (k) => k, (n) => num(n), '', 6, 'aeronave')}
 
       ${e.pontual.n ? `<section class="bloco" id="sec-pontualidade"><h2>Pontualidade</h2>
         <div class="minis"><div class="mini"><span class="muted">No horário</span><b>${Math.round((e.pontual.noHorario / e.pontual.n) * 100)}%</b><span class="muted">${num(e.pontual.noHorario)} de ${plural(e.pontual.n, 'voo')}</span></div>
           <div class="mini"><span class="muted">Atraso médio</span><b>${esc(e.pontual.media ? duracao(e.pontual.media) : '0 min')}</b><span class="muted">na chegada</span></div>
           ${e.pontual.pior && e.pontual.pior.atrasoChegada > 15 ? `<a class="mini" href="#/voo/${encodeURIComponent(e.pontual.pior.id)}"><span class="muted">Maior atraso</span><b>${esc(duracao(e.pontual.pior.atrasoChegada))}</b><span class="muted">${esc(e.pontual.pior.vooTxt)}</span></a>` : ''}</div>
-        ${e.pontual.porCia.length > 1 ? `<div class="barras">${e.pontual.porCia.map(([c, x]) => `<a class="barra" href="${href('cia', c)}"><span class="barra-nome">${logoCia(c, 'peq')}${esc(c)}</span><span class="barra-trilho"><span class="barra-cheia" data-w="${(x.noHorario / x.n) * 100}"></span></span><span class="barra-valor">${Math.round((x.noHorario / x.n) * 100)}%</span></a>`).join('')}</div>` : ''}
+        ${e.pontual.porCia.length > 1 ? `<div class="barras">${e.pontual.porCia.map(([c, x]) => `<a class="barra" href="${href('cia', c)}"><span class="barra-nome">${logoNome(c)}${esc(c)}</span><span class="barra-trilho"><span class="barra-cheia" data-w="${(x.noHorario / x.n) * 100}"></span></span><span class="barra-valor">${Math.round((x.noHorario / x.n) * 100)}%</span></a>`).join('')}</div>` : ''}
         <p class="fine muted">Chegada até 15 min depois do horário conta como no horário. Só voos com pouso real registrado pela API (a partir da versão 0.9).</p>
       </section>` : ''}
       <section class="bloco"><h2>Só no Meus Voos</h2>
@@ -631,10 +636,10 @@ export async function telaRetro(ano = '', pessoa = '') {
       ${g.rotas.length ? `<div class="globo-caixa globo-mini"><canvas id="globo" class="globo" aria-label="Rotas do ano. Toque para abrir o mapa grande"></canvas>${BOTAO_AMPLIAR}</div>` : ''}
       <div class="retro-grid">
         ${card('Viagens', num(vgs.length), diasFora ? `${plural(diasFora, 'dia')} fora de casa` : '')}
-        ${card('Países', num(e.paises.length), e.paises.map(nomePais).slice(0, 4).join(', '))}
+        ${card('Países', `${num(e.paises.length)} <span class="bandeiras" aria-hidden="true">${e.paises.slice(0, 8).map(bandeira).join('')}</span>`, e.paises.map(nomePais).slice(0, 4).join(', '))}
         ${card('Cidades novas', num(novas.length), novas.slice(0, 4).join(', ') || 'só lugares conhecidos')}
         ${card('Aeroportos', num(e.aeroportos.length), aeroTop ? `mais visitado: ${aeroTop} (${plural(aeroN, 'vez', 'vezes')})` : '', aeroTop ? lst('aeroporto', aeroTop) : '')}
-        ${cia ? card('Companhia favorita', `${logoCia(cia, 'peq')}${esc(cia)}`, `${plural(ciaN, 'voo')} · ${Math.round((ciaN / e.voos) * 100)}%`, lst('cia', cia)) : ''}
+        ${cia ? card('Companhia favorita', `${logoNome(cia)}${esc(cia)}`, `${plural(ciaN, 'voo')} · ${Math.round((ciaN / e.voos) * 100)}%`, lst('cia', cia)) : ''}
         ${e.maisLongo ? card('Voo mais longo', esc(`${e.maisLongo.origem} → ${e.maisLongo.destino}`), `${num(e.maisLongo.km)} km · ${e.maisLongo.vooTxt}`, `#/voo/${encodeURIComponent(e.maisLongo.id)}`) : ''}
         ${e.voos > 1 && Math.max(...e.porMes) > 1 ? card('Mês mais voado', esc(MESES_LONGOS[mesTop]), plural(e.porMes[mesTop], 'voo'), lst('mesano', `${ano}-${String(mesTop + 1).padStart(2, '0')}`)) : ''}
         ${e.internacionais ? card('Internacionais', num(e.internacionais), `${plural(e.domesticos, 'nacional', 'nacionais')}`) : ''}

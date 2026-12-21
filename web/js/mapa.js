@@ -7,8 +7,8 @@
 // Nada dos voos sai do aparelho: os servidores de mapa só recebem os pedaços (tiles) que aparecem
 // na tela, como em qualquer mapa.
 
-import { pontoSubsolar } from './sol.js?v=1.2.0';
-import { carregarTerra, texturaNoite } from './globo.js?v=1.2.0';
+import { pontoSubsolar } from './sol.js?v=1.2.1';
+import { carregarTerra, texturaNoite } from './globo.js?v=1.2.1';
 
 const MLV = '5.24.2';
 const BASE = 'vendor/maplibre/';
@@ -46,8 +46,6 @@ export function carregarMapLibre() {
   return carregando;
 }
 
-const escuroAgora = () => document.documentElement.dataset.theme === 'dark'
-  || (document.documentElement.dataset.theme !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
 
 /** Link que abre o Apple Maps do iPhone no lugar (grátis: é só um endereço, sem chave). */
 export const appleMaps = ([lon, lat], nome) => `https://maps.apple.com/?ll=${Number(lat).toFixed(5)},${Number(lon).toFixed(5)}&q=${encodeURIComponent(nome)}`;
@@ -125,6 +123,16 @@ function pintarSombra(canvas, quando = new Date()) {
   g.putImageData(img, 0, 0);
 }
 
+// ---------- Continentes e oceanos (rótulos locais, como no globo do Flighty) ----------
+
+const LUGARES = [
+  ['América do Norte', -100, 45, 'c'], ['América do Sul', -60, -15, 'c'], ['Europa', 15, 52, 'c'], ['África', 20, 5, 'c'],
+  ['Ásia', 90, 45, 'c'], ['Oceania', 134, -25, 'c'], ['Antártida', 0, -78, 'c'],
+  ['Oceano Atlântico Norte', -40, 30, 'o'], ['Oceano Atlântico Sul', -15, -25, 'o'], ['Oceano Pacífico Norte', -150, 25, 'o'],
+  ['Oceano Pacífico Sul', -120, -30, 'o'], ['Oceano Índico', 78, -20, 'o'], ['Oceano Ártico', 0, 84, 'o'],
+];
+const lugaresGeo = () => ({ type: 'FeatureCollection', features: LUGARES.map(([nome, lon, lat, tipo]) => ({ type: 'Feature', properties: { nome, tipo }, geometry: { type: 'Point', coordinates: [lon, lat] } })) });
+
 // ---------- Estilos ----------
 
 const CEU = { 'sky-color': '#0b1d33', 'horizon-color': '#4d8fd6', 'fog-color': '#0b1d33', 'atmosphere-blend': ['interpolate', ['linear'], ['zoom'], 0, 1, 5, 1, 7, 0] };
@@ -173,7 +181,9 @@ function estiloFotos(modo) {
 }
 
 async function estiloRuas() {
-  const nome = escuroAgora() ? 'dark' : 'liberty';
+  // Sempre o estilo claro: com a sombra da noite por cima, o lado do dia fica claro e o da noite
+  // escuro com as luzes das cidades. (No estilo escuro, o dia parecia noite.)
+  const nome = 'liberty';
   const res = await fetch(`${OFM}/styles/${nome}`);
   if (!res.ok) throw new Error(`estilo ${res.status}`);
   const st = await res.json();
@@ -233,11 +243,21 @@ export async function abrirMapa(caixa, ctx, { aoErro = () => {}, aoMudarModo = (
 
   function adicionarCamadas() {
     const ruas = modo === 'mapa';
-    const claro = ruas && !escuroAgora();
+    const claro = ruas;
     const primeiroTexto = (map.getStyle().layers || []).find((l) => l.type === 'symbol');
     if (modo !== 'noite') {
       map.addSource('sombra', { type: 'canvas', canvas: sombra, coordinates: CANTOS, animate: false });
-      map.addLayer({ id: 'sombra', type: 'raster', source: 'sombra', paint: { 'raster-opacity': ruas ? 0.55 : 1, 'raster-fade-duration': 0 } }, primeiroTexto && primeiroTexto.id);
+      map.addLayer({ id: 'sombra', type: 'raster', source: 'sombra', paint: { 'raster-opacity': ruas ? 0.9 : 1, 'raster-fade-duration': 0 } }, primeiroTexto && primeiroTexto.id);
+    }
+    if (!ruas) {
+      map.addSource('lugares', { type: 'geojson', data: lugaresGeo() });
+      const comum = { type: 'symbol', source: 'lugares', maxzoom: 3.2 };
+      map.addLayer({ ...comum, id: 'lugares-continentes', filter: ['==', ['get', 'tipo'], 'c'],
+        layout: { 'text-field': ['upcase', ['get', 'nome']], 'text-font': ['Noto Sans Bold'], 'text-size': 15, 'text-letter-spacing': 0.3, 'text-max-width': 8 },
+        paint: { 'text-color': 'rgba(255,255,255,.92)', 'text-halo-color': 'rgba(0,0,0,.7)', 'text-halo-width': 1.2 } });
+      map.addLayer({ ...comum, id: 'lugares-oceanos', filter: ['==', ['get', 'tipo'], 'o'],
+        layout: { 'text-field': ['get', 'nome'], 'text-font': ['Noto Sans Italic'], 'text-size': 12, 'text-letter-spacing': 0.05, 'text-max-width': 7 },
+        paint: { 'text-color': 'rgba(170,215,255,.9)', 'text-halo-color': 'rgba(0,0,0,.6)', 'text-halo-width': 1 } });
     }
     map.addSource('rotas', { type: 'geojson', data: geo.rotas });
     map.addSource('aeros', { type: 'geojson', data: geo.aeros });

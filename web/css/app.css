@@ -458,3 +458,8 @@ body.publica .view { padding-top: calc(var(--safe-t) + var(--s4)); padding-botto
 .pub-resumo { font-size: 17px; line-height: 1.45; margin: 0 0 var(--s3); }
 .pub-pe { margin-top: var(--s4); }
 body.publica .trecho { cursor: default; }
+
+/* Bandeiras dos países (emoji) */
+.bandeira { margin-right: 8px; font-size: 17px; vertical-align: -2px; }
+.bandeiras { font-size: 18px; letter-spacing: 2px; font-weight: 400; }
+.bandeiras.grande { font-size: 28px; letter-spacing: 4px; margin: 0 0 var(--s3); line-height: 1.3; }
