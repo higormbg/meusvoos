@@ -7,8 +7,8 @@
 // Nada dos voos sai do aparelho: os servidores de mapa só recebem os pedaços (tiles) que aparecem
 // na tela, como em qualquer mapa.
 
-import { pontoSubsolar } from './sol.js?v=1.1.0';
-import { carregarTerra, texturaNoite } from './globo.js?v=1.1.0';
+import { pontoSubsolar } from './sol.js?v=1.2.0';
+import { carregarTerra, texturaNoite } from './globo.js?v=1.2.0';
 
 const MLV = '5.24.2';
 const BASE = 'vendor/maplibre/';
@@ -74,12 +74,14 @@ export function arcoGeo(a, b, passos = 96) {
   return pts;
 }
 
-/** GeoJSON das rotas, dos aeroportos e do avião. */
+const aviaoGeo = (a) => ({ type: 'FeatureCollection', features: a ? [{ type: 'Feature', properties: { dir: Number(a.dir) || 0, estimada: Boolean(a.estimada) }, geometry: { type: 'Point', coordinates: [a.lon, a.lat] } }] : [] });
+
+/** GeoJSON das rotas, dos aeroportos e do avião (aviao pode ser função: posição estimada). */
 export function dadosGeo({ rotas = [], pontos = [], aviao = null }) {
   return {
     rotas: { type: 'FeatureCollection', features: rotas.map((r) => ({ type: 'Feature', properties: { n: r.n || 1, futura: Boolean(r.futura), destaque: Boolean(r.destaque) }, geometry: { type: 'LineString', coordinates: arcoGeo(r.a, r.b) } })) },
     aeros: { type: 'FeatureCollection', features: pontos.map((p) => ({ type: 'Feature', properties: { iata: p.iata, cidade: p.cidade || '', nome: p.nome || '', n: p.n || 0 }, geometry: { type: 'Point', coordinates: [p.lon, p.lat] } })) },
-    aviao: { type: 'FeatureCollection', features: aviao ? [{ type: 'Feature', properties: { dir: Number(aviao.dir) || 0 }, geometry: { type: 'Point', coordinates: [aviao.lon, aviao.lat] } }] : [] },
+    aviao: aviaoGeo(typeof aviao === 'function' ? aviao() : aviao),
   };
 }
 
@@ -249,7 +251,7 @@ export async function abrirMapa(caixa, ctx, { aoErro = () => {}, aoMudarModo = (
     map.addLayer({ id: 'aeros', type: 'circle', source: 'aeros', paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 1, 3.5, 10, 7], 'circle-color': claro ? '#0b1220' : '#ffffff', 'circle-stroke-color': claro ? '#ffffff' : 'rgba(8,20,40,.9)', 'circle-stroke-width': 1.6 } });
     map.addLayer({ id: 'aeros-nome', type: 'symbol', source: 'aeros', layout: { 'text-field': ['get', 'iata'], 'text-font': ['Noto Sans Bold'], 'text-size': 12, 'text-anchor': 'left', 'text-offset': [0.7, -0.5], 'text-optional': true }, paint: { 'text-color': claro ? '#0b1220' : '#ffffff', 'text-halo-color': claro ? '#ffffff' : 'rgba(0,0,0,.8)', 'text-halo-width': 1.4 } });
     if (!map.hasImage('aviao')) map.addImage('aviao', iconeAviao(), { pixelRatio: 2 });
-    map.addLayer({ id: 'aviao', type: 'symbol', source: 'aviao', layout: { 'icon-image': 'aviao', 'icon-rotate': ['get', 'dir'], 'icon-rotation-alignment': 'map', 'icon-allow-overlap': true, 'icon-ignore-placement': true } });
+    map.addLayer({ id: 'aviao', type: 'symbol', source: 'aviao', layout: { 'icon-image': 'aviao', 'icon-rotate': ['get', 'dir'], 'icon-rotation-alignment': 'map', 'icon-allow-overlap': true, 'icon-ignore-placement': true }, paint: { 'icon-opacity': ['case', ['get', 'estimada'], 0.85, 1] } });
   }
 
   map.on('style.load', adicionarCamadas);
@@ -291,6 +293,12 @@ export async function abrirMapa(caixa, ctx, { aoErro = () => {}, aoMudarModo = (
     if (/AJAXError|Failed to fetch|NetworkError|Load failed/.test(msg)) { avisouErro = true; aoErro(navigator.onLine === false ? 'Sem internet: o mapa precisa de conexão.' : 'Parte do mapa não carregou. Tente de novo em instantes.'); }
   });
 
+  // O avião estimado anda pela rota: atualiza a cada 30 s.
+  const relogioAviao = typeof ctx.aviao === 'function' ? setInterval(() => {
+    const src = map.getSource('aviao');
+    if (src && !document.hidden) src.setData(aviaoGeo(ctx.aviao()));
+  }, 30000) : null;
+
   // A sombra da noite anda com o Sol: repinta a cada 5 minutos.
   const relogio = setInterval(() => {
     if (document.hidden) return;
@@ -319,7 +327,7 @@ export async function abrirMapa(caixa, ctx, { aoErro = () => {}, aoMudarModo = (
     get modo() { return modo; },
     trocarModo,
     enquadrar,
-    destruir() { clearInterval(relogio); if (popup) popup.remove(); map.remove(); },
+    destruir() { clearInterval(relogio); if (relogioAviao) clearInterval(relogioAviao); if (popup) popup.remove(); map.remove(); },
   };
 }
 

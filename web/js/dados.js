@@ -2,7 +2,7 @@
 // distância, duração, fusos, estatísticas do Passaporte e agrupamento de viagens.
 // Tudo roda no aparelho; a API só guarda e devolve os voos.
 
-import { hojeIso } from './ui.js?v=1.1.0';
+import { hojeIso } from './ui.js?v=1.2.0';
 
 let AEROS = null;
 let carregando = null;
@@ -204,23 +204,86 @@ export function enriquecer(v, agora = Date.now()) {
   // Ao vivo (0.9): decolagem e pouso reais em UTC, posição do avião.
   const realDep = v.real_partida ? Date.parse(v.real_partida) || null : null;
   const realArr = v.real_chegada ? Date.parse(v.real_chegada) || null : null;
-  let pos = null;
-  try { pos = v.api_posicao ? JSON.parse(v.api_posicao) : null; } catch { pos = null; }
+  let posApi = null;
+  try { posApi = v.api_posicao ? JSON.parse(v.api_posicao) : null; } catch { posApi = null; }
+  if (posApi && !(Number.isFinite(Number(posApi.lat)) && Number.isFinite(Number(posApi.lon)) && Date.parse(posApi.quando))) posApi = null;
   const emVoo = !!realDep && !realArr && status !== 'cancelado' && agora < (arrUtc || realDep) + 6 * 3600e3;
-  const passou = emVoo ? false : realArr ? realArr < agora : refFim < agora;
+  // API fora do ar na hora do voo: sem decolagem confirmada e sem nenhuma consulta desde antes da
+  // partida (o monitor consulta de hora em hora; 75 min sem resposta = API fora). Aí o avião é
+  // estimado pelo horário previsto, marcado como tal.
+  const checado = Date.parse(v.api_checado) || 0;
+  const voandoPrevisto = !realDep && !realArr && !['cancelado', 'realizado', 'desviado'].includes(status) && !!depUtc && !!arrUtc
+    && agora > depUtc + 15 * 60000 && agora < arrUtc + 30 * 60000 && checado < depUtc && agora - checado > 75 * 60000;
+  const passou = emVoo || voandoPrevisto ? false : realArr ? realArr < agora : refFim < agora;
+  if (emVoo && ['programado', 'embarque'].includes(status)) status = 'em voo';
   if (passou && ['programado', 'atrasado', 'alterado', 'verificar', 'embarque', 'em voo'].includes(status)) status = 'realizado';
   // Fuso de cada ponta no dia do voo (horários são sempre locais de cada aeroporto).
   const fusoO = o ? offsetMin(o.tz, depUtc || refFim) : null;
   const fusoD = d ? offsetMin(d.tz, arrUtc || refFim) : null;
-  return {
+  const out = {
     ...v, o, d, km, dur, durAprox, depUtc, arrUtc, status, passou, fusoO, fusoD, pessoas: pessoasDe(v.quem),
-    realDep, realArr, emVoo, pos: emVoo && pos && agora - Date.parse(pos.quando) < 3 * 3600e3 ? pos : null,
+    realDep, realArr, emVoo, voandoPrevisto, posApi,
     atrasoPartida: realDep && depUtc ? Math.round((realDep - depUtc) / 60000) : null,
     atrasoChegada: realArr && arrUtc ? Math.round((realArr - arrUtc) / 60000) : null,
     fusoDif: fusoO !== null && fusoD !== null ? fusoD - fusoO : 0,
     cia: p ? p.cia : '', vooTxt: p ? p.texto : String(v.voo || ''), ciaNome: p ? nomeCia(p.cia) : '',
     ano: String(v.data || '').slice(0, 4),
     conta: status !== 'cancelado',
+  };
+  out.pos = posicaoEstimada(out, agora);
+  return out;
+}
+
+// ---------- Avião no mapa: posição estimada entre as consultas à API ----------
+
+/** Ponto a uma fração f do arco de grande círculo entre a e b. */
+export function pontoNoArco(a, b, f) {
+  const v = (p) => [Math.cos(p.lat * RAD) * Math.cos(p.lon * RAD), Math.cos(p.lat * RAD) * Math.sin(p.lon * RAD), Math.sin(p.lat * RAD)];
+  const A = v(a), B = v(b);
+  const ang = Math.acos(Math.max(-1, Math.min(1, A[0] * B[0] + A[1] * B[1] + A[2] * B[2])));
+  if (ang < 1e-9) return { lat: a.lat, lon: a.lon };
+  const s = Math.sin(ang), k1 = Math.sin((1 - f) * ang) / s, k2 = Math.sin(f * ang) / s;
+  const x = k1 * A[0] + k2 * B[0], y = k1 * A[1] + k2 * B[1], z = k1 * A[2] + k2 * B[2];
+  return { lat: Math.atan2(z, Math.hypot(x, y)) / RAD, lon: Math.atan2(y, x) / RAD };
+}
+
+/** Rumo (graus, 0 = norte) de a para b. */
+export function rumo(a, b) {
+  const la1 = a.lat * RAD, la2 = b.lat * RAD, dl = (b.lon - a.lon) * RAD;
+  const y = Math.sin(dl) * Math.cos(la2), x = Math.cos(la1) * Math.sin(la2) - Math.sin(la1) * Math.cos(la2) * Math.cos(dl);
+  return Math.round((Math.atan2(y, x) / RAD + 360) % 360);
+}
+
+/**
+ * Onde o avião deve estar agora. Ponto de partida (o mais recente que houver):
+ *   1. a última posição informada pela API (se for deste voo);
+ *   2. senão, o aeroporto de origem na hora da decolagem real;
+ *   3. senão (API fora do ar), o aeroporto de origem 15 min depois da partida prevista.
+ * Dali, segue pela rota até o destino no ritmo que leva ao pouso previsto (com o atraso da
+ * decolagem). Quando a API manda posição nova, ela vira o ponto de partida e a conta recomeça.
+ * Devolve { lat, lon, dir, estimada, base: 'api'|'decolagem'|'horario', alt, vel, media, quandoReal }.
+ */
+export function posicaoEstimada(v, agora = Date.now()) {
+  if (!v || !v.o || !v.d || !(v.emVoo || v.voandoPrevisto)) return null;
+  const decolou = v.realDep || (v.depUtc + 15 * 60000);
+  const durMs = (v.dur || Math.round(distKm(v.o, v.d) / 780 * 60 + 28)) * 60000;
+  const pouso = (v.arrUtc || decolou + durMs) + (v.atrasoPartida > 0 ? v.atrasoPartida * 60000 : 0);
+  let base = v.o, t0 = decolou, tipo = v.realDep ? 'decolagem' : 'horario', real = null;
+  const p = v.posApi;
+  if (p) {
+    const tp = Date.parse(p.quando);
+    if (tp >= decolou - 30 * 60000 && tp <= agora + 5 * 60000) { real = p; base = { lat: Number(p.lat), lon: Number(p.lon) }; t0 = tp; tipo = 'api'; }
+  }
+  const fim = Math.max(pouso, t0 + 10 * 60000); // atrasado além do previsto: ainda faltam uns minutos
+  const f = Math.max(0, Math.min(0.995, (agora - t0) / (fim - t0)));
+  const ponto = pontoNoArco(base, v.d, f);
+  const media = Math.round(distKm(v.o, v.d) / Math.max(0.25, (pouso - decolou) / 3600e3));
+  const fresca = real && agora - t0 < 20 * 60000;
+  return {
+    lat: ponto.lat, lon: ponto.lon, dir: distKm(ponto, v.d) > 1 ? rumo(ponto, v.d) : (real ? Number(real.dir) || 0 : 0),
+    estimada: !fresca, base: tipo, alt: real ? Number(real.alt) || null : null,
+    vel: fresca && Number(real.vel) ? Number(real.vel) : media, media: !(fresca && Number(real.vel)),
+    quandoReal: real ? real.quando : '', quando: new Date(agora).toISOString(),
   };
 }
 

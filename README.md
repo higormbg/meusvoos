@@ -12,6 +12,7 @@ Custo zero: GitHub Pages, Google Apps Script e plano grátis (sem cartão) de um
 |---|---|---|
 | Interface (PWA) | GitHub Pages (`web/`) | Telas, globo, estatísticas. Sem dados. |
 | Globo | Canvas, no aparelho (`globo.js`, `sol.js`) | Foto da Terra da NASA com o dia e a noite de agora (posição real do Sol) e as luzes das cidades no lado escuro. Na tela inicial, a próxima viagem em destaque. |
+| Avião no mapa | No aparelho (`posicaoEstimada` em `dados.js`) | Entre as consultas à API, o avião anda pela rota a cada minuto, no ritmo do pouso previsto (com o atraso da decolagem). Posição nova da API vira o novo ponto de partida. Com a API fora do ar na hora do voo, estima pelo horário previsto e avisa. |
 | Mapa grande | MapLibre GL, carregado só ao abrir (`mapa.js`, `vendor/maplibre/`) | Zoom até a cidade e a pista: satélite Sentinel-2 sem nuvens (EOX), luzes da noite (NASA Black Marble) ou ruas (OpenFreeMap), com a sombra da noite, rotas, aeroportos e o avião ao vivo. Sem chave e sem cadastro. |
 | Logos das companhias | Imagens públicas, carregadas no aparelho (`logos.js`) | Google, Kiwi.com e Aviasales, nessa ordem; se nenhuma tiver, fica o selo na cor da companhia. Nenhum logo fica no repositório. |
 | Clima no destino | Open-Meteo, chamado do aparelho (`clima.js`) | Previsão dia a dia quando faltam até 16 dias; antes disso, o clima típico dos mesmos dias nos 3 anos anteriores. Só a coordenada da cidade e as datas saem do aparelho. |

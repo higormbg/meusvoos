@@ -2,25 +2,27 @@
 // Cada tela devolve { html, depois(raiz) }: o HTML é montado de uma vez e "depois" liga o que
 // precisa de JavaScript (globo, larguras das barras, campos com sugestão).
 
-import { CONFIG } from './config.js?v=1.1.0';
-import { api, urlAcomp } from './api.js?v=1.1.0';
-import { esc, icon, dataCurta, diaSemana, duracao, num, toast } from './ui.js?v=1.1.0';
+import { CONFIG } from './config.js?v=1.2.0';
+import { api } from './api.js?v=1.2.0';
+import { esc, icon, dataCurta, diaSemana, duracao, num, toast } from './ui.js?v=1.2.0';
 import {
   aero, buscarAeroportos, enriquecer, ordenarPorData, viagens, diasAte, estatisticas, paraGlobo, partesVoo,
   nomeAeronave, nomePais, STATUS, utcDe, dicaVoo, conexao, cidadeCasa, agruparViagens, ordenarTrechos,
   fusoTxt, difFuso, continente, offsetMin, pessoasDe, quemTxt, viajantes,
-} from './dados.js?v=1.1.0';
-import { criarGlobo } from './globo.js?v=1.1.0';
-import { logoCia } from './logos.js?v=1.1.0';
-import { abrirMapa, MODOS_MAPA } from './mapa.js?v=1.1.0';
-import { pill, badge, horaEm, difTxt, cartaoTrecho } from './cartao.js?v=1.1.0';
-import { estadias, ligarClima } from './clima.js?v=1.1.0';
+} from './dados.js?v=1.2.0';
+import { criarGlobo } from './globo.js?v=1.2.0';
+import { logoCia } from './logos.js?v=1.2.0';
+import { abrirMapa, MODOS_MAPA } from './mapa.js?v=1.2.0';
+import { pill, badge, horaEm, difTxt, cartaoTrecho, relogioAoVivo, aviaoDe } from './cartao.js?v=1.2.0';
+import { estadias, ligarClima } from './clima.js?v=1.2.0';
 
 const blocosClima = (lista) => lista.map((_, i) => `<section class="clima" data-i="${i}" hidden></section>`).join('');
 
 let globoAtivo = null;
 let mapaAtivo = null;
+let relogioTela = null;
 export function limparTela() {
+  if (relogioTela) { clearInterval(relogioTela); relogioTela = null; }
   if (globoAtivo) { globoAtivo.destruir(); globoAtivo = null; }
   if (mapaAtivo) { mapaAtivo.destruir(); mapaAtivo = null; }
 }
@@ -227,7 +229,7 @@ export async function telaProximos() {
   const gHome = proxT.length ? {
     rotas: [...outrosT.map((t) => ({ a: t.o, b: t.d, n: 1, futura: true })), ...proxT.map((t) => ({ a: t.o, b: t.d, n: 1, futura: true, destaque: true }))],
     pontos: [...pontosG.values()],
-    aviao: (proxT.find((t) => t.pos) || {}).pos || null,
+    aviao: aviaoDe(proxT.find((t) => t.emVoo || t.voandoPrevisto)),
   } : null;
   const focoHome = gHome ? [...new Map(proxT.flatMap((t) => [t.o, t.d]).map((a) => [a.iata, a])).values()] : null;
   const estProx = estadias(prox);
@@ -235,6 +237,7 @@ export async function telaProximos() {
     depois(raiz) {
       if (gHome) ligarGlobo(raiz, gHome, { titulo: prox.titulo, foco: focoHome });
       ligarClima(raiz, estProx);
+      relogioTela = relogioAoVivo(raiz, futuras.flatMap((vg) => vg.trechos));
     },
     html: `
       ${gHome ? `<div class="globo-caixa globo-home"><canvas id="globo" class="globo" aria-label="Globo com a próxima viagem: ${esc(prox.titulo)}. Toque para abrir o mapa grande"></canvas>${BOTAO_AMPLIAR}</div>` : ''}
@@ -421,7 +424,7 @@ export async function telaVoo(id) {
   const vg = agruparViagens(enriquecidos(d)).find((x) => x.trechos.some((t) => t.id === cru.id));
   const parte = vg ? vg.parte[cru.id] : '';
   const fuso = (a, min) => (a && min !== null ? `${a.cidade}: ${fusoTxt(min)}` : '');
-  const g = v.o && v.d ? { rotas: [{ a: v.o, b: v.d, n: 1, futura: !v.passou, destaque: !v.passou }], pontos: [v.o, v.d], aviao: v.pos } : null;
+  const g = v.o && v.d ? { rotas: [{ a: v.o, b: v.d, n: 1, futura: !v.passou, destaque: !v.passou }], pontos: [v.o, v.d], aviao: aviaoDe(v) } : null;
   const monitorado = !v.passou && v.status !== 'cancelado';
   const pos = v.pos;
   return {
@@ -431,7 +434,12 @@ export async function telaVoo(id) {
       ${vg ? `<a class="tag-viagem" href="#/lista/viagem/${encodeURIComponent(vg.id)}">${tagParte(parte)}<span>${esc(vg.titulo)} · ${esc(periodoTxt(vg.inicio, vg.fim))}</span>${icon('chevron', 'ico ico-sm')}</a>` : ''}
       ${cartaoTrecho(v, true)}
       ${g ? `<div class="globo-caixa globo-mini"><canvas id="globo" class="globo" aria-label="${pos ? 'Mapa com o avião agora' : 'Mapa da rota'}. Toque para abrir o mapa grande"></canvas>${BOTAO_AMPLIAR}</div>` : ''}
-      ${pos ? `<div class="minis"><div class="mini"><span class="muted">Altitude</span><b>${num(pos.alt)} m</b></div><div class="mini"><span class="muted">Velocidade</span><b>${num(pos.vel)} km/h</b></div><div class="mini"><span class="muted">Posição de</span><b>${esc(new Date(pos.quando).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }))}</b></div></div>` : ''}
+      ${pos ? `<div class="minis">
+        <div class="mini"><span class="muted">Posição</span><b>${pos.estimada ? 'Estimada' : 'Da API'}</b><span class="muted">${esc(pos.quandoReal ? `API às ${new Date(pos.quandoReal).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}` : pos.base === 'horario' ? 'pelo horário (API sem resposta)' : 'desde a decolagem')}</span></div>
+        <div class="mini"><span class="muted">Velocidade</span><b>${num(pos.vel)} km/h</b>${pos.media ? '<span class="muted">média do voo</span>' : ''}</div>
+        ${pos.alt ? `<div class="mini"><span class="muted">Altitude</span><b>${num(pos.alt)} m</b><span class="muted">última da API</span></div>` : ''}
+      </div>
+      <p class="fine muted">Entre as consultas à API, o avião anda pela rota no ritmo do pouso previsto; quando chega posição nova, o cálculo recomeça dali.</p>` : ''}
       <section class="bloco campos">
         ${campo('Quem', quemTxt(v.pessoas), v.pessoas.length === 1 ? lista('quem', v.pessoas[0]) : '')}
         ${campo('Companhia', v.ciaNome, v.ciaNome ? lista('cia', v.ciaNome) : '')}
@@ -473,6 +481,7 @@ export async function telaVoo(id) {
       <div id="confirmar" class="confirmar" hidden><p>Excluir ${esc(v.vooTxt)} de ${esc(dataCurta(v.data))}? Não dá para desfazer.</p><div class="acoes"><button class="btn" data-action="excluir-nao">Cancelar</button><button class="btn btn-perigo" data-action="excluir-sim" data-id="${esc(v.id)}" data-volta="${aba}">Excluir</button></div></div>`,
     depois(raiz) {
       ligarGlobo(raiz, g, { titulo: `${v.vooTxt} · ${v.origem} → ${v.destino}`, umVoo: true });
+      relogioTela = relogioAoVivo(raiz, [v]);
       raiz.querySelectorAll('[data-w]').forEach((el) => { el.style.width = `${Math.max(2, Number(el.dataset.w))}%`; });
     },
   };

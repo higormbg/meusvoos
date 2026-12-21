@@ -6,7 +6,7 @@
 // Sem aoTocar (ex.: computador com roda do mouse), a pinça e a roda aproximam o próprio globo.
 // Se as imagens não carregarem, usa a máscara simples de terra e mar (data/terra.png).
 
-import { pontoSubsolar } from './sol.js?v=1.1.0';
+import { pontoSubsolar } from './sol.js?v=1.2.0';
 
 const RAD = Math.PI / 180;
 const LUT = 8192; // tabela seno da latitude → linha da imagem (evita um asin por pixel)
@@ -285,15 +285,18 @@ export function criarGlobo(canvas, { rotas = [], pontos = [], rotulos = true, av
       ctx.shadowBlur = 0;
     }
 
-    // Avião ao vivo: triângulo na direção do voo, com halo.
-    if (aviao) {
-      const q = projetar(aviao.lat, aviao.lon, 0.012);
+    // Avião: triângulo na direção do voo, com halo. `aviao` pode ser uma função (posição estimada,
+    // recalculada a cada minuto); a estimada tem o halo tracejado.
+    const av = typeof aviao === 'function' ? aviao() : aviao;
+    if (av) {
+      const q = projetar(av.lat, av.lon, 0.012);
       if (q.z > 0) {
         const sx = cx + q.x * R, sy = cy - q.y * R;
         ctx.save();
         ctx.translate(sx, sy);
         ctx.beginPath(); ctx.arc(0, 0, 11, 0, Math.PI * 2); ctx.fillStyle = cor.aviao; ctx.globalAlpha = 0.3; ctx.fill(); ctx.globalAlpha = 1;
-        ctx.rotate(((aviao.dir || 0) - 0) * RAD);
+        if (av.estimada) { ctx.setLineDash([3, 3]); ctx.lineWidth = 1.2; ctx.strokeStyle = cor.aviao; ctx.beginPath(); ctx.arc(0, 0, 13, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]); }
+        ctx.rotate(((av.dir || 0) - 0) * RAD);
         ctx.beginPath(); ctx.moveTo(0, -8); ctx.lineTo(5.5, 6); ctx.lineTo(0, 3); ctx.lineTo(-5.5, 6); ctx.closePath();
         ctx.fillStyle = cor.aviao; ctx.fill();
         ctx.restore();
@@ -380,7 +383,8 @@ export function criarGlobo(canvas, { rotas = [], pontos = [], rotulos = true, av
   mq.addEventListener('change', trocouTema);
 
   // O Sol anda 0,25° por minuto: repinta a linha do dia e da noite a cada minuto (só se visível).
-  const relogio = setInterval(() => { if (TEX && !document.hidden && canvas.isConnected) pedir(); }, 60000);
+  // O avião estimado também anda a cada minuto.
+  const relogio = setInterval(() => { if ((TEX || typeof aviao === 'function') && !document.hidden && canvas.isConnected) pedir(); }, 60000);
 
   carregarTerra().then(() => { cor = cores(); st.img = null; pedir(); }).catch(() => pedir());
   medir();

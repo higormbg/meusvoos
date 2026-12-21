@@ -130,3 +130,53 @@ test('Página pública de acompanhamento: CSP fechada, sem login do Google e sem
   const app = readFileSync(new URL('index.html', raiz), 'utf8');
   assert.match(app, /connect-src [^;]*https:\/\/api\.open-meteo\.com https:\/\/archive-api\.open-meteo\.com/);
 });
+
+test('Avião estimado: anda pela rota, recomeça da posição da API e estima pelo horário com a API fora', async () => {
+  const dados = await import(new URL('js/dados.js', raiz));
+  const aer = JSON.parse(readFileSync(new URL('data/aeroportos.json', raiz), 'utf8'));
+  globalThis.fetch = async () => ({ ok: true, json: async () => aer });
+  await dados.carregarAeroportos();
+  const { enriquecer, posicaoEstimada, distKm, rumo } = dados;
+  const base = { id: 'x', voo: 'LA 9120', data: '2030-06-12', origem: 'GRU', destino: 'FCO', partida: '17:50', chegada: '10:15', dias: '1', status: 'programado' };
+  const dep = Date.parse('2030-06-12T20:50:00Z'), arr = Date.parse('2030-06-13T08:15:00Z');
+  // 1) Decolou no horário, sem posição da API: na metade do tempo, perto da metade do caminho.
+  const meio = dep + (arr - dep) / 2;
+  const v1 = enriquecer({ ...base, real_partida: new Date(dep).toISOString() }, meio);
+  assert.equal(v1.emVoo, true);
+  assert.equal(v1.pos.base, 'decolagem');
+  assert.equal(v1.pos.estimada, true);
+  const total = distKm(v1.o, v1.d);
+  perto(distKm(v1.o, v1.pos), total / 2, total * 0.02, 'metade do caminho');
+  assert.ok(Math.abs(v1.pos.dir - rumo(v1.pos, v1.d)) < 1, 'aponta para o destino');
+  // Um minuto depois, andou (~ velocidade média).
+  const v1b = posicaoEstimada(v1, meio + 60000);
+  perto(distKm(v1.pos, v1b), total / ((arr - dep) / 60000), 2, 'anda a cada minuto');
+  // 2) Posição nova da API: vira o ponto de partida e a conta recomeça dali.
+  const p = { lat: 10, lon: -20, alt: 11000, vel: 900, dir: 40, quando: new Date(meio).toISOString() };
+  const v2 = enriquecer({ ...base, real_partida: new Date(dep).toISOString(), api_posicao: JSON.stringify(p) }, meio + 5 * 60000);
+  assert.equal(v2.pos.base, 'api');
+  assert.equal(v2.pos.estimada, false, 'posição de 5 min atrás conta como da API');
+  assert.equal(v2.pos.vel, 900);
+  assert.ok(distKm(p, v2.pos) < 100, 'continua de onde a API viu');
+  const v2b = enriquecer({ ...base, real_partida: new Date(dep).toISOString(), api_posicao: JSON.stringify(p) }, meio + 90 * 60000);
+  assert.equal(v2b.pos.estimada, true);
+  assert.equal(v2b.pos.media, true);
+  assert.ok(distKm(v2b.pos, v2b.d) < distKm(p, v2b.d), 'segue em direção ao destino');
+  // Posição velha de outro voo (antes da decolagem) é ignorada.
+  const velha = { ...p, quando: new Date(dep - 5 * 3600e3).toISOString() };
+  assert.equal(enriquecer({ ...base, real_partida: new Date(dep).toISOString(), api_posicao: JSON.stringify(velha) }, meio).pos.base, 'decolagem');
+  // 3) API fora: sem decolagem confirmada e sem consulta desde antes da partida → pelo horário.
+  const fora = enriquecer({ ...base, api_checado: new Date(dep - 2 * 3600e3).toISOString() }, meio);
+  assert.equal(fora.voandoPrevisto, true);
+  assert.equal(fora.passou, false);
+  assert.equal(fora.pos.base, 'horario');
+  // API respondeu depois da partida (ainda no chão, atrasado): nada de avião no mapa.
+  const chao = enriquecer({ ...base, status: 'atrasado', api_checado: new Date(dep + 20 * 60000).toISOString() }, dep + 40 * 60000);
+  assert.equal(chao.voandoPrevisto, false);
+  assert.equal(chao.pos, null);
+  // 4) Atrasado além do pouso previsto: fica quase no destino, sem passar dele.
+  const tarde = enriquecer({ ...base, real_partida: new Date(dep).toISOString() }, arr + 30 * 60000);
+  assert.ok(distKm(tarde.pos, tarde.d) < total * 0.01 && distKm(tarde.pos, tarde.d) > 0);
+  // Pousou: sem avião.
+  assert.equal(enriquecer({ ...base, real_partida: new Date(dep).toISOString(), real_chegada: new Date(arr).toISOString() }, arr + 60000).pos, null);
+});

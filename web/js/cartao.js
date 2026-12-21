@@ -1,8 +1,8 @@
 // Cartão de um trecho de voo (Próximos, Voo e a página pública de acompanhamento).
 
-import { esc, icon, dataCurta, diaSemana, duracao, num } from './ui.js?v=1.1.0';
-import { STATUS, difFuso, progressoVoo } from './dados.js?v=1.1.0';
-import { logoCia } from './logos.js?v=1.1.0';
+import { esc, icon, dataCurta, diaSemana, duracao, num } from './ui.js?v=1.2.0';
+import { STATUS, difFuso, progressoVoo, posicaoEstimada } from './dados.js?v=1.2.0';
+import { logoCia } from './logos.js?v=1.2.0';
 
 export const pill = (status) => {
   const s = STATUS[status] || STATUS.programado;
@@ -19,10 +19,11 @@ export const difTxt = (min) => (min === null || min === undefined ? '' : Math.ab
 
 /** Linha ao vivo do cartão: no ar (com progresso) ou recém-pousado (com esteira). */
 export function aoVivoHtml(v) {
-  if (v.emVoo) {
+  if (v.emVoo || v.voandoPrevisto) {
     const pr = progressoVoo(v);
     const chega = v.arrUtc ? Math.max(0, v.arrUtc + (v.atrasoPartida > 0 ? v.atrasoPartida * 60000 : 0) - Date.now()) : 0;
-    return `<div class="ao-vivo"><span class="pulso" aria-hidden="true"></span><span><b>No ar</b> · decolou ${esc(horaEm(v.realDep, v.o))}${chega ? ` · chega em ${esc(duracao(Math.round(chega / 60000)))}` : ''}${pr ? ` · faltam ${num(pr.falta)} km` : ''}</span>${pr ? `<span class="progresso"><span data-w="${Math.round(pr.frac * 100)}"></span></span>` : ''}</div>`;
+    const inicio = v.emVoo ? `<b>No ar</b> · decolou ${esc(horaEm(v.realDep, v.o))}` : '<b>Deve estar no ar</b> · pelo horário (a API não respondeu)';
+    return `<div class="ao-vivo" data-id="${esc(v.id)}"><span class="pulso" aria-hidden="true"></span><span>${inicio}${chega ? ` · chega em ${esc(duracao(Math.round(chega / 60000)))}` : ''}${pr ? ` · faltam ${num(pr.falta)} km` : ''}</span>${pr ? `<span class="progresso"><span data-w="${Math.round(pr.frac * 100)}"></span></span>` : ''}</div>`;
   }
   if (v.realArr && Date.now() - v.realArr < 12 * 3600e3) {
     return `<div class="ao-vivo is-pousou">${icon('plane', 'ico ico-sm')}<span><b>Pousou ${esc(horaEm(v.realArr, v.d))}</b> (${esc(difTxt(v.atrasoChegada))})${v.api_esteira ? ` · esteira ${esc(v.api_esteira)}` : ''}${v.api_portao_chegada ? ` · portão ${esc(v.api_portao_chegada)}` : ''}</span></div>`;
@@ -46,3 +47,26 @@ export function cartaoTrecho(v, grande = false, { link = true } = {}) {
     <div class="trecho-pe">${pill(v.status)}${v.fusoDif && v.d ? `<span class="muted" title="Horários locais de cada aeroporto">${esc(v.d.cidade)}: ${esc(difFuso(v.fusoDif))}</span>` : ''}${portao ? `<span class="muted">${esc(portao)}</span>` : ''}${v.api_partida && v.status === 'atrasado' ? `<span class="muted">Nova partida ${esc(v.api_partida)}</span>` : ''}</div>
   </${tag}>`;
 }
+
+/** Atualiza a linha "No ar" dos cartões a cada minuto: o avião estimado anda e o "chega em" diminui. */
+export function atualizarAoVivo(raiz, lista) {
+  raiz.querySelectorAll('.ao-vivo[data-id]').forEach((el) => {
+    const v = lista.find((x) => x.id === el.dataset.id);
+    const novo = v ? aoVivoHtml({ ...v, pos: posicaoEstimada(v, Date.now()) }) : '';
+    if (!novo) return;
+    const t = document.createElement('template');
+    t.innerHTML = novo;
+    const n = t.content.firstElementChild;
+    n.querySelectorAll('[data-w]').forEach((e) => { e.style.width = `${Math.max(2, Number(e.dataset.w))}%`; });
+    el.replaceWith(n);
+  });
+}
+
+/** Liga o relógio de 1 minuto (devolve o id do intervalo, ou null se nada estiver no ar). */
+export function relogioAoVivo(raiz, lista) {
+  if (!lista.some((v) => v.emVoo || v.voandoPrevisto)) return null;
+  return setInterval(() => { if (!document.hidden && raiz.isConnected) atualizarAoVivo(raiz, lista); }, 60000);
+}
+
+/** Função de posição para o globo e o mapa (recalculada a cada desenho). */
+export const aviaoDe = (v) => (v && (v.emVoo || v.voandoPrevisto) ? () => posicaoEstimada(v, Date.now()) : null);
