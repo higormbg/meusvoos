@@ -1,0 +1,7 @@
+/* Página TEMPORÁRIA para conferir mapa e logos no ar. Será apagada. */
+body { margin: 0; background: #000; color: #fff; font: 13px system-ui; }
+.t-mapa { position: relative; width: 100vw; height: 62vh; }
+.t-barra { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 8px; }
+.t-barra button { padding: 6px 10px; }
+.t-barra #logos { display: flex; gap: 6px; flex-wrap: wrap; }
+.t-log { white-space: pre-wrap; font-size: 11px; padding: 0 8px; max-height: 20vh; overflow: auto; }

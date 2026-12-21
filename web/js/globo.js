@@ -1,46 +1,72 @@
-// Globo 3D em canvas, sem bibliotecas: projeção ortográfica pixel a pixel sobre uma máscara de
-// terra (data/terra.png, equirretangular 2048×1024), com rotas em arco e aeroportos por cima.
-// Arrastar gira o globo; dois dedos (ou a roda do mouse) aproximam.
+// Globo 3D em canvas, sem bibliotecas: projeção ortográfica pixel a pixel sobre as imagens da
+// Terra da NASA (Blue Marble de dia, Black Marble de noite, equirretangulares 2048×1024), com o
+// lado da noite onde o Sol está posto agora. Rotas em arco e aeroportos por cima.
+// Arrastar gira o globo; dois dedos (ou a roda do mouse) aproximam; um toque abre o mapa grande.
+// Se as imagens não carregarem, usa a máscara simples de terra e mar (data/terra.png).
+
+import { pontoSubsolar } from './sol.js?v=1.0.0';
 
 const RAD = Math.PI / 180;
+const LUT = 8192; // tabela seno da latitude → linha da imagem (evita um asin por pixel)
 let MASCARA = null; // { w, h, bits: Uint8Array, linhaDe: Uint16Array }
-const LUT = 8192; // tabela seno da latitude → linha da máscara (evita um asin por pixel)
-let carregandoMascara = null;
+let TEX = null; // { w, h, dia: Uint32Array, noite: Uint32Array, linhaDe: Uint16Array }
+let carregando = null;
 
-function carregarMascara() {
-  if (MASCARA) return Promise.resolve(MASCARA);
-  if (!carregandoMascara) {
-    carregandoMascara = new Promise((resolve, reject) => {
-      const img = new Image();
-      img.onload = () => {
-        const c = document.createElement('canvas');
-        c.width = img.width; c.height = img.height;
-        const g = c.getContext('2d', { willReadFrequently: true });
-        g.drawImage(img, 0, 0);
-        const px = g.getImageData(0, 0, c.width, c.height).data;
-        const bits = new Uint8Array(c.width * c.height);
-        for (let i = 0; i < bits.length; i++) bits[i] = px[i * 4] > 127 ? 1 : 0;
-        const linhaDe = new Uint16Array(LUT + 1);
-        for (let k = 0; k <= LUT; k++) {
-          const lat = Math.asin(k / LUT * 2 - 1);
-          linhaDe[k] = Math.min(c.height - 1, Math.floor((90 - lat / RAD) / 180 * c.height));
-        }
-        MASCARA = { w: c.width, h: c.height, bits, linhaDe };
-        resolve(MASCARA);
-      };
-      img.onerror = () => { carregandoMascara = null; reject(new Error('mapa')); };
-      img.src = 'data/terra.png';
-    });
+function tabelaLinhas(h) {
+  const linhaDe = new Uint16Array(LUT + 1);
+  for (let k = 0; k <= LUT; k++) {
+    const lat = Math.asin(k / LUT * 2 - 1);
+    linhaDe[k] = Math.min(h - 1, Math.floor((90 - lat / RAD) / 180 * h));
   }
-  return carregandoMascara;
+  return linhaDe;
+}
+
+function pixels(src) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.decoding = 'async';
+    img.onload = () => {
+      const c = document.createElement('canvas');
+      c.width = img.width; c.height = img.height;
+      const g = c.getContext('2d', { willReadFrequently: true });
+      g.drawImage(img, 0, 0);
+      resolve({ w: c.width, h: c.height, data: g.getImageData(0, 0, c.width, c.height).data });
+    };
+    img.onerror = () => reject(new Error(src));
+    img.src = src;
+  });
+}
+
+/** Imagem das luzes da noite (para a sombra do mapa grande), depois de carregarTerra(). */
+export function texturaNoite() { return TEX ? { w: TEX.w, h: TEX.h, noite: TEX.noite } : null; }
+
+/** Carrega as imagens da NASA (uma vez por sessão; o service worker guarda no aparelho). */
+export function carregarTerra() {
+  if (TEX || MASCARA) return Promise.resolve();
+  if (!carregando) {
+    carregando = Promise.all([pixels('data/terra-dia.jpg?v=1'), pixels('data/terra-noite.jpg?v=1')])
+      .then(([d, n]) => {
+        if (d.w !== n.w || d.h !== n.h) throw new Error('tamanhos');
+        TEX = { w: d.w, h: d.h, dia: new Uint32Array(d.data.buffer), noite: new Uint32Array(n.data.buffer), linhaDe: tabelaLinhas(d.h) };
+      })
+      .catch(() => pixels('data/terra.png').then((m) => {
+        const bits = new Uint8Array(m.w * m.h);
+        for (let i = 0; i < bits.length; i++) bits[i] = m.data[i * 4] > 127 ? 1 : 0;
+        MASCARA = { w: m.w, h: m.h, bits, linhaDe: tabelaLinhas(m.h) };
+      }))
+      .catch((e) => { carregando = null; throw e; });
+  }
+  return carregando;
 }
 
 function cores() {
   const escuro = document.documentElement.dataset.theme === 'dark'
     || (document.documentElement.dataset.theme !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
+  // Sobre a foto da Terra, as rotas ficam claras nos dois temas (como no Flighty).
+  if (TEX) return { escuro, real: true, halo: escuro ? 'rgba(120,180,255,.30)' : 'rgba(60,130,220,.22)', rota: '#ffffff', rotaFutura: 'rgba(143,208,255,.95)', destaque: '#62b4ff', ponto: '#ffffff', pontoBorda: 'rgba(8,20,40,.85)', texto: '#ffffff', sombra: 'rgba(0,0,0,.75)', aviao: '#ffd166' };
   return escuro
-    ? { escuro, mar: [14, 33, 58], terra: [52, 78, 104], borda: 'rgba(124,196,255,.35)', rota: '#8fd0ff', rotaFutura: 'rgba(143,208,255,.55)', ponto: '#ffffff', texto: 'rgba(235,241,250,.9)' }
-    : { escuro, mar: [196, 222, 244], terra: [250, 248, 242], borda: 'rgba(23,105,194,.25)', rota: '#1769c2', rotaFutura: 'rgba(23,105,194,.5)', ponto: '#0b1220', texto: 'rgba(11,18,32,.85)' };
+    ? { escuro, mar: [14, 33, 58], terra: [52, 78, 104], halo: 'rgba(124,196,255,.28)', rota: '#8fd0ff', rotaFutura: 'rgba(143,208,255,.55)', destaque: '#ffd166', ponto: '#ffffff', pontoBorda: '#8fd0ff', texto: 'rgba(235,241,250,.9)', sombra: '', aviao: '#8fd0ff' }
+    : { escuro, mar: [196, 222, 244], terra: [250, 248, 242], halo: 'rgba(23,105,194,.16)', rota: '#1769c2', rotaFutura: 'rgba(23,105,194,.5)', destaque: '#1769c2', ponto: '#0b1220', pontoBorda: '#1769c2', texto: 'rgba(11,18,32,.85)', sombra: '', aviao: '#1769c2' };
 }
 
 /** Centro sugerido: média dos aeroportos (vetores na esfera). */
@@ -81,14 +107,17 @@ const ESTRELAS = (() => {
   return Array.from({ length: 140 }, () => ({ x: r(), y: r(), a: 0.2 + r() * 0.6, t: r() < 0.1 ? 1.4 : 0.8 }));
 })();
 
-export function criarGlobo(canvas, { rotas = [], pontos = [], rotulos = true, aviao = null } = {}) {
+export function criarGlobo(canvas, { rotas = [], pontos = [], rotulos = true, aviao = null, aoTocar = null, foco = null } = {}) {
   const ctx = canvas.getContext('2d');
-  const c0 = centroDe(pontos);
+  // Centro e zoom pelo foco (ex.: só a próxima viagem), mas mostrando todos os pontos.
+  const alvo = foco && foco.length ? foco : pontos;
+  const c0 = centroDe(alvo);
   const st = { lon: c0.lon, lat: Math.max(-60, Math.min(60, c0.lat)), zoom: 1, arrastando: false, pedido: false, img: null, imgKey: '', buf: null };
   let W = 0, H = 0, dpr = 1, cor = cores();
-  const arcos = rotas.map((r) => ({ ...r, pts: arco(r.a, r.b) }));
+  // Rotas em destaque (a próxima viagem) por último, para ficarem por cima.
+  const arcos = rotas.map((r) => ({ ...r, pts: arco(r.a, r.b) })).sort((x, y) => Number(Boolean(x.destaque)) - Number(Boolean(y.destaque)));
   // Zoom inicial: aproxima quando todas as rotas são regionais.
-  const maxAng = pontos.reduce((m, p) => Math.max(m, Math.acos(Math.max(-1, Math.min(1,
+  const maxAng = alvo.reduce((m, p) => Math.max(m, Math.acos(Math.max(-1, Math.min(1,
     Math.sin(p.lat * RAD) * Math.sin(st.lat * RAD) + Math.cos(p.lat * RAD) * Math.cos(st.lat * RAD) * Math.cos((p.lon - st.lon) * RAD))))), 0);
   // A rota ocupa uns 60% do quadro: voo curto (POA–GRU) aproxima bem; volta ao mundo fica inteira.
   st.zoom = Math.max(1, Math.min(6, 0.6 / Math.max(0.02, Math.sin(Math.min(Math.PI / 2, maxAng)))));
@@ -105,22 +134,33 @@ export function criarGlobo(canvas, { rotas = [], pontos = [], rotulos = true, av
   function raio() { return Math.min(W, H) * 0.46 * st.zoom; }
 
   /**
-   * Pinta o globo (mar, terra, luz) pixel a pixel, só na parte que aparece na tela (com zoom alto,
-   * a esfera é bem maior que o canvas). Em arraste, usa resolução menor.
+   * Pinta o globo pixel a pixel, só na parte que aparece na tela (com zoom alto, a esfera é bem
+   * maior que o canvas). Em arraste, usa resolução menor. Com as imagens da NASA: dia onde o Sol
+   * está acima do horizonte, luzes das cidades onde já é noite e um crepúsculo suave entre os dois.
    */
   function pintarEsfera(R, escala) {
-    if (!MASCARA) return null;
+    const fonte = TEX || MASCARA;
+    if (!fonte) return null;
+    const sol = TEX ? pontoSubsolar(new Date()) : null;
     const lado = Math.ceil(2 * R * escala) + 2;
     const iw = Math.min(lado, Math.ceil(W * escala) + 2), ih = Math.min(lado, Math.ceil(H * escala) + 2);
-    const key = `${iw}x${ih}|${lado}|${st.lon.toFixed(2)}|${st.lat.toFixed(2)}|${cor.escuro}`;
+    const key = `${iw}x${ih}|${lado}|${st.lon.toFixed(2)}|${st.lat.toFixed(2)}|${cor.escuro}|${sol ? `${sol.lon.toFixed(1)},${sol.lat.toFixed(1)}` : ''}`;
     if (st.img && st.imgKey === key) return st.img;
     // Reaproveita o mesmo buffer enquanto o tamanho não muda (menos memória e coleta de lixo no arraste).
     const img = st.buf && st.buf.width === iw && st.buf.height === ih ? st.buf : (st.buf = ctx.createImageData(iw, ih));
-    const d = img.data, { w, bits, linhaDe } = MASCARA;
+    const d = img.data, { w, linhaDe } = fonte;
     const lw = w / 360;
     const p0 = st.lat * RAD, sp = Math.sin(p0), cp = Math.cos(p0), l0 = st.lon * RAD;
     const r = R * escala, mx = iw / 2, my = ih / 2;
-    const [mr, mg, mb] = cor.mar, [tr, tg, tb] = cor.terra;
+    // Sol no mesmo sistema de coordenadas da tela: a luz de cada pixel vira um produto escalar.
+    let sx = 0, sy = 0, sz = 0;
+    if (sol) {
+      const la = sol.lat * RAD, dl = (sol.lon - st.lon) * RAD;
+      sx = Math.cos(la) * Math.sin(dl);
+      sy = cp * Math.sin(la) - sp * Math.cos(la) * Math.cos(dl);
+      sz = sp * Math.sin(la) + cp * Math.cos(la) * Math.cos(dl);
+    }
+    const mar = cor.mar || [0, 0, 0], terra = cor.terra || [0, 0, 0];
     for (let j = 0; j < ih; j++) {
       const y = (my - j - 0.5) / r;
       const ycp = y * cp, ysp = y * sp, y2 = y * y;
@@ -134,10 +174,23 @@ export function criarGlobo(canvas, { rotas = [], pontos = [], rotulos = true, av
         let lon = l0 + Math.atan2(x, z * cp - ysp);
         lon = ((lon / RAD + 540) % 360) - 180;
         const u = Math.min(w - 1, Math.floor((lon + 180) * lw));
-        const v = linhaDe[Math.round((sl + 1) * 0.5 * LUT)];
-        const terra = bits[v * w + u];
-        const luz = cor.escuro ? 0.55 + 0.45 * z : 0.82 + 0.18 * z;
-        d[o] = (terra ? tr : mr) * luz; d[o + 1] = (terra ? tg : mg) * luz; d[o + 2] = (terra ? tb : mb) * luz;
+        const idx = linhaDe[Math.round((sl + 1) * 0.5 * LUT)] * w + u;
+        if (TEX) {
+          const s = x * sx + y * sy + z * sz; // seno da altura do Sol neste ponto
+          let t = (s + 0.1) / 0.18; t = t < 0 ? 0 : t > 1 ? 1 : t;
+          const dia = t * t * (3 - 2 * t), noite = 1 - dia;
+          const luz = (0.62 + 0.38 * Math.min(1, Math.max(0, s) * 1.6)) * (0.8 + 0.2 * z) * dia;
+          const pd = TEX.dia[idx], pn = TEX.noite[idx];
+          // Uint32 em little-endian: R no byte baixo.
+          const lz = noite * 1.45;
+          d[o] = (pd & 255) * luz + (pn & 255) * lz + 4 * noite;
+          d[o + 1] = ((pd >>> 8) & 255) * luz + ((pn >>> 8) & 255) * lz + 7 * noite;
+          d[o + 2] = ((pd >>> 16) & 255) * luz + ((pn >>> 16) & 255) * lz + 16 * noite;
+        } else {
+          const t = MASCARA.bits[idx];
+          const luz = cor.escuro ? 0.55 + 0.45 * z : 0.82 + 0.18 * z;
+          d[o] = (t ? terra[0] : mar[0]) * luz; d[o + 1] = (t ? terra[1] : mar[1]) * luz; d[o + 2] = (t ? terra[2] : mar[2]) * luz;
+        }
         // Borda suave (antisserrilhado)
         const borda = (1 - Math.sqrt(rho2)) * r;
         d[o + 3] = borda >= 1 ? 255 : Math.max(0, borda) * 255;
@@ -161,7 +214,7 @@ export function criarGlobo(canvas, { rotas = [], pontos = [], rotulos = true, av
     }
     // Halo
     const halo = ctx.createRadialGradient(cx, cy, R * 0.98, cx, cy, R * 1.08);
-    halo.addColorStop(0, cor.escuro ? 'rgba(124,196,255,.28)' : 'rgba(23,105,194,.16)');
+    halo.addColorStop(0, cor.halo);
     halo.addColorStop(1, 'rgba(124,196,255,0)');
     ctx.fillStyle = halo;
     ctx.beginPath(); ctx.arc(cx, cy, R * 1.08, 0, Math.PI * 2); ctx.fill();
@@ -176,16 +229,16 @@ export function criarGlobo(canvas, { rotas = [], pontos = [], rotulos = true, av
       ctx.imageSmoothingEnabled = true;
       ctx.drawImage(tmp, cx - img.width / escala / 2, cy - img.height / escala / 2, img.width / escala, img.height / escala);
     } else {
-      ctx.fillStyle = `rgb(${cor.mar.join(',')})`;
+      ctx.fillStyle = cor.real ? '#0b1d33' : `rgb(${cor.mar.join(',')})`;
       ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.fill();
     }
 
     // Rotas
     ctx.lineCap = 'round';
     arcos.forEach((a) => {
-      ctx.strokeStyle = a.futura ? cor.rotaFutura : cor.rota;
-      ctx.lineWidth = Math.min(3.2, 1.3 + Math.log2(a.n) * 0.6);
-      ctx.setLineDash(a.futura ? [5, 5] : []);
+      ctx.strokeStyle = a.destaque ? cor.destaque : a.futura ? cor.rotaFutura : cor.rota;
+      ctx.lineWidth = a.destaque ? 2.8 : Math.min(3.2, 1.3 + Math.log2(a.n) * 0.6);
+      ctx.setLineDash(a.futura && !a.destaque ? [5, 5] : []);
       ctx.beginPath();
       let dentro = false;
       a.pts.forEach((p) => {
@@ -207,14 +260,16 @@ export function criarGlobo(canvas, { rotas = [], pontos = [], rotulos = true, av
       const sx = cx + q.x * R, sy = cy - q.y * R;
       ctx.beginPath(); ctx.arc(sx, sy, 3.6, 0, Math.PI * 2);
       ctx.fillStyle = cor.ponto; ctx.fill();
-      ctx.lineWidth = 1.6; ctx.strokeStyle = cor.rota; ctx.stroke();
+      ctx.lineWidth = 1.6; ctx.strokeStyle = cor.pontoBorda; ctx.stroke();
       if (!rotulos) return;
       // Rótulo só onde há espaço livre
       const bx = sx + 7, by = sy - 8, bw = ctx.measureText(p.iata).width + 2;
       if (usados.some((u) => bx < u.x + u.w && bx + bw > u.x && Math.abs(by - u.y) < 12)) return;
       usados.push({ x: bx, y: by, w: bw });
       ctx.fillStyle = cor.texto;
+      if (cor.sombra) { ctx.shadowColor = cor.sombra; ctx.shadowBlur = 4; }
       ctx.fillText(p.iata, bx, by);
+      ctx.shadowBlur = 0;
     });
 
     // Avião ao vivo: triângulo na direção do voo, com halo.
@@ -224,10 +279,10 @@ export function criarGlobo(canvas, { rotas = [], pontos = [], rotulos = true, av
         const sx = cx + q.x * R, sy = cy - q.y * R;
         ctx.save();
         ctx.translate(sx, sy);
-        ctx.beginPath(); ctx.arc(0, 0, 11, 0, Math.PI * 2); ctx.fillStyle = cor.rota; ctx.globalAlpha = 0.22; ctx.fill(); ctx.globalAlpha = 1;
+        ctx.beginPath(); ctx.arc(0, 0, 11, 0, Math.PI * 2); ctx.fillStyle = cor.aviao; ctx.globalAlpha = 0.3; ctx.fill(); ctx.globalAlpha = 1;
         ctx.rotate(((aviao.dir || 0) - 0) * RAD);
         ctx.beginPath(); ctx.moveTo(0, -8); ctx.lineTo(5.5, 6); ctx.lineTo(0, 3); ctx.lineTo(-5.5, 6); ctx.closePath();
-        ctx.fillStyle = cor.rota; ctx.fill();
+        ctx.fillStyle = cor.aviao; ctx.fill();
         ctx.restore();
       }
     }
@@ -249,13 +304,14 @@ export function criarGlobo(canvas, { rotas = [], pontos = [], rotulos = true, av
   const ro = new ResizeObserver(medir);
   ro.observe(canvas);
 
-  // Arrastar e pinça
+  // Arrastar e pinça. Um toque rápido, sem arrastar, abre o mapa grande (quando há aoTocar).
   const toques = new Map();
-  let pinca = 0;
+  let pinca = 0, inicio = null;
   canvas.addEventListener('pointerdown', (e) => {
     canvas.setPointerCapture(e.pointerId);
     toques.set(e.pointerId, { x: e.clientX, y: e.clientY });
     st.arrastando = true;
+    inicio = toques.size === 1 ? { x: e.clientX, y: e.clientY, t: performance.now(), moveu: false } : null;
     if (toques.size === 2) { const [a, b] = [...toques.values()]; pinca = Math.hypot(a.x - b.x, a.y - b.y); }
   });
   canvas.addEventListener('pointermove', (e) => {
@@ -263,6 +319,7 @@ export function criarGlobo(canvas, { rotas = [], pontos = [], rotulos = true, av
     if (!ant) return;
     const atual = { x: e.clientX, y: e.clientY };
     toques.set(e.pointerId, atual);
+    if (inicio && Math.hypot(atual.x - inicio.x, atual.y - inicio.y) > 8) inicio.moveu = true;
     if (toques.size === 2) {
       const [a, b] = [...toques.values()];
       const dist = Math.hypot(a.x - b.x, a.y - b.y);
@@ -278,7 +335,12 @@ export function criarGlobo(canvas, { rotas = [], pontos = [], rotulos = true, av
   const soltar = (e) => {
     toques.delete(e.pointerId);
     if (toques.size < 2) pinca = 0;
-    if (!toques.size) { st.arrastando = false; st.img = null; setTimeout(pedir, 60); }
+    if (!toques.size) {
+      st.arrastando = false; st.img = null; setTimeout(pedir, 60);
+      const toque = inicio && !inicio.moveu && e.type === 'pointerup' && performance.now() - inicio.t < 350;
+      inicio = null;
+      if (toque && aoTocar) aoTocar({ lon: st.lon, lat: st.lat, zoom: st.zoom });
+    }
   };
   canvas.addEventListener('pointerup', soltar);
   canvas.addEventListener('pointercancel', soltar);
@@ -287,15 +349,23 @@ export function criarGlobo(canvas, { rotas = [], pontos = [], rotulos = true, av
     st.zoom = Math.max(0.8, Math.min(8, st.zoom * (e.deltaY < 0 ? 1.1 : 0.9)));
     st.img = null; pedir();
   }, { passive: false });
+  if (aoTocar) {
+    canvas.tabIndex = 0;
+    canvas.setAttribute('role', 'button');
+    canvas.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); aoTocar({ lon: st.lon, lat: st.lat, zoom: st.zoom }); } });
+  }
 
   const mq = matchMedia('(prefers-color-scheme: dark)');
   const trocouTema = () => { cor = cores(); st.img = null; pedir(); };
   mq.addEventListener('change', trocouTema);
 
-  carregarMascara().then(() => { st.img = null; pedir(); }).catch(() => pedir());
+  // O Sol anda 0,25° por minuto: repinta a linha do dia e da noite a cada minuto (só se visível).
+  const relogio = setInterval(() => { if (TEX && !document.hidden && canvas.isConnected) pedir(); }, 60000);
+
+  carregarTerra().then(() => { cor = cores(); st.img = null; pedir(); }).catch(() => pedir());
   medir();
 
   return {
-    destruir() { ro.disconnect(); mq.removeEventListener('change', trocouTema); st.buf = null; st.img = null; },
+    destruir() { clearInterval(relogio); ro.disconnect(); mq.removeEventListener('change', trocouTema); st.buf = null; st.img = null; },
   };
 }

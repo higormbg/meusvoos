@@ -2,7 +2,7 @@
 // distância, duração, fusos, estatísticas do Passaporte e agrupamento de viagens.
 // Tudo roda no aparelho; a API só guarda e devolve os voos.
 
-import { hojeIso } from './ui.js?v=0.9.0';
+import { hojeIso } from './ui.js?v=1.0.0';
 
 let AEROS = null;
 let carregando = null;
@@ -354,7 +354,7 @@ export function paraGlobo(voos) {
     r.n += 1;
     if (v.passou) r.futura = false;
     rotas.set(k, r);
-    [v.o, v.d].forEach((a) => pts.set(a.iata, a));
+    [v.o, v.d].forEach((a) => pts.set(a.iata, { ...a, n: ((pts.get(a.iata) || {}).n || 0) + 1 }));
   });
   return { rotas: [...rotas.values()], pontos: [...pts.values()] };
 }

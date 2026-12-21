@@ -1,0 +1,321 @@
+// Mapa grande, com zoom até a cidade e a pista do aeroporto (MapLibre GL, carregado só quando
+// abre: ~1,4 MB, guardado no aparelho depois da primeira vez).
+//   Satélite: Sentinel-2 sem nuvens (EOX) + nomes de cidades, fronteiras e pistas (OpenFreeMap).
+//   Noite:    luzes das cidades (NASA Black Marble, pela EOX).
+//   Mapa:     ruas do OpenFreeMap (claro ou escuro, conforme o tema).
+// Por cima: a sombra da noite agora (com as luzes das cidades), as rotas, os aeroportos e o avião.
+// Nada dos voos sai do aparelho: os servidores de mapa só recebem os pedaços (tiles) que aparecem
+// na tela, como em qualquer mapa.
+
+import { pontoSubsolar } from './sol.js?v=1.0.0';
+import { carregarTerra, texturaNoite } from './globo.js?v=1.0.0';
+
+const MLV = '5.24.2';
+const BASE = 'vendor/maplibre/';
+const OFM = 'https://tiles.openfreemap.org';
+const EOX = 'https://tiles.maps.eox.at/wmts/1.0.0';
+const ANO_S2 = 2024;
+const RAD = Math.PI / 180;
+const MODOS = [['satelite', 'Satélite'], ['noite', 'Noite'], ['mapa', 'Mapa']];
+const CREDITO_S2 = `<a href="https://s2maps.eu" target="_blank" rel="noopener">Sentinel-2 cloudless ${ANO_S2}</a> by EOX IT Services GmbH (Contains modified Copernicus Sentinel data ${ANO_S2})`;
+const CREDITO_NASA = 'Luzes da noite: <a href="https://earthobservatory.nasa.gov/features/NightLights" target="_blank" rel="noopener">NASA Black Marble</a>';
+
+let carregando = null;
+
+/** Carrega a biblioteca do mapa (só na primeira vez que o mapa abre). */
+export function carregarMapLibre() {
+  if (window.maplibregl) return Promise.resolve(window.maplibregl);
+  if (!carregando) {
+    carregando = new Promise((resolve, reject) => {
+      const css = document.createElement('link');
+      css.rel = 'stylesheet';
+      css.href = `${BASE}maplibre-gl.css?v=${MLV}`;
+      document.head.append(css);
+      const s = document.createElement('script');
+      s.src = `${BASE}maplibre-gl-csp.js?v=${MLV}`;
+      s.onload = () => {
+        if (!window.maplibregl) { reject(new Error('mapa')); return; }
+        window.maplibregl.setWorkerUrl(new URL(`${BASE}maplibre-gl-csp-worker.js?v=${MLV}`, location.href).href);
+        resolve(window.maplibregl);
+      };
+      s.onerror = () => { carregando = null; s.remove(); reject(new Error('mapa')); };
+      document.head.append(s);
+    });
+  }
+  return carregando;
+}
+
+const escuroAgora = () => document.documentElement.dataset.theme === 'dark'
+  || (document.documentElement.dataset.theme !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
+
+/** Link que abre o Apple Maps do iPhone no lugar (grátis: é só um endereço, sem chave). */
+export const appleMaps = ([lon, lat], nome) => `https://maps.apple.com/?ll=${Number(lat).toFixed(5)},${Number(lon).toFixed(5)}&q=${encodeURIComponent(nome)}`;
+
+const escHtml = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+/** Arco de grande círculo entre dois aeroportos, com a longitude contínua (sem pular em ±180°). */
+export function arcoGeo(a, b, passos = 96) {
+  const v = (p) => [Math.cos(p.lat * RAD) * Math.cos(p.lon * RAD), Math.cos(p.lat * RAD) * Math.sin(p.lon * RAD), Math.sin(p.lat * RAD)];
+  const A = v(a), B = v(b);
+  const ang = Math.acos(Math.max(-1, Math.min(1, A[0] * B[0] + A[1] * B[1] + A[2] * B[2])));
+  const s = Math.sin(ang) || 1;
+  const pts = [];
+  let ant = null;
+  for (let i = 0; i <= passos; i++) {
+    const t = i / passos;
+    const k1 = ang ? Math.sin((1 - t) * ang) / s : 1 - t, k2 = ang ? Math.sin(t * ang) / s : t;
+    const x = k1 * A[0] + k2 * B[0], y = k1 * A[1] + k2 * B[1], z = k1 * A[2] + k2 * B[2];
+    let lon = Math.atan2(y, x) / RAD;
+    if (ant !== null) { while (lon - ant > 180) lon -= 360; while (lon - ant < -180) lon += 360; }
+    ant = lon;
+    pts.push([lon, Math.atan2(z, Math.hypot(x, y)) / RAD]);
+  }
+  return pts;
+}
+
+/** GeoJSON das rotas, dos aeroportos e do avião. */
+export function dadosGeo({ rotas = [], pontos = [], aviao = null }) {
+  return {
+    rotas: { type: 'FeatureCollection', features: rotas.map((r) => ({ type: 'Feature', properties: { n: r.n || 1, futura: Boolean(r.futura), destaque: Boolean(r.destaque) }, geometry: { type: 'LineString', coordinates: arcoGeo(r.a, r.b) } })) },
+    aeros: { type: 'FeatureCollection', features: pontos.map((p) => ({ type: 'Feature', properties: { iata: p.iata, cidade: p.cidade || '', nome: p.nome || '', n: p.n || 0 }, geometry: { type: 'Point', coordinates: [p.lon, p.lat] } })) },
+    aviao: { type: 'FeatureCollection', features: aviao ? [{ type: 'Feature', properties: { dir: Number(aviao.dir) || 0 }, geometry: { type: 'Point', coordinates: [aviao.lon, aviao.lat] } }] : [] },
+  };
+}
+
+// ---------- Sombra da noite (com as luzes das cidades) ----------
+
+// A imagem cobre o mundo em Mercator (o que o mapa usa por baixo, até 85° de latitude).
+const SOMBRA_W = 2048, SOMBRA_H = 1536, LAT_MAX = 85.0511;
+const CANTOS = [[-180, LAT_MAX], [180, LAT_MAX], [180, -LAT_MAX], [-180, -LAT_MAX]];
+
+function pintarSombra(canvas, quando = new Date()) {
+  const g = canvas.getContext('2d');
+  const img = g.createImageData(SOMBRA_W, SOMBRA_H);
+  const d = img.data;
+  const sol = pontoSubsolar(quando);
+  const sd = Math.sin(sol.lat * RAD), cd = Math.cos(sol.lat * RAD);
+  const tex = texturaNoite();
+  const cosH = new Float32Array(SOMBRA_W), colTex = new Uint16Array(SOMBRA_W);
+  for (let i = 0; i < SOMBRA_W; i++) {
+    const lon = -180 + (i + 0.5) / SOMBRA_W * 360;
+    cosH[i] = Math.cos((lon - sol.lon) * RAD);
+    if (tex) colTex[i] = Math.min(tex.w - 1, Math.floor((lon + 180) / 360 * tex.w));
+  }
+  for (let j = 0; j < SOMBRA_H; j++) {
+    const yMerc = Math.PI * (1 - 2 * (j + 0.5) / SOMBRA_H); // 85,0511° é exatamente onde o Mercator chega a π
+    const lat = Math.atan(Math.sinh(yMerc));
+    const a = Math.sin(lat) * sd, b = Math.cos(lat) * cd;
+    const linTex = tex ? Math.min(tex.h - 1, Math.floor((90 - lat / RAD) / 180 * tex.h)) * tex.w : 0;
+    for (let i = 0; i < SOMBRA_W; i++) {
+      const s = a + b * cosH[i];
+      let t = (s + 0.1) / 0.18; t = t < 0 ? 0 : t > 1 ? 1 : t;
+      const noite = 1 - t * t * (3 - 2 * t);
+      const o = (j * SOMBRA_W + i) * 4;
+      if (noite < 0.004) { d[o + 3] = 0; continue; }
+      if (tex) {
+        const p = tex.noite[linTex + colTex[i]];
+        d[o] = Math.min(255, (p & 255) * 1.6); d[o + 1] = Math.min(255, ((p >>> 8) & 255) * 1.6); d[o + 2] = Math.min(255, ((p >>> 16) & 255) * 1.6);
+      } else { d[o] = 4; d[o + 1] = 8; d[o + 2] = 20; }
+      d[o + 3] = noite * 190;
+    }
+  }
+  g.putImageData(img, 0, 0);
+}
+
+// ---------- Estilos ----------
+
+const CEU = { 'sky-color': '#0b1d33', 'horizon-color': '#4d8fd6', 'fog-color': '#0b1d33', 'atmosphere-blend': ['interpolate', ['linear'], ['zoom'], 0, 1, 5, 1, 7, 0] };
+const NOME = ['coalesce', ['get', 'name:pt'], ['get', 'name_int'], ['get', 'name']];
+
+/** Camadas de referência por cima das fotos: fronteiras, estradas, pistas e nomes de lugares. */
+function camadasReferencia(claro) {
+  const txt = claro ? '#ffffff' : '#f2f5fa', halo = 'rgba(0,0,0,.75)';
+  return [
+    { id: 'ref-fronteira', type: 'line', source: 'omt', 'source-layer': 'boundary', filter: ['all', ['==', ['get', 'admin_level'], 2], ['!=', ['get', 'maritime'], 1]], paint: { 'line-color': 'rgba(255,255,255,.55)', 'line-width': ['interpolate', ['linear'], ['zoom'], 1, 0.5, 6, 1.2] } },
+    { id: 'ref-estado', type: 'line', source: 'omt', 'source-layer': 'boundary', minzoom: 4, filter: ['all', ['==', ['get', 'admin_level'], 4], ['!=', ['get', 'maritime'], 1]], paint: { 'line-color': 'rgba(255,255,255,.3)', 'line-dasharray': [3, 2], 'line-width': 0.8 } },
+    { id: 'ref-estrada', type: 'line', source: 'omt', 'source-layer': 'transportation', minzoom: 8, filter: ['in', ['get', 'class'], ['literal', ['motorway', 'trunk', 'primary']]], paint: { 'line-color': 'rgba(255,236,190,.45)', 'line-width': ['interpolate', ['linear'], ['zoom'], 8, 0.6, 14, 2.5] } },
+    { id: 'ref-rua', type: 'line', source: 'omt', 'source-layer': 'transportation', minzoom: 12, filter: ['in', ['get', 'class'], ['literal', ['secondary', 'tertiary', 'minor']]], paint: { 'line-color': 'rgba(255,255,255,.3)', 'line-width': ['interpolate', ['linear'], ['zoom'], 12, 0.4, 16, 2] } },
+    { id: 'ref-pista', type: 'line', source: 'omt', 'source-layer': 'aeroway', minzoom: 10, filter: ['in', ['get', 'class'], ['literal', ['runway', 'taxiway']]], paint: { 'line-color': ['match', ['get', 'class'], 'runway', 'rgba(255,255,255,.85)', 'rgba(255,209,102,.7)'], 'line-width': ['interpolate', ['exponential', 1.6], ['zoom'], 10, ['match', ['get', 'class'], 'runway', 1.2, 0.4], 16, ['match', ['get', 'class'], 'runway', 24, 6]] } },
+    { id: 'ref-aeroporto', type: 'symbol', source: 'omt', 'source-layer': 'aerodrome_label', minzoom: 10, layout: { 'text-field': NOME, 'text-font': ['Noto Sans Regular'], 'text-size': 12, 'text-offset': [0, 1.2], 'text-max-width': 9 }, paint: { 'text-color': '#ffd166', 'text-halo-color': halo, 'text-halo-width': 1.2 } },
+    { id: 'ref-vila', type: 'symbol', source: 'omt', 'source-layer': 'place', minzoom: 11, filter: ['in', ['get', 'class'], ['literal', ['village', 'suburb', 'neighbourhood']]], layout: { 'text-field': NOME, 'text-font': ['Noto Sans Regular'], 'text-size': 11, 'text-max-width': 8 }, paint: { 'text-color': txt, 'text-halo-color': halo, 'text-halo-width': 1.2 } },
+    { id: 'ref-cidade-peq', type: 'symbol', source: 'omt', 'source-layer': 'place', minzoom: 7, filter: ['==', ['get', 'class'], 'town'], layout: { 'text-field': NOME, 'text-font': ['Noto Sans Regular'], 'text-size': 12, 'text-max-width': 8 }, paint: { 'text-color': txt, 'text-halo-color': halo, 'text-halo-width': 1.2 } },
+    { id: 'ref-cidade', type: 'symbol', source: 'omt', 'source-layer': 'place', minzoom: 3, filter: ['==', ['get', 'class'], 'city'], layout: { 'text-field': NOME, 'text-font': ['Noto Sans Bold'], 'text-size': ['interpolate', ['linear'], ['zoom'], 3, 11, 10, 16], 'text-max-width': 8, 'symbol-sort-key': ['get', 'rank'] }, paint: { 'text-color': txt, 'text-halo-color': halo, 'text-halo-width': 1.4 } },
+    { id: 'ref-pais', type: 'symbol', source: 'omt', 'source-layer': 'place', maxzoom: 6, filter: ['==', ['get', 'class'], 'country'], layout: { 'text-field': NOME, 'text-font': ['Noto Sans Bold'], 'text-size': ['interpolate', ['linear'], ['zoom'], 1, 10, 5, 14], 'text-transform': 'uppercase', 'text-letter-spacing': 0.08, 'text-max-width': 7 }, paint: { 'text-color': 'rgba(255,255,255,.85)', 'text-halo-color': halo, 'text-halo-width': 1.2 } },
+  ];
+}
+
+function estiloFotos(modo) {
+  const noite = modo === 'noite';
+  return {
+    version: 8,
+    projection: { type: 'globe' },
+    sky: CEU,
+    glyphs: `${OFM}/fonts/{fontstack}/{range}.pbf`,
+    sources: {
+      foto: noite
+        ? { type: 'raster', tiles: [`${EOX}/blackmarble_3857/default/g/{z}/{y}/{x}.jpg`], tileSize: 256, maxzoom: 8, attribution: 'Noite: NASA Earth Observatory, mapa por <a href="https://maps.eox.at" target="_blank" rel="noopener">EOX</a>' }
+        : { type: 'raster', tiles: [`${EOX}/s2cloudless-${ANO_S2}_3857/default/g/{z}/{y}/{x}.jpg`], tileSize: 256, maxzoom: 14, attribution: CREDITO_S2 },
+      omt: { type: 'vector', url: `${OFM}/planet` },
+    },
+    layers: [
+      { id: 'fundo', type: 'background', paint: { 'background-color': noite ? '#020409' : '#0b1d33' } },
+      { id: 'foto', type: 'raster', source: 'foto', paint: { 'raster-fade-duration': 150 } },
+      ...camadasReferencia(!noite),
+    ],
+  };
+}
+
+async function estiloRuas() {
+  const nome = escuroAgora() ? 'dark' : 'liberty';
+  const res = await fetch(`${OFM}/styles/${nome}`);
+  if (!res.ok) throw new Error(`estilo ${res.status}`);
+  const st = await res.json();
+  st.projection = { type: 'globe' };
+  st.sky = CEU;
+  return st;
+}
+
+// ---------- Mapa ----------
+
+/**
+ * Abre o mapa dentro de `caixa`. ctx: { rotas, pontos, aviao, foco: [[lon,lat],...], visao: {lon,lat,zoom} }.
+ * Devolve { destruir() }.
+ */
+export async function abrirMapa(caixa, ctx, { aoErro = () => {}, aoMudarModo = () => {} } = {}) {
+  const [ml] = await Promise.all([carregarMapLibre(), carregarTerra().catch(() => {})]);
+  if (!caixa.isConnected) return { destruir() {} };
+  let modo = 'satelite';
+  try { modo = localStorage.getItem('mv_mapa_modo') || 'satelite'; } catch { /* sem armazenamento */ }
+  if (!MODOS.some(([m]) => m === modo)) modo = 'satelite';
+
+  const geo = dadosGeo(ctx);
+  const foco = ctx.foco && ctx.foco.length ? ctx.foco : (ctx.pontos || []).map((p) => [p.lon, p.lat]);
+  const v = ctx.visao || { lon: -50, lat: -15, zoom: 1 };
+  const map = new ml.Map({
+    container: caixa,
+    style: modo === 'mapa' ? await estiloRuas().catch(() => estiloFotos('satelite')) : estiloFotos(modo),
+    center: [v.lon, v.lat],
+    // O globo pequeno com zoom 1 ocupa ~92% da largura; no MapLibre isso é perto do zoom 1,3 num celular.
+    zoom: Math.max(0.6, Math.log2(Math.max(1, v.zoom)) + 1.1),
+    attributionControl: { compact: true, customAttribution: CREDITO_NASA },
+    pixelRatio: Math.min(2, window.devicePixelRatio || 1),
+    maxPitch: 60,
+    fadeDuration: 150,
+  });
+  map.touchZoomRotate.disableRotation();
+  map.dragRotate.disable();
+
+  const sombra = document.createElement('canvas');
+  sombra.width = SOMBRA_W; sombra.height = SOMBRA_H;
+  pintarSombra(sombra);
+
+  function iconeAviao() {
+    const s = 56, c = document.createElement('canvas');
+    c.width = s; c.height = s;
+    const g = c.getContext('2d');
+    g.translate(s / 2, s / 2);
+    g.beginPath();
+    // Silhueta simples: fuselagem, asas e cauda, apontando para cima (norte).
+    g.moveTo(0, -24); g.quadraticCurveTo(3.5, -20, 3.5, -12); g.lineTo(3.5, -4); g.lineTo(22, 6); g.lineTo(22, 10); g.lineTo(3.5, 5);
+    g.lineTo(3, 15); g.lineTo(9, 20); g.lineTo(9, 23); g.lineTo(0, 20.5); g.lineTo(-9, 23); g.lineTo(-9, 20); g.lineTo(-3, 15);
+    g.lineTo(-3.5, 5); g.lineTo(-22, 10); g.lineTo(-22, 6); g.lineTo(-3.5, -4); g.lineTo(-3.5, -12); g.quadraticCurveTo(-3.5, -20, 0, -24); g.closePath();
+    g.lineWidth = 3; g.strokeStyle = 'rgba(8,20,40,.9)'; g.stroke();
+    g.fillStyle = '#ffd166'; g.fill();
+    return g.getImageData(0, 0, s, s);
+  }
+
+  function adicionarCamadas() {
+    const ruas = modo === 'mapa';
+    const claro = ruas && !escuroAgora();
+    const primeiroTexto = (map.getStyle().layers || []).find((l) => l.type === 'symbol');
+    if (modo !== 'noite') {
+      map.addSource('sombra', { type: 'canvas', canvas: sombra, coordinates: CANTOS, animate: false });
+      map.addLayer({ id: 'sombra', type: 'raster', source: 'sombra', paint: { 'raster-opacity': ruas ? 0.55 : 1, 'raster-fade-duration': 0 } }, primeiroTexto && primeiroTexto.id);
+    }
+    map.addSource('rotas', { type: 'geojson', data: geo.rotas });
+    map.addSource('aeros', { type: 'geojson', data: geo.aeros });
+    map.addSource('aviao', { type: 'geojson', data: geo.aviao });
+    const linha = claro ? '#1769c2' : '#ffffff', futura = claro ? '#1769c2' : '#8fd0ff';
+    const largura = ['interpolate', ['linear'], ['zoom'], 1, ['+', 1.2, ['*', 0.35, ['ln', ['get', 'n']]]], 8, ['+', 2.5, ['*', 0.5, ['ln', ['get', 'n']]]]];
+    map.addLayer({ id: 'rotas-sombra', type: 'line', source: 'rotas', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': claro ? 'rgba(255,255,255,.8)' : 'rgba(0,0,0,.45)', 'line-width': ['+', largura, 2], 'line-blur': 1.5 } });
+    map.addLayer({ id: 'rotas', type: 'line', source: 'rotas', filter: ['all', ['!', ['get', 'futura']], ['!', ['get', 'destaque']]], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': linha, 'line-width': largura, 'line-opacity': 0.95 } });
+    map.addLayer({ id: 'rotas-futuras', type: 'line', source: 'rotas', filter: ['all', ['get', 'futura'], ['!', ['get', 'destaque']]], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': futura, 'line-width': largura, 'line-dasharray': [2, 2] } });
+    map.addLayer({ id: 'rotas-destaque', type: 'line', source: 'rotas', filter: ['get', 'destaque'], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': claro ? '#1769c2' : '#62b4ff', 'line-width': ['interpolate', ['linear'], ['zoom'], 1, 2.6, 8, 4.5] } });
+    map.addLayer({ id: 'aeros', type: 'circle', source: 'aeros', paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 1, 3.5, 10, 7], 'circle-color': claro ? '#0b1220' : '#ffffff', 'circle-stroke-color': claro ? '#ffffff' : 'rgba(8,20,40,.9)', 'circle-stroke-width': 1.6 } });
+    map.addLayer({ id: 'aeros-nome', type: 'symbol', source: 'aeros', layout: { 'text-field': ['get', 'iata'], 'text-font': ['Noto Sans Bold'], 'text-size': 12, 'text-anchor': 'left', 'text-offset': [0.7, -0.5], 'text-optional': true }, paint: { 'text-color': claro ? '#0b1220' : '#ffffff', 'text-halo-color': claro ? '#ffffff' : 'rgba(0,0,0,.8)', 'text-halo-width': 1.4 } });
+    if (!map.hasImage('aviao')) map.addImage('aviao', iconeAviao(), { pixelRatio: 2 });
+    map.addLayer({ id: 'aviao', type: 'symbol', source: 'aviao', layout: { 'icon-image': 'aviao', 'icon-rotate': ['get', 'dir'], 'icon-rotation-alignment': 'map', 'icon-allow-overlap': true, 'icon-ignore-placement': true } });
+  }
+
+  map.on('style.load', adicionarCamadas);
+
+  // Enquadra as rotas. Uma rota só: aproxima até caber; muitas: mostra o globo inteiro.
+  function enquadrar(animar = true) {
+    if (!foco.length) return;
+    let w = Infinity, e = -Infinity, s = Infinity, n = -Infinity;
+    foco.forEach(([lo, la]) => { w = Math.min(w, lo); e = Math.max(e, lo); s = Math.min(s, la); n = Math.max(n, la); });
+    if (e - w > 180) { map.easeTo({ center: [-50, -10], zoom: 1, duration: animar ? 800 : 0 }); return; }
+    map.fitBounds([[w, s], [e, n]], { padding: { top: 110, bottom: 90, left: 40, right: 40 }, maxZoom: 9, duration: animar ? 900 : 0 });
+  }
+  map.once('load', () => {
+    // Créditos fechados no começo (um toque no "i" abre).
+    const cred = caixa.querySelector('.maplibregl-ctrl-attrib');
+    if (cred) cred.classList.remove('maplibregl-compact-show');
+    if (ctx.enquadrar !== false) enquadrar(true);
+  });
+
+  // Toque num aeroporto: nome, cidade e quantas vezes voou dali.
+  let popup = null;
+  map.on('click', 'aeros', (e) => {
+    const f = e.features && e.features[0];
+    if (!f) return;
+    const p = f.properties;
+    if (popup) popup.remove();
+    popup = new ml.Popup({ closeButton: false, offset: 12, className: 'mapa-popup' })
+      .setLngLat(f.geometry.coordinates)
+      .setHTML(`<b>${escHtml(p.iata)}</b> · ${escHtml(p.cidade)}<br><span>${escHtml(p.nome)}</span>${Number(p.n) ? `<br><a href="#/lista/aeroporto/${encodeURIComponent(p.iata)}/todos">${escHtml(`${p.n} ${Number(p.n) === 1 ? 'voo' : 'voos'} · ver`)}</a>` : ''}<br><a href="${appleMaps(f.geometry.coordinates, p.nome || p.iata)}" target="_blank" rel="noopener">Abrir no app Mapas</a>`)
+      .addTo(map);
+  });
+  map.on('mouseenter', 'aeros', () => { map.getCanvas().style.cursor = 'pointer'; });
+  map.on('mouseleave', 'aeros', () => { map.getCanvas().style.cursor = ''; });
+
+  let avisouErro = false;
+  map.on('error', (ev) => {
+    if (avisouErro) return;
+    const msg = String((ev && ev.error && ev.error.message) || '');
+    if (/AJAXError|Failed to fetch|NetworkError|Load failed/.test(msg)) { avisouErro = true; aoErro(navigator.onLine === false ? 'Sem internet: o mapa precisa de conexão.' : 'Parte do mapa não carregou. Tente de novo em instantes.'); }
+  });
+
+  // A sombra da noite anda com o Sol: repinta a cada 5 minutos.
+  const relogio = setInterval(() => {
+    if (document.hidden) return;
+    pintarSombra(sombra);
+    const src = map.getSource('sombra');
+    if (src && src.play) { src.play(); src.pause(); map.triggerRepaint(); }
+  }, 300000);
+
+  async function trocarModo(novo) {
+    if (novo === modo || !MODOS.some(([m]) => m === novo)) return;
+    const antes = modo;
+    modo = novo;
+    try { localStorage.setItem('mv_mapa_modo', modo); } catch { /* sem armazenamento */ }
+    try {
+      map.setStyle(modo === 'mapa' ? await estiloRuas() : estiloFotos(modo), { diff: false });
+      aoMudarModo(modo);
+    } catch {
+      modo = antes;
+      aoErro('Não deu para trocar o mapa agora. Confira a internet.');
+      aoMudarModo(modo);
+    }
+  }
+
+  return {
+    mapa: map,
+    get modo() { return modo; },
+    trocarModo,
+    enquadrar,
+    destruir() { clearInterval(relogio); if (popup) popup.remove(); map.remove(); },
+  };
+}
+
+export const MODOS_MAPA = MODOS;

@@ -2,12 +2,17 @@
 // Nunca guarda respostas da API.
 
 // Mantenha igual a CONFIG.VERSION (js/config.js). Mudar este valor publica uma versão nova.
-const VERSION = 'mv-0.9.0';
+const VERSION = 'mv-1.0.0';
 // Sessão do aparelho (o app grava aqui) para buscar o texto do aviso quando chega um push.
 const SESSAO = 'mv-sessao';
+// Arquivos grandes que mudam pouco (biblioteca do mapa e imagens da Terra): ficam guardados entre
+// versões do app, pelo endereço completo (com ?v=), e só baixam de novo quando o ?v= muda.
+const PESADOS = 'mv-pesados';
+const EH_PESADO = /\/(vendor\/maplibre\/|data\/terra-(dia|noite)\.jpg)/;
 const SHELL = [
   './', './index.html', './manifest.webmanifest', './css/app.css', './fonts/inter.woff2',
   './js/app.js', './js/telas.js', './js/dados.js', './js/globo.js', './js/api.js', './js/ui.js', './js/config.js', './js/demo.js',
+  './js/sol.js', './js/mapa.js', './js/logos.js',
   './data/aeroportos.json', './data/terra.png', './assets/icons/icon-192.png', './assets/icons/apple-touch-icon.png',
 ];
 
@@ -25,13 +30,28 @@ self.addEventListener('install', (event) => {
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(caches.keys()
-    .then((keys) => Promise.all(keys.filter((k) => k !== VERSION && k !== SESSAO).map((k) => caches.delete(k))))
+    .then((keys) => Promise.all(keys.filter((k) => k !== VERSION && k !== SESSAO && k !== PESADOS).map((k) => caches.delete(k))))
     .then(() => self.clients.claim()));
 });
 
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
   if (event.request.method !== 'GET' || url.origin !== self.location.origin || url.pathname.endsWith('/sw.js')) return;
+  if (EH_PESADO.test(url.pathname)) {
+    event.respondWith(caches.open(PESADOS).then(async (cache) => {
+      const salvo = await cache.match(event.request);
+      if (salvo) return salvo;
+      const res = await fetch(event.request);
+      if (res.ok) {
+        // Guarda a versão nova e apaga as antigas do mesmo arquivo.
+        const velhos = (await cache.keys()).filter((r) => new URL(r.url).pathname === url.pathname);
+        await Promise.all(velhos.map((r) => cache.delete(r)));
+        await cache.put(event.request, res.clone());
+      }
+      return res;
+    }));
+    return;
+  }
   event.respondWith(caches.open(VERSION).then(async (cache) => (await cache.match(event.request, { ignoreSearch: true })) || fetch(event.request)));
 });
 

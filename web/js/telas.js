@@ -2,18 +2,90 @@
 // Cada tela devolve { html, depois(raiz) }: o HTML é montado de uma vez e "depois" liga o que
 // precisa de JavaScript (globo, larguras das barras, campos com sugestão).
 
-import { CONFIG } from './config.js?v=0.9.0';
-import { api } from './api.js?v=0.9.0';
-import { esc, icon, dataCurta, diaSemana, duracao, num, toast } from './ui.js?v=0.9.0';
+import { CONFIG } from './config.js?v=1.0.0';
+import { api } from './api.js?v=1.0.0';
+import { esc, icon, dataCurta, diaSemana, duracao, num, toast } from './ui.js?v=1.0.0';
 import {
   aero, buscarAeroportos, enriquecer, ordenarPorData, viagens, diasAte, estatisticas, paraGlobo, partesVoo,
   nomeAeronave, nomePais, STATUS, utcDe, dicaVoo, conexao, cidadeCasa, agruparViagens, ordenarTrechos,
   fusoTxt, difFuso, continente, offsetMin, pessoasDe, quemTxt, viajantes, progressoVoo,
-} from './dados.js?v=0.9.0';
-import { criarGlobo } from './globo.js?v=0.9.0';
+} from './dados.js?v=1.0.0';
+import { criarGlobo } from './globo.js?v=1.0.0';
+import { logoCia } from './logos.js?v=1.0.0';
+import { abrirMapa, MODOS_MAPA } from './mapa.js?v=1.0.0';
 
 let globoAtivo = null;
-export function limparTela() { if (globoAtivo) { globoAtivo.destruir(); globoAtivo = null; } }
+let mapaAtivo = null;
+export function limparTela() {
+  if (globoAtivo) { globoAtivo.destruir(); globoAtivo = null; }
+  if (mapaAtivo) { mapaAtivo.destruir(); mapaAtivo = null; }
+}
+
+// ---------- Mapa grande ----------
+// O globo pequeno guarda aqui o que mostrava; a tela do mapa abre com as mesmas rotas e a mesma vista.
+let contextoMapa = null;
+const BOTAO_AMPLIAR = `<button class="globo-ampliar" type="button" aria-label="Abrir o mapa grande, com zoom nas cidades">${icon('expand', 'ico ico-sm')}<span>Mapa</span></button>`;
+
+/** Liga o globo de uma tela: um toque (ou o botão Mapa) abre o mapa grande com o mesmo conteúdo. */
+function ligarGlobo(raiz, g, { titulo = '', volta = location.hash || '#/passaporte', umVoo = false, foco = null } = {}) {
+  const c = raiz.querySelector('#globo');
+  if (!c || !g) return;
+  const abrir = (visao) => {
+    const alvo = foco || (umVoo ? g.pontos : null);
+    contextoMapa = { ...g, titulo, volta, visao, enquadrar: Boolean(alvo) || !visao, foco: alvo ? alvo.map((p) => [p.lon, p.lat]) : null };
+    location.hash = '#/mapa';
+  };
+  globoAtivo = criarGlobo(c, { ...g, foco, aoTocar: (visao) => abrir(umVoo || foco ? null : visao) });
+  const b = raiz.querySelector('.globo-ampliar');
+  if (b) b.addEventListener('click', () => abrir(null));
+}
+
+export async function telaMapa() {
+  let ctx = contextoMapa;
+  if (!ctx) {
+    // Aberto direto (link ou recarga): todas as rotas voadas.
+    const d = await api.listar();
+    const g = paraGlobo(enriquecidos(d).filter((v) => v.passou));
+    ctx = { ...g, titulo: 'Todas as rotas', volta: '#/passaporte', enquadrar: true };
+  }
+  const modoSalvo = (() => { try { return localStorage.getItem('mv_mapa_modo') || 'satelite'; } catch { return 'satelite'; } })();
+  return {
+    volta: ctx.volta,
+    html: `
+      <div class="mapa-tela">
+        <div id="mapa" class="mapa" role="region" aria-label="Mapa: ${esc(ctx.titulo || 'rotas')}"></div>
+        <div class="mapa-topo">
+          <a class="mapa-btn" href="${esc(ctx.volta || '#/passaporte')}" data-action="mapa-fechar" aria-label="Fechar o mapa">${icon('close')}</a>
+          <div class="mapa-modos" role="radiogroup" aria-label="Tipo de mapa">${MODOS_MAPA.map(([m, rot]) => `<button type="button" class="mapa-modo ${m === modoSalvo ? 'is-on' : ''}" role="radio" aria-checked="${m === modoSalvo}" data-modo="${m}">${esc(rot)}</button>`).join('')}</div>
+          <button class="mapa-btn" type="button" data-mapa="enquadrar" aria-label="Mostrar todas as rotas">${icon('focus')}</button>
+        </div>
+        ${ctx.titulo ? `<p class="mapa-titulo">${esc(ctx.titulo)}</p>` : ''}
+        <div class="mapa-carregando" role="status"><span class="spinner"></span><span>Carregando o mapa…</span></div>
+        <p class="mapa-aviso" hidden></p>
+      </div>`,
+    async depois(raiz) {
+      const caixa = raiz.querySelector('#mapa');
+      const aviso = raiz.querySelector('.mapa-aviso');
+      const carregandoEl = raiz.querySelector('.mapa-carregando');
+      const mostrar = (msg) => { aviso.textContent = msg; aviso.hidden = false; clearTimeout(mostrar.t); mostrar.t = setTimeout(() => { aviso.hidden = true; }, 6000); };
+      const marcar = (modo) => raiz.querySelectorAll('.mapa-modo').forEach((b) => { const on = b.dataset.modo === modo; b.classList.toggle('is-on', on); b.setAttribute('aria-checked', String(on)); });
+      try {
+        const m = await abrirMapa(caixa, ctx, { aoErro: mostrar, aoMudarModo: marcar });
+        if (!caixa.isConnected) { m.destruir(); return; }
+        mapaAtivo = m;
+        marcar(m.modo);
+        m.mapa.once('idle', () => carregandoEl.remove());
+        setTimeout(() => carregandoEl.remove(), 8000);
+        raiz.querySelectorAll('.mapa-modo').forEach((b) => b.addEventListener('click', () => m.trocarModo(b.dataset.modo)));
+        raiz.querySelector('[data-mapa="enquadrar"]').addEventListener('click', () => m.enquadrar(true));
+      } catch {
+        carregandoEl.remove();
+        aviso.textContent = navigator.onLine === false ? 'Sem internet: o mapa grande precisa de conexão na primeira vez.' : 'Não deu para abrir o mapa neste aparelho.';
+        aviso.hidden = false;
+      }
+    },
+  };
+}
 
 // Voos enriquecidos: calculados uma vez por versão dos dados e refeitos a cada minuto
 // (o que "já passou" muda com o relógio).
@@ -31,7 +103,7 @@ const pill = (status) => {
   return `<span class="pill pill-${s.cls}">${esc(s.txt)}</span>`;
 };
 
-const badge = (v) => `<span class="cia" aria-hidden="true">${esc(v.cia || '✈')}</span>`;
+const badge = (v) => logoCia(v.cia);
 
 function chips(v) {
   return [v.dur ? duracao(v.dur, v.durAprox) : '', v.aeronave ? String(v.aeronave).toUpperCase() : '', v.matricula || '']
@@ -181,8 +253,24 @@ export async function telaProximos() {
     </section>`;
   };
   const [prox, ...resto] = futuras;
+  // Globo da tela inicial (como no Flighty): a próxima viagem em destaque, as outras tracejadas.
+  const valido = (t) => !t.passou && t.status !== 'cancelado' && t.o && t.d;
+  const proxT = prox.trechos.filter(valido);
+  const chave = (t) => [t.origem, t.destino].sort().join('-');
+  const jaTem = new Set(proxT.map(chave));
+  const outrosT = resto.flatMap((vg) => vg.trechos.filter(valido)).filter((t) => !jaTem.has(chave(t)) && jaTem.add(chave(t)));
+  const pontosG = new Map();
+  [...proxT, ...outrosT].forEach((t) => [t.o, t.d].forEach((a) => pontosG.set(a.iata, a)));
+  const gHome = proxT.length ? {
+    rotas: [...outrosT.map((t) => ({ a: t.o, b: t.d, n: 1, futura: true })), ...proxT.map((t) => ({ a: t.o, b: t.d, n: 1, futura: true, destaque: true }))],
+    pontos: [...pontosG.values()],
+    aviao: (proxT.find((t) => t.pos) || {}).pos || null,
+  } : null;
+  const focoHome = gHome ? [...new Map(proxT.flatMap((t) => [t.o, t.d]).map((a) => [a.iata, a])).values()] : null;
   return {
+    depois(raiz) { if (gHome) ligarGlobo(raiz, gHome, { titulo: prox.titulo, foco: focoHome }); },
     html: `
+      ${gHome ? `<div class="globo-caixa globo-home"><canvas id="globo" class="globo" aria-label="Globo com a próxima viagem: ${esc(prox.titulo)}. Toque para abrir o mapa grande"></canvas>${BOTAO_AMPLIAR}</div>` : ''}
       ${temCancelado ? `<div class="alerta">${icon('alert')}<div><b>Há trecho cancelado pela companhia.</b> Confira a reacomodação no app ou site da companhia e atualize o voo aqui.</div></div>` : ''}
       ${viagemHtml(prox, true)}
       ${resto.length ? `<section class="bloco"><h2>Depois</h2>${resto.map((vg) => viagemHtml(vg, false)).join('')}</section>` : ''}
@@ -249,7 +337,7 @@ export async function telaPassaporte(ano = 'todos', pessoa = '') {
   // Tudo leva à lista dos voos daquele item (respeitando o ano escolhido).
   const href = (tipo, k) => `#/lista/${tipo}/${encodeURIComponent(k)}/${encodeURIComponent(ano)}${sufixo}`;
   const barras = (titulo, lista, fmt = (k) => k, valor = (n) => num(n), nota = '', max = 6, tipo = '', id = '', link = null) => (lista.length ? `<section class="bloco" ${id ? `id="${id}"` : ''}><h2>${esc(titulo)}</h2><div class="barras">${lista.slice(0, max).map(([k, n]) => `
-    <a class="barra" href="${link ? link(k) : href(tipo, k)}"><span class="barra-nome">${esc(fmt(k))}</span><span class="barra-trilho"><span class="barra-cheia" data-w="${(n / lista[0][1]) * 100}"></span></span><span class="barra-n">${esc(valor(n, k))}</span></a>`).join('')}</div>${lista.length > max ? `<a class="mais-itens" href="#/lista/todos/-/${encodeURIComponent(ano)}${sufixo}">${esc(`e mais ${lista.length - max}`)}</a>` : ''}${nota ? `<p class="nota muted">${esc(nota)}</p>` : ''}</section>` : '');
+    <a class="barra" href="${link ? link(k) : href(tipo, k)}"><span class="barra-nome">${tipo === 'cia' ? logoCia(k, 'peq') : ''}${esc(fmt(k))}</span><span class="barra-trilho"><span class="barra-cheia" data-w="${(n / lista[0][1]) * 100}"></span></span><span class="barra-n">${esc(valor(n, k))}</span></a>`).join('')}</div>${lista.length > max ? `<a class="mais-itens" href="#/lista/todos/-/${encodeURIComponent(ano)}${sufixo}">${esc(`e mais ${lista.length - max}`)}</a>` : ''}${nota ? `<p class="nota muted">${esc(nota)}</p>` : ''}</section>` : '');
   const colunas = (rotulos, valores, tipo, chaves) => {
     const max = Math.max(1, ...valores);
     return `<div class="colunas">${valores.map((n, i) => `<a class="coluna" href="${href(tipo, chaves ? chaves[i] : i)}" aria-label="${esc(rotulos[i])}: ${n} voo${n === 1 ? '' : 's'}"><span class="coluna-n">${n || ''}</span><span class="coluna-barra" data-h="${(n / max) * 100}"></span><span class="coluna-rot">${esc(rotulos[i])}</span></a>`).join('')}</div>`;
@@ -267,7 +355,7 @@ export async function telaPassaporte(ano = 'todos', pessoa = '') {
       ${seletorAno(anos(todos), ano, 'passaporte', sufixo)}
       ${anos(todos).length ? `<a class="retro-atalho" href="#/retro/${encodeURIComponent(ano === 'todos' ? anos(todos)[0] : ano)}${sufixo}">${icon('spark')}<span><b>Retrospectiva ${esc(ano === 'todos' ? anos(todos)[0] : ano)}</b><span class="muted">O seu ano em voos, para guardar e compartilhar</span></span>${icon('chevron', 'ico ico-sm')}</a>` : ''}
       ${nomes.length > 1 ? `<nav class="pessoas" aria-label="De quem">${['', ...nomes].map((n) => `<a class="pessoa ${n === pessoa ? 'is-on' : ''}" ${n === pessoa ? 'aria-current="page"' : ''} href="#/passaporte/${encodeURIComponent(ano)}${n ? `/${encodeURIComponent(n)}` : ''}">${n ? `${icon('user', 'ico ico-sm')}${esc(n)}` : `${icon('users', 'ico ico-sm')}Todos`}</a>`).join('')}</nav>` : ''}
-      <div class="globo-caixa"><canvas id="globo" class="globo" aria-label="Globo com ${g.rotas.length} rotas voadas"></canvas><p class="globo-dica muted">Arraste para girar · pinça para aproximar</p></div>
+      <div class="globo-caixa"><canvas id="globo" class="globo" aria-label="Globo com ${g.rotas.length} rotas voadas. Toque para abrir o mapa grande"></canvas>${BOTAO_AMPLIAR}<p class="globo-dica muted">Arraste para girar · toque para abrir o mapa</p></div>
       <div class="numeros">
         <a class="numero numero-destaque" href="#/lista/todos/-/${encodeURIComponent(ano)}${sufixo}"><b>${num(e.voos)}</b><span>voos · ${num(e.domesticos)} nacionais, ${num(e.internacionais)} internacionais, ${num(e.longos)} longos</span></a>
         <a class="numero" ${rolar('sec-distancia')}><b>${num(e.km)}</b><span>km · ${num(e.voltas, 1)} volta${e.voltas >= 1.95 ? 's' : ''} na Terra</span></a>
@@ -305,7 +393,7 @@ export async function telaPassaporte(ano = 'todos', pessoa = '') {
         <div class="minis"><div class="mini"><span class="muted">No horário</span><b>${Math.round((e.pontual.noHorario / e.pontual.n) * 100)}%</b><span class="muted">${num(e.pontual.noHorario)} de ${plural(e.pontual.n, 'voo')}</span></div>
           <div class="mini"><span class="muted">Atraso médio</span><b>${esc(e.pontual.media ? duracao(e.pontual.media) : '0 min')}</b><span class="muted">na chegada</span></div>
           ${e.pontual.pior && e.pontual.pior.atrasoChegada > 15 ? `<a class="mini" href="#/voo/${encodeURIComponent(e.pontual.pior.id)}"><span class="muted">Maior atraso</span><b>${esc(duracao(e.pontual.pior.atrasoChegada))}</b><span class="muted">${esc(e.pontual.pior.vooTxt)}</span></a>` : ''}</div>
-        ${e.pontual.porCia.length > 1 ? `<div class="barras">${e.pontual.porCia.map(([c, x]) => `<a class="barra" href="${href('cia', c)}"><span class="barra-nome">${esc(c)}</span><span class="barra-trilho"><span class="barra-cheia" data-w="${(x.noHorario / x.n) * 100}"></span></span><span class="barra-valor">${Math.round((x.noHorario / x.n) * 100)}%</span></a>`).join('')}</div>` : ''}
+        ${e.pontual.porCia.length > 1 ? `<div class="barras">${e.pontual.porCia.map(([c, x]) => `<a class="barra" href="${href('cia', c)}"><span class="barra-nome">${logoCia(c, 'peq')}${esc(c)}</span><span class="barra-trilho"><span class="barra-cheia" data-w="${(x.noHorario / x.n) * 100}"></span></span><span class="barra-valor">${Math.round((x.noHorario / x.n) * 100)}%</span></a>`).join('')}</div>` : ''}
         <p class="fine muted">Chegada até 15 min depois do horário conta como no horário. Só voos com pouso real registrado pela API (a partir da versão 0.9).</p>
       </section>` : ''}
       <section class="bloco"><h2>Só no Meus Voos</h2>
@@ -325,8 +413,7 @@ export async function telaPassaporte(ano = 'todos', pessoa = '') {
     depois(raiz) {
       raiz.querySelectorAll('[data-w]').forEach((el) => { el.style.width = `${Math.max(2, Number(el.dataset.w))}%`; });
       raiz.querySelectorAll('[data-h]').forEach((el) => { el.style.height = `${Math.max(Number(el.dataset.h) ? 4 : 0, Number(el.dataset.h))}%`; });
-      const c = raiz.querySelector('#globo');
-      if (c) globoAtivo = criarGlobo(c, g);
+      ligarGlobo(raiz, g, { titulo: `Rotas${ano === 'todos' ? '' : ` de ${ano}`}${pessoa ? ` · ${pessoa}` : ''}` });
     },
   };
 }
@@ -366,7 +453,7 @@ export async function telaVoo(id) {
   const vg = agruparViagens(enriquecidos(d)).find((x) => x.trechos.some((t) => t.id === cru.id));
   const parte = vg ? vg.parte[cru.id] : '';
   const fuso = (a, min) => (a && min !== null ? `${a.cidade}: ${fusoTxt(min)}` : '');
-  const g = v.o && v.d ? { rotas: [{ a: v.o, b: v.d, n: 1, futura: !v.passou }], pontos: [v.o, v.d], aviao: v.pos } : null;
+  const g = v.o && v.d ? { rotas: [{ a: v.o, b: v.d, n: 1, futura: !v.passou, destaque: !v.passou }], pontos: [v.o, v.d], aviao: v.pos } : null;
   const monitorado = !v.passou && v.status !== 'cancelado';
   const pos = v.pos;
   return {
@@ -375,7 +462,7 @@ export async function telaVoo(id) {
       ${!v.passou ? `<p class="contagem">${quandoDetalhe(v)}</p>` : ''}
       ${vg ? `<a class="tag-viagem" href="#/lista/viagem/${encodeURIComponent(vg.id)}">${tagParte(parte)}<span>${esc(vg.titulo)} · ${esc(periodoTxt(vg.inicio, vg.fim))}</span>${icon('chevron', 'ico ico-sm')}</a>` : ''}
       ${cartaoTrecho(v, true)}
-      ${g ? `<div class="globo-caixa globo-mini"><canvas id="globo" class="globo" aria-label="${pos ? 'Mapa com o avião agora' : 'Mapa da rota'}"></canvas></div>` : ''}
+      ${g ? `<div class="globo-caixa globo-mini"><canvas id="globo" class="globo" aria-label="${pos ? 'Mapa com o avião agora' : 'Mapa da rota'}. Toque para abrir o mapa grande"></canvas>${BOTAO_AMPLIAR}</div>` : ''}
       ${pos ? `<div class="minis"><div class="mini"><span class="muted">Altitude</span><b>${num(pos.alt)} m</b></div><div class="mini"><span class="muted">Velocidade</span><b>${num(pos.vel)} km/h</b></div><div class="mini"><span class="muted">Posição de</span><b>${esc(new Date(pos.quando).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }))}</b></div></div>` : ''}
       <section class="bloco campos">
         ${campo('Quem', quemTxt(v.pessoas), v.pessoas.length === 1 ? lista('quem', v.pessoas[0]) : '')}
@@ -417,8 +504,7 @@ export async function telaVoo(id) {
       </div>
       <div id="confirmar" class="confirmar" hidden><p>Excluir ${esc(v.vooTxt)} de ${esc(dataCurta(v.data))}? Não dá para desfazer.</p><div class="acoes"><button class="btn" data-action="excluir-nao">Cancelar</button><button class="btn btn-perigo" data-action="excluir-sim" data-id="${esc(v.id)}" data-volta="${aba}">Excluir</button></div></div>`,
     depois(raiz) {
-      const c = raiz.querySelector('#globo');
-      if (c && g) globoAtivo = criarGlobo(c, g);
+      ligarGlobo(raiz, g, { titulo: `${v.vooTxt} · ${v.origem} → ${v.destino}`, umVoo: true });
       raiz.querySelectorAll('[data-w]').forEach((el) => { el.style.width = `${Math.max(2, Number(el.dataset.w))}%`; });
     },
   };
@@ -486,7 +572,7 @@ export async function telaLista(tipo, valor, ano = 'todos', pessoa = '') {
     volta,
     html: `
       <header class="lista-cab"><h1>${esc(titulo)}</h1>${sub ? `<p class="muted">${esc(sub)}</p>` : ''}${tipo === 'viagem' && voos.some((v) => v.conta && !v.passou) ? `<button class="btn btn-sec btn-peq" data-action="viagem-ics" data-id="${esc(valor)}">${icon('calendar')} Adicionar à agenda</button>` : ''}</header>
-      ${g.rotas.length ? '<div class="globo-caixa globo-mini"><canvas id="globo" class="globo" aria-label="Mapa das rotas"></canvas></div>' : ''}
+      ${g.rotas.length ? `<div class="globo-caixa globo-mini"><canvas id="globo" class="globo" aria-label="Mapa das rotas. Toque para abrir o mapa grande"></canvas>${BOTAO_AMPLIAR}</div>` : ''}
       <div class="minis">
         <div class="mini"><span class="muted">Voos</span><b>${num(feitos.length)}</b></div>
         <div class="mini"><span class="muted">Distância</span><b>${num(km)} km</b></div>
@@ -494,8 +580,7 @@ export async function telaLista(tipo, valor, ano = 'todos', pessoa = '') {
       </div>
       ${voos.length ? `<section class="bloco">${voos.map((v) => linhaVoo(v, partes ? partes[v.id] : '')).join('')}</section>` : '<p class="vazio-curto muted">Nenhum voo.</p>'}`,
     depois(raiz) {
-      const c = raiz.querySelector('#globo');
-      if (c && g.rotas.length) globoAtivo = criarGlobo(c, g);
+      if (g.rotas.length) ligarGlobo(raiz, g, { titulo, umVoo: g.rotas.length === 1 });
     },
   };
 }
@@ -550,13 +635,13 @@ export async function telaRetro(ano = '', pessoa = '') {
         <b class="retro-grande">${num(e.voos)}</b><span>${e.voos === 1 ? 'voo' : 'voos'} · ${num(e.km)} km · ${esc(diasHoras(e.horas * 60))} no ar</span>
         <span class="retro-sub">${e.voltas >= 0.05 ? `${num(e.voltas, 1)} ${e.voltas >= 2 ? 'voltas' : 'volta'} ao redor da Terra` : ''}${ant.voos ? `${e.voltas >= 0.05 ? ' · ' : ''}${esc(comp(e.voos, ant.voos))}` : ''}</span>
       </section>
-      ${g.rotas.length ? '<div class="globo-caixa globo-mini"><canvas id="globo" class="globo" aria-label="Rotas do ano"></canvas></div>' : ''}
+      ${g.rotas.length ? `<div class="globo-caixa globo-mini"><canvas id="globo" class="globo" aria-label="Rotas do ano. Toque para abrir o mapa grande"></canvas>${BOTAO_AMPLIAR}</div>` : ''}
       <div class="retro-grid">
         ${card('Viagens', num(vgs.length), diasFora ? `${plural(diasFora, 'dia')} fora de casa` : '')}
         ${card('Países', num(e.paises.length), e.paises.map(nomePais).slice(0, 4).join(', '))}
         ${card('Cidades novas', num(novas.length), novas.slice(0, 4).join(', ') || 'só lugares conhecidos')}
         ${card('Aeroportos', num(e.aeroportos.length), aeroTop ? `mais visitado: ${aeroTop} (${plural(aeroN, 'vez', 'vezes')})` : '', aeroTop ? lst('aeroporto', aeroTop) : '')}
-        ${cia ? card('Companhia favorita', esc(cia), `${plural(ciaN, 'voo')} · ${Math.round((ciaN / e.voos) * 100)}%`, lst('cia', cia)) : ''}
+        ${cia ? card('Companhia favorita', `${logoCia(cia, 'peq')}${esc(cia)}`, `${plural(ciaN, 'voo')} · ${Math.round((ciaN / e.voos) * 100)}%`, lst('cia', cia)) : ''}
         ${e.maisLongo ? card('Voo mais longo', esc(`${e.maisLongo.origem} → ${e.maisLongo.destino}`), `${num(e.maisLongo.km)} km · ${e.maisLongo.vooTxt}`, `#/voo/${encodeURIComponent(e.maisLongo.id)}`) : ''}
         ${e.voos > 1 && Math.max(...e.porMes) > 1 ? card('Mês mais voado', esc(MESES_LONGOS[mesTop]), plural(e.porMes[mesTop], 'voo'), lst('mesano', `${ano}-${String(mesTop + 1).padStart(2, '0')}`)) : ''}
         ${e.internacionais ? card('Internacionais', num(e.internacionais), `${plural(e.domesticos, 'nacional', 'nacionais')}`) : ''}
@@ -566,8 +651,7 @@ export async function telaRetro(ano = '', pessoa = '') {
       <button class="btn btn-pri" data-action="retro-compartilhar" data-texto="${esc(resumo)}">${icon('share')} Compartilhar</button>`,
     depois(raiz) {
       raiz.querySelectorAll('[data-w]').forEach((el) => { el.style.width = `${Math.max(2, Number(el.dataset.w))}%`; });
-      const c = raiz.querySelector('#globo');
-      if (c && g.rotas.length) globoAtivo = criarGlobo(c, g);
+      if (g.rotas.length) ligarGlobo(raiz, g, { titulo: `Rotas de ${ano}${pessoa ? ` · ${pessoa}` : ''}` });
     },
   };
 }
@@ -911,7 +995,8 @@ export async function telaMais() {
         <div class="painel"><div class="barra"><span class="barra-nome">${num(uso.unidades || 0)} de ${num(uso.limite || 0)} ${esc(uso.rotulo || 'unidades')}</span><span class="barra-trilho"><span class="barra-cheia" data-w="${pct}"></span></span></div></div>
         <p class="fine muted">Plano grátis${uso.fornecedor && uso.fornecedor !== 'demo' ? ` (${esc(uso.fornecedor)})` : ''}, sem cartão. ${uso.fornecedor === 'aerodatabox' ? 'O app espaça as consultas: semanal quando falta muito, de hora em hora no dia do voo.' : 'A API acompanha o voo a partir da véspera, de hora em hora perto da partida. Cancelamentos com antecedência chegam pelos e-mails da companhia.'} O app para sozinho antes do limite.</p>
       </section>
-      <section class="bloco"><h2>Sobre</h2><p class="muted">${esc(CONFIG.APP_NAME)} v${esc(CONFIG.VERSION)}${CONFIG.BUILD ? ` · ${esc(CONFIG.BUILD)}` : ''} · ${api.mode === 'demo' ? 'demonstração com voos fictícios' : 'dados na planilha privada do Google'}</p></section>
+      <section class="bloco"><h2>Sobre</h2><p class="muted">${esc(CONFIG.APP_NAME)} v${esc(CONFIG.VERSION)}${CONFIG.BUILD ? ` · ${esc(CONFIG.BUILD)}` : ''} · ${api.mode === 'demo' ? 'demonstração com voos fictícios' : 'dados na planilha privada do Google'}</p>
+        <p class="fine muted">Imagens da Terra no globo: NASA (Blue Marble e Black Marble). Mapa grande: MapLibre GL; satélite Sentinel-2 cloudless por EOX IT Services (dados Copernicus modificados); ruas e nomes por OpenFreeMap, OpenMapTiles e OpenStreetMap. Logos das companhias: Google, Kiwi.com e Aviasales (as marcas são das próprias companhias). O mapa e os logos baixam só imagens; nenhum dado dos voos é enviado.</p></section>
       <button class="btn" data-action="sair">${icon('out')} Sair</button>`,
     depois(raiz) { raiz.querySelectorAll('[data-w]').forEach((el) => { el.style.width = `${Math.max(2, Number(el.dataset.w))}%`; }); },
   };

@@ -1,0 +1,91 @@
+// Testes das partes do app web que não dependem da tela: posição do Sol, arcos do mapa e logos.
+// Dados fictícios.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+const raiz = new URL('../../web/', import.meta.url);
+const { pontoSubsolar, alturaSol, luzDoDia } = await import(new URL('js/sol.js', raiz));
+const { arcoGeo, dadosGeo } = await import(new URL('js/mapa.js', raiz));
+const { fonteInicial, logoCia, FONTES_LOGO } = await import(new URL('js/logos.js', raiz));
+
+const perto = (a, b, tol, msg) => assert.ok(Math.abs(a - b) <= tol, `${msg}: ${a} ≠ ${b} (±${tol})`);
+
+test('Sol: solstícios, equinócio e meio-dia em Greenwich', () => {
+  const dez = pontoSubsolar(new Date('2030-12-21T12:00:00Z'));
+  perto(dez.lat, -23.44, 0.1, 'declinação em dezembro');
+  perto(dez.lon, -0.5, 1, 'longitude ao meio-dia UTC');
+  perto(pontoSubsolar(new Date('2030-06-21T12:00:00Z')).lat, 23.44, 0.1, 'declinação em junho');
+  perto(pontoSubsolar(new Date('2030-03-20T12:00:00Z')).lat, 0, 0.5, 'equinócio');
+  // 00:00 UTC: o Sol está do outro lado do mundo (perto de 180°).
+  assert.ok(Math.abs(pontoSubsolar(new Date('2030-12-21T00:00:00Z')).lon) > 175);
+});
+
+test('Sol: dia e noite num lugar', () => {
+  // Meio-dia em Brasília (15:00 UTC) em dezembro: Sol alto no Sul do Brasil; Tóquio é madrugada.
+  const s = pontoSubsolar(new Date('2030-12-21T15:00:00Z'));
+  assert.ok(alturaSol(-30, -51, s) > 0.9);
+  assert.ok(alturaSol(35.7, 139.7, s) < -0.3);
+  assert.equal(luzDoDia(0.5), 1);
+  assert.equal(luzDoDia(-0.5), 0);
+  const crep = luzDoDia(-0.03);
+  assert.ok(crep > 0 && crep < 1, 'crepúsculo fica entre o dia e a noite');
+});
+
+test('Mapa: arco sem salto na linha de data e com pontas certas', () => {
+  const a = { lat: -33.9, lon: 151.2 }, b = { lat: -33.4, lon: -70.8 }; // cruza o Pacífico
+  const pts = arcoGeo(a, b, 64);
+  assert.equal(pts.length, 65);
+  for (let i = 1; i < pts.length; i++) assert.ok(Math.abs(pts[i][0] - pts[i - 1][0]) < 20, 'longitude contínua');
+  perto(pts[0][0], 151.2, 1e-6, 'começa na origem');
+  perto(((pts[64][0] + 540) % 360) - 180, -70.8, 1e-6, 'termina no destino');
+  perto(pts[64][1], -33.4, 1e-6, 'latitude do destino');
+});
+
+test('Mapa: GeoJSON das rotas, aeroportos e avião', () => {
+  const poa = { iata: 'POA', cidade: 'Porto Alegre', nome: 'Salgado Filho', lat: -30, lon: -51.2, n: 3 };
+  const gru = { iata: 'GRU', cidade: 'São Paulo', nome: 'Guarulhos', lat: -23.4, lon: -46.5, n: 2 };
+  const g = dadosGeo({ rotas: [{ a: poa, b: gru, n: 2, futura: true, destaque: true }], pontos: [poa, gru], aviao: { lat: -27, lon: -49, dir: 30 } });
+  assert.equal(g.rotas.features.length, 1);
+  assert.deepEqual(g.rotas.features[0].properties, { n: 2, futura: true, destaque: true });
+  assert.equal(g.aeros.features[0].properties.iata, 'POA');
+  assert.equal(g.aeros.features[0].properties.n, 3);
+  assert.deepEqual(g.aviao.features[0].geometry.coordinates, [-49, -27]);
+  assert.equal(dadosGeo({}).aviao.features.length, 0);
+});
+
+test('Logos: fonte que funcionou, falha que expira e código inválido', () => {
+  const agora = Date.parse('2030-01-10T00:00:00Z');
+  assert.equal(fonteInicial('LA', agora, {}), 0);
+  assert.equal(fonteInicial('G3', agora, { G3: 1 }), 1, 'lembra da fonte que funcionou');
+  assert.equal(fonteInicial('XX', agora, { XX: [-1, agora - 86400e3] }), -1, 'falhou ontem: só o selo');
+  assert.equal(fonteInicial('XX', agora, { XX: [-1, agora - 8 * 86400e3] }), 0, 'falhou há 8 dias: tenta de novo');
+  assert.equal(fonteInicial('L"', agora, {}), -1, 'código estranho não vira endereço');
+  assert.equal(fonteInicial('AD', agora, { AD: 9 }), 0, 'índice fora da lista volta para a primeira fonte');
+  FONTES_LOGO.forEach((f) => assert.match(f('LA'), /^https:\/\/[a-z0-9.-]+\/.*LA\.png$/));
+});
+
+test('Logos: selo seguro mesmo com texto estranho', () => {
+  assert.match(logoCia(''), /✈/);
+  const html = logoCia('<b>');
+  assert.ok(!html.includes('<b>') && !html.includes('<img'), 'não injeta HTML nem busca logo');
+});
+
+test('CSP libera só os servidores de mapa e logos usados', () => {
+  const html = readFileSync(new URL('index.html', raiz), 'utf8');
+  const csp = html.match(/Content-Security-Policy" content="([^"]+)"/)[1];
+  const dir = (n) => (csp.split(';').map((x) => x.trim()).find((x) => x.startsWith(`${n} `)) || '').split(/\s+/).slice(1);
+  ['https://tiles.openfreemap.org', 'https://tiles.maps.eox.at'].forEach((h) => { assert.ok(dir('connect-src').includes(h), h); assert.ok(dir('img-src').includes(h), h); });
+  ['https://images.kiwi.com', 'https://pics.avs.io', 'https://*.gstatic.com'].forEach((h) => assert.ok(dir('img-src').includes(h), h));
+  assert.deepEqual(dir('script-src').filter((x) => x !== "'self'" && !x.startsWith('https://accounts.google.com')), [], 'nenhum script de fora além do login do Google');
+  assert.ok(!csp.includes("'unsafe-inline'") && !csp.includes("'unsafe-eval'"));
+  // A biblioteca do mapa vem do próprio site (versão "csp", sem eval nem worker em blob:).
+  const mapa = readFileSync(new URL('js/mapa.js', raiz), 'utf8');
+  assert.match(mapa, /maplibre-gl-csp\.js/);
+  assert.match(mapa, /setWorkerUrl/);
+});
+
+test('Mapa: link do app Mapas da Apple sem dados além do lugar', async () => {
+  const { appleMaps } = await import(new URL('js/mapa.js', raiz));
+  assert.equal(appleMaps([-51.1714, -29.9939], 'Salgado Filho'), 'https://maps.apple.com/?ll=-29.99390,-51.17140&q=Salgado%20Filho');
+});

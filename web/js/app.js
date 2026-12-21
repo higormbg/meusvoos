@@ -1,12 +1,13 @@
 // Casco do app: login, roteador e eventos. As telas ficam em telas.js.
 
-import { CONFIG } from './config.js?v=0.9.0';
-import { api } from './api.js?v=0.9.0';
-import { esc, icon, toast } from './ui.js?v=0.9.0';
-import { carregarAeroportos } from './dados.js?v=0.9.0';
+import { CONFIG } from './config.js?v=1.0.0';
+import { api } from './api.js?v=1.0.0';
+import { esc, icon, toast } from './ui.js?v=1.0.0';
+import { carregarAeroportos } from './dados.js?v=1.0.0';
+import { ligarLogos } from './logos.js?v=1.0.0';
 import {
-  telaProximos, telaHistorico, telaPassaporte, telaVoo, telaForm, telaMais, telaLista, telaRetro, icsDaViagem, limparTela, dicaAero, buscarVooNoForm, ligarPush, desligarPush, preencherDoHistorico, dicaNoVoo, aoMudarVoo, ajustarHorarios,
-} from './telas.js?v=0.9.0';
+  telaProximos, telaHistorico, telaPassaporte, telaVoo, telaForm, telaMais, telaLista, telaRetro, telaMapa, icsDaViagem, limparTela, dicaAero, buscarVooNoForm, ligarPush, desligarPush, preencherDoHistorico, dicaNoVoo, aoMudarVoo, ajustarHorarios,
+} from './telas.js?v=1.0.0';
 
 // Não abre dentro de moldura de outro site (proteção contra clickjacking; o GitHub Pages não
 // permite o cabeçalho frame-ancestors).
@@ -30,8 +31,8 @@ const ABAS = [
   { rota: 'passaporte', txt: 'Passaporte', ico: 'globe' },
   { rota: 'mais', txt: 'Mais', ico: 'more' },
 ];
-const TITULOS = { proximos: 'Próximos', historico: 'Histórico', passaporte: 'Passaporte', mais: 'Mais', voo: 'Voo', novo: 'Novo voo', editar: 'Editar voo', lista: 'Voos', retro: 'Retrospectiva' };
-const SUB = ['voo', 'novo', 'editar', 'lista', 'retro'];
+const TITULOS = { proximos: 'Próximos', historico: 'Histórico', passaporte: 'Passaporte', mais: 'Mais', voo: 'Voo', novo: 'Novo voo', editar: 'Editar voo', lista: 'Voos', retro: 'Retrospectiva', mapa: 'Mapa' };
+const SUB = ['voo', 'novo', 'editar', 'lista', 'retro', 'mapa'];
 
 function rota() {
   const partes = (location.hash.replace(/^#\/?/, '') || 'proximos').split('/').map(decodeURIComponent);
@@ -56,6 +57,7 @@ let renderId = 0;
 async function render() {
   if (!api.isAuthenticated()) { telaLogin(); return; }
   document.body.classList.remove('is-login');
+  document.body.classList.toggle('is-mapa', rota().nome === 'mapa');
   const { nome, arg, arg2, arg3, arg4 } = rota();
   const meu = ++renderId;
   limparTela();
@@ -72,6 +74,7 @@ async function render() {
     else if (nome === 'mais') t = await telaMais();
     else if (nome === 'lista') t = await telaLista(arg, arg2, arg3 || 'todos', arg4);
     else if (nome === 'retro') t = await telaRetro(arg, arg2);
+    else if (nome === 'mapa') t = await telaMapa();
     else t = await telaProximos();
     if (meu !== renderId) return;
     $view.dataset.rota = nome;
@@ -90,6 +93,7 @@ async function render() {
 
 function telaLogin() {
   limparTela();
+  document.body.classList.remove('is-mapa');
   document.body.classList.add('is-login');
   $top.innerHTML = ''; $tabs.innerHTML = '';
   $view.innerHTML = `<div class="login">
@@ -127,6 +131,7 @@ const ACOES = {
   recarregar: async () => { await api.listar({ forcar: true }).catch(() => {}); render(); },
   rolar: (el) => { const a = document.getElementById(el.dataset.alvo); if (a) a.scrollIntoView({ behavior: 'smooth', block: 'start' }); },
   voltar: (el, ev) => { if (history.length > 1) { ev.preventDefault(); history.back(); } },
+  'mapa-fechar': (el, ev) => { if (history.length > 1) { ev.preventDefault(); history.back(); } },
   'buscar-voo': () => buscarVooNoForm($view),
   'escolher-aero': (el) => {
     const i = $view.querySelector(`#f-${el.dataset.campo}`);
@@ -234,6 +239,7 @@ document.addEventListener('keydown', (ev) => {
 });
 
 window.addEventListener('hashchange', () => { if (rota().nome !== 'historico') buscaAtual = ''; render(); window.scrollTo(0, 0); });
+ligarLogos();
 api.onChange((t) => { if (t === 'data' || t === 'auth') render(); });
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
