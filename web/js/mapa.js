@@ -127,11 +127,15 @@ function pintarSombra(canvas, quando = new Date()) {
 const CEU = { 'sky-color': '#0b1d33', 'horizon-color': '#4d8fd6', 'fog-color': '#0b1d33', 'atmosphere-blend': ['interpolate', ['linear'], ['zoom'], 0, 1, 5, 1, 7, 0] };
 const NOME = ['coalesce', ['get', 'name:pt'], ['get', 'name_int'], ['get', 'name']];
 
-/** Camadas de referência por cima das fotos: fronteiras, estradas, pistas e nomes de lugares. */
+/**
+ * Camadas de referência por cima das fotos: fronteiras, estradas, pistas e nomes de lugares.
+ * Todas a partir do zoom 3: os pedaços do mapa do mundo inteiro (zoom 0 a 2) passam de 1 MB cada,
+ * e no globo de longe a foto sozinha já basta (economiza dados móveis).
+ */
 function camadasReferencia(claro) {
   const txt = claro ? '#ffffff' : '#f2f5fa', halo = 'rgba(0,0,0,.75)';
   return [
-    { id: 'ref-fronteira', type: 'line', source: 'omt', 'source-layer': 'boundary', filter: ['all', ['==', ['get', 'admin_level'], 2], ['!=', ['get', 'maritime'], 1]], paint: { 'line-color': 'rgba(255,255,255,.55)', 'line-width': ['interpolate', ['linear'], ['zoom'], 1, 0.5, 6, 1.2] } },
+    { id: 'ref-fronteira', type: 'line', source: 'omt', 'source-layer': 'boundary', minzoom: 3, filter: ['all', ['==', ['get', 'admin_level'], 2], ['!=', ['get', 'maritime'], 1]], paint: { 'line-color': 'rgba(255,255,255,.55)', 'line-width': ['interpolate', ['linear'], ['zoom'], 1, 0.5, 6, 1.2] } },
     { id: 'ref-estado', type: 'line', source: 'omt', 'source-layer': 'boundary', minzoom: 4, filter: ['all', ['==', ['get', 'admin_level'], 4], ['!=', ['get', 'maritime'], 1]], paint: { 'line-color': 'rgba(255,255,255,.3)', 'line-dasharray': [3, 2], 'line-width': 0.8 } },
     { id: 'ref-estrada', type: 'line', source: 'omt', 'source-layer': 'transportation', minzoom: 8, filter: ['in', ['get', 'class'], ['literal', ['motorway', 'trunk', 'primary']]], paint: { 'line-color': 'rgba(255,236,190,.45)', 'line-width': ['interpolate', ['linear'], ['zoom'], 8, 0.6, 14, 2.5] } },
     { id: 'ref-rua', type: 'line', source: 'omt', 'source-layer': 'transportation', minzoom: 12, filter: ['in', ['get', 'class'], ['literal', ['secondary', 'tertiary', 'minor']]], paint: { 'line-color': 'rgba(255,255,255,.3)', 'line-width': ['interpolate', ['linear'], ['zoom'], 12, 0.4, 16, 2] } },
@@ -140,7 +144,7 @@ function camadasReferencia(claro) {
     { id: 'ref-vila', type: 'symbol', source: 'omt', 'source-layer': 'place', minzoom: 11, filter: ['in', ['get', 'class'], ['literal', ['village', 'suburb', 'neighbourhood']]], layout: { 'text-field': NOME, 'text-font': ['Noto Sans Regular'], 'text-size': 11, 'text-max-width': 8 }, paint: { 'text-color': txt, 'text-halo-color': halo, 'text-halo-width': 1.2 } },
     { id: 'ref-cidade-peq', type: 'symbol', source: 'omt', 'source-layer': 'place', minzoom: 7, filter: ['==', ['get', 'class'], 'town'], layout: { 'text-field': NOME, 'text-font': ['Noto Sans Regular'], 'text-size': 12, 'text-max-width': 8 }, paint: { 'text-color': txt, 'text-halo-color': halo, 'text-halo-width': 1.2 } },
     { id: 'ref-cidade', type: 'symbol', source: 'omt', 'source-layer': 'place', minzoom: 3, filter: ['==', ['get', 'class'], 'city'], layout: { 'text-field': NOME, 'text-font': ['Noto Sans Bold'], 'text-size': ['interpolate', ['linear'], ['zoom'], 3, 11, 10, 16], 'text-max-width': 8, 'symbol-sort-key': ['get', 'rank'] }, paint: { 'text-color': txt, 'text-halo-color': halo, 'text-halo-width': 1.4 } },
-    { id: 'ref-pais', type: 'symbol', source: 'omt', 'source-layer': 'place', maxzoom: 6, filter: ['==', ['get', 'class'], 'country'], layout: { 'text-field': NOME, 'text-font': ['Noto Sans Bold'], 'text-size': ['interpolate', ['linear'], ['zoom'], 1, 10, 5, 14], 'text-transform': 'uppercase', 'text-letter-spacing': 0.08, 'text-max-width': 7 }, paint: { 'text-color': 'rgba(255,255,255,.85)', 'text-halo-color': halo, 'text-halo-width': 1.2 } },
+    { id: 'ref-pais', type: 'symbol', source: 'omt', 'source-layer': 'place', minzoom: 3, maxzoom: 6, filter: ['==', ['get', 'class'], 'country'], layout: { 'text-field': NOME, 'text-font': ['Noto Sans Bold'], 'text-size': ['interpolate', ['linear'], ['zoom'], 1, 10, 5, 14], 'text-transform': 'uppercase', 'text-letter-spacing': 0.08, 'text-max-width': 7 }, paint: { 'text-color': 'rgba(255,255,255,.85)', 'text-halo-color': halo, 'text-halo-width': 1.2 } },
   ];
 }
 

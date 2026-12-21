@@ -11,6 +11,9 @@ Custo zero: GitHub Pages, Google Apps Script e plano grátis (sem cartão) de um
 | Camada | Onde | Papel |
 |---|---|---|
 | Interface (PWA) | GitHub Pages (`web/`) | Telas, globo, estatísticas. Sem dados. |
+| Globo | Canvas, no aparelho (`globo.js`, `sol.js`) | Foto da Terra da NASA com o dia e a noite de agora (posição real do Sol) e as luzes das cidades no lado escuro. Na tela inicial, a próxima viagem em destaque. |
+| Mapa grande | MapLibre GL, carregado só ao abrir (`mapa.js`, `vendor/maplibre/`) | Zoom até a cidade e a pista: satélite Sentinel-2 sem nuvens (EOX), luzes da noite (NASA Black Marble) ou ruas (OpenFreeMap), com a sombra da noite, rotas, aeroportos e o avião ao vivo. Sem chave e sem cadastro. |
+| Logos das companhias | Imagens públicas, carregadas no aparelho (`logos.js`) | Google, Kiwi.com e Aviasales, nessa ordem; se nenhuma tiver, fica o selo na cor da companhia. Nenhum logo fica no repositório. |
 | API | Google Apps Script (`api/`) | Login Google, lista de acesso, lê e grava a planilha. |
 | Dados | Google Sheets (privado) | Abas Voos, Avisos e Auditoria. |
 | Monitor | Apps Script, gatilho de hora em hora | Consulta a API de voos no ritmo certo e avisa quando muda algo. |
@@ -48,13 +51,18 @@ web/                 PWA publicada no GitHub Pages
   js/config.js       Configuração pública (modo, Client ID, URL da API)
   js/api.js          Camada de dados: demo (fictício) ou live (API)
   js/dados.js        Aeroportos, fusos, distâncias, estatísticas, viagens e conexões
-  js/globo.js        Globo 3D em canvas (sem bibliotecas)
+  js/globo.js        Globo 3D em canvas (sem bibliotecas), com dia e noite
+  js/sol.js          Posição do Sol (lado do dia e da noite)
+  js/mapa.js         Mapa grande com zoom (MapLibre GL, carregado sob demanda)
+  js/logos.js        Logos das companhias com fontes de reserva
+  vendor/maplibre/   MapLibre GL JS 5.24.2, versão "csp" (licença BSD-3, LICENSE.txt)
   js/telas.js        Próximos, Histórico, Passaporte, Voo, Cadastro, Mais
   js/app.js          Login, roteador e eventos
   data/aeroportos.json  ~4.500 aeroportos (OurAirports + OpenFlights, domínio público / ODbL)
-  data/terra.png     Máscara de terra para o globo (Natural Earth, domínio público)
+  data/terra-dia.jpg, terra-noite.jpg  Terra de dia e de noite, 2048×1024 (NASA Blue Marble e Black Marble, domínio público)
+  data/terra.png     Máscara de terra, reserva se as fotos não carregarem (Natural Earth, domínio público)
 api/                 Apps Script (Main, Auth, Voos, Monitor, Gmail, Push, Setup)
-tools/testes/        Testes do monitor com respostas fictícias da API
+tools/testes/        Testes do monitor e do app (Sol, mapa, logos, CSP) com dados fictícios
 docs/instalacao.md   Passo a passo da instalação
 ```
 

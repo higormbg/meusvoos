@@ -20,6 +20,8 @@ flowchart LR
   Cal["Calendário do iPhone"]
   Push["Push da Apple"]
   Voos["API de voos: Aviationstack / AeroDataBox"]
+  Mapas["Mapas: EOX (satélite) e OpenFreeMap (ruas)"]
+  Logos["Logos: Google, Kiwi.com, Aviasales"]
 
   Repo -- "publica (Actions)" --> Pages
   Repo -- "publica a API (clasp)" --> API
@@ -31,7 +33,11 @@ flowchart LR
   API -- "consulta o voo" --> Voos
   API -- "sinal sem conteúdo" --> Push --> iPhone
   Cal -- "GET ?cal=token" --> API
+  Mapas -- "pedaços do mapa (só imagens)" --> iPhone
+  Logos -- "logo pelo código da companhia" --> iPhone
 ```
+
+O globo das telas é pintado no próprio aparelho com as fotos da NASA (dia e noite) que vêm com o app. O mapa grande baixa a biblioteca MapLibre do próprio site na primeira vez e só pede aos servidores de mapa os pedaços que aparecem na tela; nada dos voos sai do aparelho.
 
 ## Onde fica cada dado
 
@@ -45,6 +51,7 @@ flowchart LR
 | Endereço da API e ID do login Google | `web/js/config.js` | Qualquer pessoa, sem efeito sem login autorizado |
 | Cópia dos voos e sessão | Aparelho | Quem usa o aparelho; Sair apaga |
 | Calendário | Link secreto `?cal=token` | Quem tiver o link; trocar o link invalida o antigo |
+| Rotas no mapa e logos | Desenhados no aparelho | Os servidores de mapa veem só a região na tela; os de logos, só o código da companhia |
 
 Detalhes em [SECURITY.md](../SECURITY.md).
 
