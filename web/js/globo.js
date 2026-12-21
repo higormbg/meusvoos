@@ -4,7 +4,7 @@
 // Arrastar gira o globo; dois dedos (ou a roda do mouse) aproximam; um toque abre o mapa grande.
 // Se as imagens não carregarem, usa a máscara simples de terra e mar (data/terra.png).
 
-import { pontoSubsolar } from './sol.js?v=1.0.0';
+import { pontoSubsolar } from './sol.js?v=1.0.1';
 
 const RAD = Math.PI / 180;
 const LUT = 8192; // tabela seno da latitude → linha da imagem (evita um asin por pixel)
@@ -250,10 +250,11 @@ export function criarGlobo(canvas, { rotas = [], pontos = [], rotulos = true, av
     });
     ctx.setLineDash([]);
 
-    // Aeroportos
+    // Aeroportos: primeiro todas as bolinhas, depois os nomes (os mais visitados escolhem lugar
+    // primeiro), em quatro posições possíveis, sem cobrir outra bolinha nem outro nome.
     ctx.font = '600 11px Inter, system-ui, sans-serif';
     ctx.textBaseline = 'middle';
-    const usados = [];
+    const vis = [];
     pontos.forEach((p) => {
       const q = projetar(p.lat, p.lon);
       if (q.z <= 0.02) return;
@@ -261,16 +262,26 @@ export function criarGlobo(canvas, { rotas = [], pontos = [], rotulos = true, av
       ctx.beginPath(); ctx.arc(sx, sy, 3.6, 0, Math.PI * 2);
       ctx.fillStyle = cor.ponto; ctx.fill();
       ctx.lineWidth = 1.6; ctx.strokeStyle = cor.pontoBorda; ctx.stroke();
-      if (!rotulos) return;
-      // Rótulo só onde há espaço livre
-      const bx = sx + 7, by = sy - 8, bw = ctx.measureText(p.iata).width + 2;
-      if (usados.some((u) => bx < u.x + u.w && bx + bw > u.x && Math.abs(by - u.y) < 12)) return;
-      usados.push({ x: bx, y: by, w: bw });
+      vis.push({ p, sx, sy });
+    });
+    if (rotulos) {
+      const ocupado = vis.map((v) => ({ x: v.sx - 5, y: v.sy - 5, w: 10, h: 10 }));
+      const bate = (b) => ocupado.some((o) => b.x < o.x + o.w && b.x + b.w > o.x && b.y < o.y + o.h && b.y + b.h > o.y);
       ctx.fillStyle = cor.texto;
       if (cor.sombra) { ctx.shadowColor = cor.sombra; ctx.shadowBlur = 4; }
-      ctx.fillText(p.iata, bx, by);
+      [...vis].sort((a, b) => (b.p.n || 0) - (a.p.n || 0)).forEach((v) => {
+        const tw = ctx.measureText(v.p.iata).width;
+        const opcoes = [[6, -9], [6, 9], [-6 - tw, -9], [-6 - tw, 9], [7, 0], [-7 - tw, 0]];
+        for (const [dx, dy] of opcoes) {
+          const caixa = { x: v.sx + dx - 1, y: v.sy + dy - 6, w: tw + 2, h: 12 };
+          if (bate(caixa)) continue;
+          ocupado.push(caixa);
+          ctx.fillText(v.p.iata, v.sx + dx, v.sy + dy);
+          break;
+        }
+      });
       ctx.shadowBlur = 0;
-    });
+    }
 
     // Avião ao vivo: triângulo na direção do voo, com halo.
     if (aviao) {
