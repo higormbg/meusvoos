@@ -1,25 +1,32 @@
-// Página TEMPORÁRIA (dados fictícios) para conferir no ar o mapa grande e os logos. Será apagada.
-import { abrirMapa } from './mapa.js?v=1.0.0';
+// Página TEMPORÁRIA (dados fictícios) para conferir no ar os servidores do mapa e os logos. Será apagada.
 import { logoCia, ligarLogos } from './logos.js?v=1.0.0';
 
-const log = (m) => { document.getElementById('log').textContent += `${new Date().toISOString().slice(11, 19)} ${m}\n`; };
+const log = (m) => { document.getElementById('log').textContent += `${m}\n`; };
 ligarLogos();
 const cias = ['LA', 'G3', 'AD', 'CM', 'AA', 'TP', 'AZ', 'DM', 'AR', 'H2', 'O6', 'ZZ'];
 document.getElementById('logos').innerHTML = cias.map((c) => logoCia(c)).join('');
-const bsb = { iata: 'BSB', cidade: 'Brasília', nome: 'Aeroporto de Brasília', lat: -15.869, lon: -47.921, n: 2 };
-const lis = { iata: 'LIS', cidade: 'Lisboa', nome: 'Humberto Delgado', lat: 38.774, lon: -9.134, n: 2 };
-const cdg = { iata: 'CDG', cidade: 'Paris', nome: 'Charles de Gaulle', lat: 49.010, lon: 2.548, n: 1 };
-const ctx = { rotas: [{ a: bsb, b: lis, n: 1, futura: true, destaque: true }, { a: lis, b: cdg, n: 1, futura: true, destaque: true }], pontos: [bsb, lis, cdg], foco: [[bsb.lon, bsb.lat], [cdg.lon, cdg.lat]], enquadrar: true };
-const c = document.createElement('canvas');
-log(`webgl2: ${!!c.getContext('webgl2')} · webgl: ${!!document.createElement('canvas').getContext('webgl')}`);
-window.addEventListener('error', (e) => log(`erro global: ${e.message}`));
-window.addEventListener('unhandledrejection', (e) => log(`promessa: ${(e.reason && e.reason.message) || e.reason}`));
-setTimeout(() => log(`logos: ${[...document.querySelectorAll('.cia')].map((x) => `${x.dataset.cia || '?'}:${x.classList.contains('tem-logo') ? (x.querySelector('img') || {}).dataset?.fonte : 'selo'}`).join(' ')}`), 5000);
-let m;
-try { m = await abrirMapa(document.getElementById('mapa'), ctx, { aoErro: (e) => log(`aviso: ${e}`), aoMudarModo: (x) => log(`modo: ${x}`) }); log('mapa criado'); } catch (e) { log(`falhou: ${e && e.message}`); throw e; }
-let ok = 0, falhas = 0;
-m.mapa.on('sourcedata', (e) => { if (e.tile && e.sourceId !== 'sombra') ok += 1; });
-m.mapa.on('error', (e) => { falhas += 1; if (falhas < 6) log(`erro: ${(e.error && e.error.message) || e}`.slice(0, 160)); });
-m.mapa.on('idle', () => log(`idle: ${ok} tiles ok, ${falhas} erros, zoom ${m.mapa.getZoom().toFixed(1)}`));
-document.querySelectorAll('[data-m]').forEach((b) => b.addEventListener('click', () => m.trocarModo(b.dataset.m)));
-window.__mapa = m;
+
+async function conferir(nome, url, tipo = 'bin') {
+  try {
+    const r = await fetch(url);
+    const corpo = tipo === 'json' ? await r.json() : await r.arrayBuffer();
+    log(`${r.ok ? 'OK ' : 'ERRO'} ${nome}: ${r.status} · ${tipo === 'json' ? `${JSON.stringify(corpo).length} chars` : `${corpo.byteLength} bytes`} · ${r.headers.get('content-type') || ''}`);
+    return { r, corpo };
+  } catch (e) { log(`FALHOU ${nome}: ${e.message} (bloqueio de CORS/CSP ou rede)`); return null; }
+}
+const OFM = 'https://tiles.openfreemap.org', EOX = 'https://tiles.maps.eox.at/wmts/1.0.0';
+const tj = await conferir('OpenFreeMap TileJSON', `${OFM}/planet`, 'json');
+if (tj) await conferir('OpenFreeMap tile z2', tj.corpo.tiles[0].replace('{z}', '2').replace('{x}', '1').replace('{y}', '2'));
+await conferir('OpenFreeMap fonte', `${OFM}/fonts/Noto%20Sans%20Bold/0-255.pbf`);
+await conferir('OpenFreeMap estilo dark', `${OFM}/styles/dark`, 'json');
+await conferir('OpenFreeMap estilo liberty', `${OFM}/styles/liberty`, 'json');
+const s2 = await conferir('EOX Sentinel-2 2024', `${EOX}/s2cloudless-2024_3857/default/g/3/4/2.jpg`);
+const bm = await conferir('EOX Black Marble', `${EOX}/blackmarble_3857/default/g/3/4/2.jpg`);
+const s2z = await conferir('EOX Sentinel-2 zoom 13', `${EOX}/s2cloudless-2024_3857/default/g/13/4746/2900.jpg`);
+for (const [x, n] of [[s2, 's2'], [bm, 'bm'], [s2z, 'zoom']]) {
+  if (!x) continue;
+  const img = new Image(); img.className = 't-img'; img.alt = n;
+  img.src = URL.createObjectURL(new Blob([x.corpo], { type: 'image/jpeg' }));
+  document.getElementById('mapa').append(img);
+}
+setTimeout(() => log(`logos: ${[...document.querySelectorAll('.cia')].map((x) => `${x.dataset.cia || '?'}:${x.classList.contains('tem-logo') ? (x.querySelector('img') || {}).dataset?.fonte : 'selo'}`).join(' ')}`), 3000);
