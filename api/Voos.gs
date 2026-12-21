@@ -32,6 +32,24 @@ function iso_(d) { return Utilities.formatDate(d, TZ, 'yyyy-MM-dd'); }
 function agoraIso_() { return new Date().toISOString(); }
 
 var PLANILHA_ = null;
+/**
+ * Propriedades do script. Durante a leitura do app (voos.listar) vêm de uma cópia tirada numa
+ * chamada só; gravar continua indo direto para o Apps Script (e atualiza a cópia).
+ */
+var PROPS_LEITURA_ = null;
+function propsScript_() {
+  var real = PropertiesService.getScriptProperties();
+  if (!PROPS_LEITURA_) return real;
+  var c = PROPS_LEITURA_;
+  return {
+    getProperty: function (k) { return Object.prototype.hasOwnProperty.call(c, k) ? c[k] : null; },
+    getProperties: function () { var o = {}; Object.keys(c).forEach(function (k) { o[k] = c[k]; }); return o; },
+    setProperty: function (k, v) { real.setProperty(k, v); c[k] = String(v); return this; },
+    setProperties: function (o) { real.setProperties(o); Object.keys(o).forEach(function (k) { c[k] = String(o[k]); }); return this; },
+    deleteProperty: function (k) { real.deleteProperty(k); delete c[k]; return this; },
+  };
+}
+
 function planilha_() {
   if (!PLANILHA_) PLANILHA_ = SpreadsheetApp.openById(prop_('SPREADSHEET_ID'));
   return PLANILHA_;
@@ -185,13 +203,24 @@ function validarVoo_(entrada, existente) {
 // ---------- Ações da API ----------
 
 function handleListar_() {
-  var p = PropertiesService.getScriptProperties();
+  // Tudo aqui só lê: as propriedades vêm numa chamada só (em vez de ~30) e a aba Voos é lida uma vez.
+  PROPS_LEITURA_ = PropertiesService.getScriptProperties().getProperties();
+  try {
+    return montarListar_();
+  } finally {
+    PROPS_LEITURA_ = null;
+  }
+}
+
+function montarListar_() {
+  var p = propsScript_();
+  var lidos = lerVoos_();
   return {
-    voos: lerVoos_().map(publico_), avisos: ultimosAvisos_(20), uso: usoApi_(),
+    voos: lidos.map(publico_), avisos: ultimosAvisos_(20), uso: usoApi_(),
     gmail: { ligado: p.getProperty('GMAIL_MONITOR') !== '0' && p.getProperty('GMAIL_IMPORTAR') !== '0', ultimo: p.getProperty('GMAIL_IMPORT_ULTIMO') || '' },
     lembretes: p.getProperty('LEMBRETES') !== '0',
     sync: statusSync_(),
-    cota: (function () { try { return previsaoCota_(lerVoos_(), Date.now()); } catch (e) { return []; } })(),
+    cota: (function () { try { return previsaoCota_(lidos, Date.now()); } catch (e) { return []; } })(),
     backup: infoBackup_(),
     seguranca: infoSeguranca_(),
     acomp: listaAcomp_(),

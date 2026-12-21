@@ -36,7 +36,7 @@ function backupsVelhos_(nomes, copias) {
 
 /** Faz o backup se já passou um mês (ou se forcar). Devolve um resumo ou null. */
 function backupMensal_(forcar, agora) {
-  var p = PropertiesService.getScriptProperties();
+  var p = propsScript_();
   if (p.getProperty('BACKUP') === '0') return null;
   agora = agora || Date.now();
   var ultimo = Number(p.getProperty('BACKUP_ULTIMO') || 0);
@@ -87,7 +87,7 @@ function handleBackupAgora_(params, email) {
 
 /** Para o app: quando foi o último backup e o link da planilha (só para quem entrou). */
 function infoBackup_() {
-  var p = PropertiesService.getScriptProperties();
+  var p = propsScript_();
   var id = p.getProperty('BACKUP_ID');
   return {
     ligado: p.getProperty('BACKUP') !== '0',

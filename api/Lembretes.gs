@@ -44,7 +44,7 @@ function ehConexao_(v, lista) {
 }
 
 function lembretes_(voos, agora) {
-  var props = PropertiesService.getScriptProperties();
+  var props = propsScript_();
   if (props.getProperty('LEMBRETES') === '0') return [];
   var ativos = voos.filter(function (v) { return v.status !== 'cancelado' && v.status !== 'realizado' && partidaMs_(v) > agora - 3600e3; });
   var marcas = props.getProperties();

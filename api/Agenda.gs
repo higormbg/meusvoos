@@ -7,7 +7,7 @@
  */
 
 function tokenAgenda_(novo) {
-  var p = PropertiesService.getScriptProperties();
+  var p = propsScript_();
   var tok = p.getProperty('CAL_TOKEN');
   if (!tok || novo) {
     var bytes = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, Utilities.getUuid() + Date.now() + Math.random());
@@ -34,7 +34,7 @@ function mesmoToken_(a, b) {
 /** GET ?cal=<token> → calendário. Qualquer outro GET: erro sem detalhe. */
 function agendaGet_(token) {
   rateLimit_('cal', 60);
-  var certo = PropertiesService.getScriptProperties().getProperty('CAL_TOKEN');
+  var certo = propsScript_().getProperty('CAL_TOKEN');
   if (!certo || !mesmoToken_(token, certo)) {
     suspeita_('link', 'agenda');
     return ContentService.createTextOutput('Not found').setMimeType(ContentService.MimeType.TEXT);

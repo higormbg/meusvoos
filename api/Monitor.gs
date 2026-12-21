@@ -22,7 +22,7 @@
  * app passa sozinho para o Aviationstack Free (100 consultas/mês, sem cartão, sem prazo).
  */
 function fornecedores_() {
-  var p = PropertiesService.getScriptProperties();
+  var p = propsScript_();
   var lista = [];
   if (p.getProperty('ADB_KEY')) lista.push('aerodatabox');
   if (p.getProperty('AVS_KEY')) lista.push('aviationstack');
@@ -36,7 +36,7 @@ function fornecedor_() { return fornecedores_()[0] || ''; }
 
 /** Tira um fornecedor de uso por alguns dias (chave vencida, cota esgotada). */
 function bloquearFornecedor_(f, dias, motivo) {
-  PropertiesService.getScriptProperties().setProperty('BLOQ_' + f, String(Date.now() + dias * 86400e3));
+  propsScript_().setProperty('BLOQ_' + f, String(Date.now() + dias * 86400e3));
   console.warn('Fornecedor ' + f + ' bloqueado por ' + dias + ' dia(s): ' + motivo);
 }
 
@@ -46,7 +46,7 @@ function chaveUso_(f) { return 'USO_' + (f || fornecedor_()) + '_' + Utilities.f
 
 function usoApi_() {
   var forn = fornecedor_();
-  var p = PropertiesService.getScriptProperties();
+  var p = propsScript_();
   var padrao = forn === 'aerodatabox' ? 390 : 95;
   return {
     fornecedor: forn || 'nenhum',
@@ -58,7 +58,7 @@ function usoApi_() {
 }
 
 function somarUso_(n, f) {
-  var p = PropertiesService.getScriptProperties();
+  var p = propsScript_();
   var k = chaveUso_(f);
   p.setProperty(k, String(Number(p.getProperty(k) || 0) + n));
 }
@@ -168,7 +168,7 @@ function modeloAdb_(voo, data) {
 }
 
 function consultarAdb_(voo, data) {
-  var p = PropertiesService.getScriptProperties();
+  var p = propsScript_();
   var n = voo.replace(/\s/g, '');
   var rapid = p.getProperty('ADB_VIA') === 'rapidapi';
   var base = rapid ? 'https://aerodatabox.p.rapidapi.com' : 'https://prod.api.market/api/v1/aedbx/aerodatabox';
@@ -245,7 +245,7 @@ function posicaoAdb_(l) {
 }
 
 function consultarAvs_(voo, data, opcoes) {
-  var key = PropertiesService.getScriptProperties().getProperty('AVS_KEY');
+  var key = propsScript_().getProperty('AVS_KEY');
   var url = 'https://api.aviationstack.com/v1/flights?access_key=' + encodeURIComponent(key) + '&flight_iata=' + encodeURIComponent(voo.replace(/\s/g, ''));
   var res = UrlFetchApp.fetch(url, { muteHttpExceptions: true });
   var c = res.getResponseCode();
@@ -507,7 +507,7 @@ function previstoMs_(utcMs, programada, prevista) {
  * (apertada, depois perdida), para não repetir a cada rodada.
  */
 function conexoesEmRisco_(voos, agora) {
-  var p = PropertiesService.getScriptProperties(), avisos = [];
+  var p = propsScript_(), avisos = [];
   var ativos = voos.filter(function (v) { return v.status !== 'cancelado' && v.partida_utc && v.chegada_utc; })
     .sort(function (a, b) { return Date.parse(a.partida_utc) - Date.parse(b.partida_utc); });
   for (var i = 0; i < ativos.length - 1; i++) {
@@ -587,7 +587,7 @@ function monitorar() {
 function notificar_(avisos) {
   registrarAvisos_(avisos);
   try {
-    var p = PropertiesService.getScriptProperties();
+    var p = propsScript_();
     var para = p.getProperty('ALERT_EMAIL') || allowedEmails_()[0];
     var assunto = avisos.length === 1
       ? 'Meus Voos: ' + avisos[0].voo + ' · ' + ({ cancelado: 'cancelado', horario: 'horário mudou', atraso: 'atrasado', portao: 'portão', desviado: 'desviado', sumiu: 'conferir', email: 'e-mail da companhia', conexao: 'conexão em risco', decolou: 'decolou', pousou: 'pousou', esteira: 'esteira da bagagem', checkin: 'check-in aberto', saida: 'hora de ir para o aeroporto', importado: 'voo novo do e-mail', completado: 'histórico completado' }[avisos[0].tipo] || 'aviso')

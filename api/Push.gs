@@ -120,7 +120,7 @@ function assinarEs256_(dHex, texto) {
 
 /** Par de chaves VAPID: cria na primeira vez e guarda nas propriedades do script. */
 function chavesVapid_() {
-  var props = PropertiesService.getScriptProperties();
+  var props = propsScript_();
   var d = props.getProperty('PUSH_VAPID_D'), pub = props.getProperty('PUSH_VAPID_PUB');
   if (d && pub) return { d: d, pub: pub };
   var lock = LockService.getScriptLock();
@@ -150,9 +150,9 @@ function autorizacaoVapid_(endpoint, chaves, agoraSeg) {
 // ---------- Assinaturas (aparelhos) ----------
 
 function lerAssinaturas_() {
-  try { return JSON.parse(PropertiesService.getScriptProperties().getProperty('PUSH_SUBS') || '[]'); } catch (e) { return []; }
+  try { return JSON.parse(propsScript_().getProperty('PUSH_SUBS') || '[]'); } catch (e) { return []; }
 }
-function gravarAssinaturas_(xs) { PropertiesService.getScriptProperties().setProperty('PUSH_SUBS', JSON.stringify(xs)); }
+function gravarAssinaturas_(xs) { propsScript_().setProperty('PUSH_SUBS', JSON.stringify(xs)); }
 
 function handlePushChave_() { return { chave: chavesVapid_().pub }; }
 

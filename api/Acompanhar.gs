@@ -43,7 +43,7 @@ function handleAcompLink_(params, email) {
   var agora = Date.now();
   var ate = validadeAcomp_(voos);
   if (ate < agora) throw apiError_('BAD_REQUEST', 'Essa viagem já terminou.');
-  var p = PropertiesService.getScriptProperties();
+  var p = propsScript_();
   var m = lerAcomp_(p, agora);
   var chave = ids.slice().sort().join(',');
   var tok = Object.keys(m).filter(function (k) { return m[k].ids.slice().sort().join(',') === chave; })[0];
@@ -61,7 +61,7 @@ function handleAcompLink_(params, email) {
 
 /** Ação do app: desativa um link (o endereço para de funcionar na hora). */
 function handleAcompDesligar_(params, email) {
-  var p = PropertiesService.getScriptProperties();
+  var p = propsScript_();
   var m = lerAcomp_(p, Date.now());
   var tok = str_(params && params.token);
   Object.keys(m).forEach(function (k) { if (mesmoToken_(k, tok)) delete m[k]; });
@@ -72,7 +72,7 @@ function handleAcompDesligar_(params, email) {
 
 /** Para o app (só quem entrou): links ativos. */
 function listaAcomp_() {
-  var m = lerAcomp_(PropertiesService.getScriptProperties(), Date.now());
+  var m = lerAcomp_(propsScript_(), Date.now());
   return Object.keys(m).map(function (k) { return { token: k, ids: m[k].ids, titulo: m[k].titulo, ate: new Date(m[k].ate).toISOString() }; });
 }
 
@@ -91,7 +91,7 @@ function trechoPublico_(v, agora) {
 function acompanharGet_(token, agora) {
   rateLimit_('acomp', 60);
   agora = agora || Date.now();
-  var p = PropertiesService.getScriptProperties();
+  var p = propsScript_();
   var m = lerAcomp_(p, agora);
   var achado = null;
   Object.keys(m).forEach(function (k) { if (mesmoToken_(k, token)) achado = m[k]; });

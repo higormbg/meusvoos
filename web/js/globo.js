@@ -6,7 +6,7 @@
 // Sem aoTocar (ex.: computador com roda do mouse), a pinça e a roda aproximam o próprio globo.
 // Se as imagens não carregarem, usa a máscara simples de terra e mar (data/terra.png).
 
-import { pontoSubsolar } from './sol.js?v=1.4.0';
+import { pontoSubsolar } from './sol.js?v=1.4.1';
 
 const RAD = Math.PI / 180;
 const LUT = 8192; // tabela seno da latitude → linha da imagem (evita um asin por pixel)

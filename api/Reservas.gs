@@ -29,7 +29,7 @@ var MESES_ = { jan: 1, fev: 2, feb: 2, mar: 3, abr: 4, apr: 4, mai: 5, may: 5, j
 var NAO_AEROPORTO_ = { IDA: 1, GOL: 1, TAP: 1, CIA: 1, VIA: 1, PIX: 1, CPF: 1, USD: 1, BRL: 1, EUR: 1, SAO: 1, LAS: 1, DEL: 1, THE: 1, AND: 1, VOO: 1, SEU: 1, SUA: 1 };
 
 function importarReservas_() {
-  var p = PropertiesService.getScriptProperties();
+  var p = propsScript_();
   if (p.getProperty('GMAIL_IMPORTAR') === '0') return [];
   var janela = p.getProperty('GMAIL_IMPORT_DESDE') ? '8d' : '30d';
   var dominios = Object.keys(DOMINIOS_CIAS_).concat(AGENCIAS_);

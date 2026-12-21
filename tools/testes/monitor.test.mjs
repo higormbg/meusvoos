@@ -718,3 +718,31 @@ test('segurança: alerta de conta sem acesso, tentativas repetidas, teto diário
   ctx.revogarSessoes();
   assert.throws(() => ctx.verifySession_(sessao), /revogada/);
 });
+
+test('desempenho: voos.listar lê as propriedades numa chamada só e a aba Voos uma vez', () => {
+  const { ctx, props } = ambiente([]);
+  ctx.gravarVoo_({ id: 'p1', voo: 'LA 9120', data: '2030-06-12', origem: 'GRU', destino: 'FCO', status: 'programado' });
+  props.ACOMP = JSON.stringify({ ['a'.repeat(32)]: { ids: ['p1'], ate: Date.parse('2030-06-20T00:00:00Z'), titulo: 'Roma' } });
+  const real = ctx.PropertiesService.getScriptProperties;
+  let individuais = 0, todas = 0, leiturasVoos = 0;
+  ctx.PropertiesService.getScriptProperties = () => {
+    const p = real();
+    return { ...p, getProperty: (k) => { individuais += 1; return p.getProperty(k); }, getProperties: () => { todas += 1; return p.getProperties(); } };
+  };
+  const ler = ctx.lerVoos_;
+  ctx.lerVoos_ = () => { leiturasVoos += 1; return ler(); };
+  const r = ctx.handleListar_();
+  assert.equal(individuais, 0, 'nenhuma leitura de propriedade uma a uma');
+  assert.equal(todas, 1);
+  assert.equal(leiturasVoos, 1);
+  assert.equal(r.voos.length, 1);
+  assert.equal(r.acomp.length, 1);
+  assert.ok(Array.isArray(r.cota));
+  assert.equal(ctx.PROPS_LEITURA_, null, 'fora da listagem, volta a ler direto');
+  // Gravar durante a listagem vai para o Apps Script de verdade.
+  ctx.PROPS_LEITURA_ = { X: '1' };
+  ctx.propsScript_().setProperty('Y', '2');
+  assert.equal(props.Y, '2');
+  assert.equal(ctx.propsScript_().getProperty('Y'), '2');
+  ctx.PROPS_LEITURA_ = null;
+});

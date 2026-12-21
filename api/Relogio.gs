@@ -12,7 +12,7 @@
  */
 
 function tokenRelogio_(novo) {
-  var p = PropertiesService.getScriptProperties();
+  var p = propsScript_();
   var tok = p.getProperty('RELOGIO_TOKEN');
   if (!tok || novo) {
     var bytes = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, 'relogio' + Utilities.getUuid() + Date.now() + Math.random());
@@ -24,7 +24,7 @@ function tokenRelogio_(novo) {
 
 /** O app manda o endereço da API (o mesmo que ele usa); o menu monta os links com ele. */
 function handleRelogioLink_(params, email) {
-  var p = PropertiesService.getScriptProperties();
+  var p = propsScript_();
   var base = str_(params && params.base);
   if (/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(base)) p.setProperty('RELOGIO_BASE', base);
   var novo = params && params.novo === true;
@@ -34,7 +34,7 @@ function handleRelogioLink_(params, email) {
 
 function relogioGet_(token, q) {
   rateLimit_('relogio', 30);
-  var p = PropertiesService.getScriptProperties();
+  var p = propsScript_();
   var certo = p.getProperty('RELOGIO_TOKEN');
   if (!certo || !mesmoToken_(token, certo)) {
     suspeita_('link', 'relogio');

@@ -18,7 +18,7 @@ var DOMINIOS_CIAS_ = {
 var PALAVRAS_MUDANCA_ = '(alteração OR alteracao OR alterado OR alterada OR cancelado OR cancelada OR cancelamento OR reacomodação OR reacomodacao OR mudança OR mudanca OR "novo horário" OR "schedule change" OR cancelled OR canceled OR "cambio de itinerario" OR cancelación OR "flight change")';
 
 function lerEmails() {
-  var p = PropertiesService.getScriptProperties();
+  var p = propsScript_();
   if (p.getProperty('GMAIL_MONITOR') === '0') return;
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(10000)) return;

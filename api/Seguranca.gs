@@ -35,7 +35,7 @@ function segAgora_(agora) { return agora || Date.now(); }
 
 /** Para onde vão os alertas: ALERT_EMAIL ou o primeiro e-mail da lista de acesso. */
 function destinoAlerta_() {
-  return PropertiesService.getScriptProperties().getProperty('ALERT_EMAIL') || allowedEmails_()[0];
+  return propsScript_().getProperty('ALERT_EMAIL') || allowedEmails_()[0];
 }
 
 function quandoSp_(ms) {
@@ -50,7 +50,7 @@ function lerSegLog_(p) {
 }
 
 function anotarSeg_(tipo, detalhe, agora) {
-  var p = PropertiesService.getScriptProperties();
+  var p = propsScript_();
   var l = lerSegLog_(p);
   l.unshift({ q: new Date(segAgora_(agora)).toISOString(), t: tipo, d: limpo_(detalhe, 200) });
   p.setProperty('SEG_LOG', JSON.stringify(l.slice(0, SEG_LOG_MAX)));
@@ -58,7 +58,7 @@ function anotarSeg_(tipo, detalhe, agora) {
 
 /** Manda o e-mail de segurança, respeitando o teto diário. Devolve true se mandou. */
 function emailSeg_(assunto, corpo, agora) {
-  var p = PropertiesService.getScriptProperties();
+  var p = propsScript_();
   if (p.getProperty('SEGURANCA_ALERTAS') === '0') return false;
   var dia = Utilities.formatDate(new Date(segAgora_(agora)), 'America/Sao_Paulo', 'yyyy-MM-dd');
   var cont = {};
@@ -165,7 +165,7 @@ function mascararEmail_(e) {
 
 /** Resumo para a tela Mais. */
 function infoSeguranca_() {
-  var p = PropertiesService.getScriptProperties();
+  var p = propsScript_();
   var para = '';
   try { para = mascararEmail_(destinoAlerta_()); } catch (e) { para = ''; }
   return {
@@ -191,7 +191,7 @@ function handleSegurancaTeste_(params, email) {
 
 /** Utilitário para o dono, no editor: derruba todas as sessões (todo mundo entra de novo com o Google). */
 function revogarSessoes() {
-  var p = PropertiesService.getScriptProperties();
+  var p = propsScript_();
   var v = Number(p.getProperty('SESSION_VERSION') || 1) + 1;
   p.setProperty('SESSION_VERSION', String(v));
   PROPS_ = null; // relê as propriedades nesta mesma execução

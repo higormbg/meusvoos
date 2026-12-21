@@ -13,7 +13,7 @@ var SYNC_ROTINAS_ = ['monitor', 'gmail', 'reservas', 'push', 'email', 'agenda', 
 
 function registrarSync_(rotina, ok, msg, relevante) {
   try {
-    var p = PropertiesService.getScriptProperties();
+    var p = propsScript_();
     var item = { q: agoraIso_(), ok: !!ok, m: str_(msg).replace(/\s+/g, ' ').slice(0, 160) };
     p.setProperty('SYNC_' + rotina, JSON.stringify(item));
     if (ok && !relevante) return;
@@ -29,7 +29,7 @@ function registrarSync_(rotina, ok, msg, relevante) {
 }
 
 function statusSync_() {
-  var p = PropertiesService.getScriptProperties();
+  var p = propsScript_();
   var ler = function (k, padrao) { try { return JSON.parse(p.getProperty(k) || padrao); } catch (e) { return JSON.parse(padrao); } };
   var rotinas = {};
   SYNC_ROTINAS_.forEach(function (r) { rotinas[r] = ler('SYNC_' + r, 'null'); });

@@ -14,7 +14,7 @@
  */
 
 function configurar() {
-  var p = PropertiesService.getScriptProperties();
+  var p = propsScript_();
   if (!p.getProperty('SPREADSHEET_ID')) throw new Error('Falta a propriedade SPREADSHEET_ID.');
   if (!p.getProperty('ALLOWED_EMAILS')) p.setProperty('ALLOWED_EMAILS', Session.getEffectiveUser().getEmail());
   if (!p.getProperty('SESSION_SECRET')) {

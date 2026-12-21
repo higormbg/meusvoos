@@ -85,7 +85,7 @@ function vigia_(voos, agora) {
  */
 function previsaoCota_(voos, agora) {
   // Sempre em consultas do Aviationstack, que é o plano grátis permanente.
-  var p = PropertiesService.getScriptProperties();
+  var p = propsScript_();
   var u = { unidades: Number(p.getProperty(chaveUso_('aviationstack')) || 0), limite: Number(p.getProperty('LIMITE_aviationstack') || 95) };
   var meses = {};
   var mesAtual = mesIso_(agora);

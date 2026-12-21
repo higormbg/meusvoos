@@ -222,3 +222,22 @@ test('Segurança: resumo do aparelho no login e nomes do mapa em português', as
   assert.deepEqual(st.layers[0].layout['text-field'], ['coalesce', ['get', 'name:pt'], tf]);
   assert.deepEqual(st.layers[1].layout['text-field'], ['to-string', ['get', 'ref']], 'número de rodovia fica como está');
 });
+
+test('Desempenho: todo módulo que o app carrega na abertura vem em paralelo (modulepreload) e fica offline (service worker)', () => {
+  const html = readFileSync(new URL('index.html', raiz), 'utf8');
+  const sw = readFileSync(new URL('sw.js', raiz), 'utf8');
+  const vistos = new Set();
+  const visitar = (nome) => {
+    if (vistos.has(nome)) return;
+    vistos.add(nome);
+    const src = readFileSync(new URL(`js/${nome}`, raiz), 'utf8');
+    for (const m of src.matchAll(/^import[^'"]*['"]\.\/([\w-]+\.js)\?v=/gm)) visitar(m[1]);
+  };
+  visitar('app.js');
+  const versao = /VERSION: '([\d.]+)'/.exec(readFileSync(new URL('js/config.js', raiz), 'utf8'))[1];
+  for (const nome of vistos) {
+    assert.ok(html.includes(`<link rel="modulepreload" href="js/${nome}?v=${versao}">`), `modulepreload de ${nome}`);
+    assert.ok(sw.includes(`'./js/${nome}'`), `${nome} no service worker`);
+  }
+  assert.ok(vistos.size >= 12);
+});
