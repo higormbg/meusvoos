@@ -399,7 +399,9 @@ function verificarVoo_(v, agora) {
   v.api_checado = agoraIso_();
   var f = r.encontrado ? escolherTrecho_(r.voos, v) : null;
   if (!f) {
-    v.api_falhas = String(Number(v.api_falhas || 0) + 1);
+    // Longe do dia é normal a API ainda não ter o voo: só conta como falha nas últimas 72 h. Sem isto,
+    // as falhas de meses antes passavam de 2 e o aviso abaixo nunca saía.
+    v.api_falhas = h < 72 ? String(Number(v.api_falhas || 0) + 1) : '0';
     v.api_status = 'Não encontrado na API';
     // Perto do dia e sumiu duas vezes seguidas: vale conferir com a companhia.
     if (h < 72 && h > -2 && v.api_falhas === '2' && fornecedor_() === 'aerodatabox') {

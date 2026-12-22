@@ -746,3 +746,12 @@ test('desempenho: voos.listar lê as propriedades numa chamada só e a aba Voos 
   assert.equal(ctx.propsScript_().getProperty('Y'), '2');
   ctx.PROPS_LEITURA_ = null;
 });
+
+test('voo não encontrado meses antes não gasta o aviso de perto do dia', () => {
+  const { ctx } = ambiente([{ code: 204 }, { code: 204 }, { code: 204 }, { code: 204 }, { code: 204 }, { code: 204 }]);
+  const v = voo();
+  for (const d of ['2030-01-01', '2030-01-08', '2030-01-15']) assert.equal(ctx.verificarVoo_(v, Date.parse(`${d}T10:00:00Z`)).avisos.length, 0);
+  assert.equal(ctx.verificarVoo_(v, Date.parse('2030-03-09T10:00:00Z')).avisos.length, 0);
+  assert.equal(ctx.verificarVoo_(v, Date.parse('2030-03-09T16:00:00Z')).avisos[0].tipo, 'sumiu');
+  assert.equal(ctx.verificarVoo_(v, Date.parse('2030-03-09T20:00:00Z')).avisos.length, 0, 'avisa uma vez só');
+});
