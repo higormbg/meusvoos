@@ -40,3 +40,9 @@ Tudo está em `web/css/app.css`: primeiro os tokens, depois os componentes. Cada
 - Nada de cor, tamanho ou raio solto no CSS dos componentes: use o token.
 - Nada de `style=""` no HTML (a CSP bloqueia); larguras e alturas calculadas entram pelo JavaScript.
 - Texto de interface em português do Brasil, curto, sem jargão.
+
+## Aparência e tamanhos de tela
+
+- **Tema:** automático (segue o aparelho), claro ou escuro, em Mais › Aparência. `js/tema.js` roda no `<head>`, antes da página aparecer, e guarda a escolha só no aparelho (`mv_tema`).
+- **Celular e tablet em pé (até 1023 px):** uma coluna, menu embaixo.
+- **Monitor (1024 px ou mais):** menu na lateral; Próximos e Voo com o globo fixo ao lado; Passaporte, Mais e Histórico em duas colunas.

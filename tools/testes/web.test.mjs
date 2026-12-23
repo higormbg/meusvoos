@@ -249,3 +249,18 @@ test('Mapa: o toque pega o aeroporto mais perto do dedo', async () => {
   assert.equal(maisPerto([f('GRU', 20, 0), f('CGH', 5, 5)], { x: 0, y: 0 }, proj).properties.iata, 'CGH');
   assert.equal(maisPerto([], { x: 0, y: 0 }, proj), null);
 });
+
+test('Aparência: escolha salva vale antes da página abrir; automático segue o aparelho', () => {
+  const html = readFileSync(new URL('index.html', raiz), 'utf8');
+  assert.match(html, /<script src="js\/tema\.js\?v=[\d.]+"><\/script>/);
+  assert.ok(html.indexOf('js/tema.js') < html.indexOf('<body>'));
+  assert.ok(readFileSync(new URL('sw.js', raiz), 'utf8').includes("'./js/tema.js'"));
+  const guarda = { mv_tema: 'dark' }, attr = {}, metas = [{ media: '(prefers-color-scheme: light)' }, { media: '(prefers-color-scheme: dark)' }];
+  const window = { dispatchEvent() {} };
+  const document = { documentElement: { setAttribute: (k, v) => { attr[k] = v; }, removeAttribute: (k) => { delete attr[k]; } }, querySelectorAll: () => metas };
+  const localStorage = { getItem: (k) => guarda[k] ?? null, setItem: (k, v) => { guarda[k] = v; }, removeItem: (k) => { delete guarda[k]; } };
+  new Function('window', 'document', 'localStorage', 'Event', readFileSync(new URL('js/tema.js', raiz), 'utf8'))(window, document, localStorage, class {});
+  assert.equal(attr['data-theme'], 'dark'); assert.equal(metas[0].content, metas[1].content);
+  window.mvTema.trocar('auto');
+  assert.equal(attr['data-theme'], undefined); assert.equal(guarda.mv_tema, undefined); assert.notEqual(metas[0].content, metas[1].content);
+});

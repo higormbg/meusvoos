@@ -490,3 +490,45 @@ body.publica .trecho { cursor: default; }
 .aviao-rep-topo { display: flex; align-items: center; justify-content: space-between; }
 .aviao-matricula { font-size: 28px; letter-spacing: .02em; }
 .bandeira.grande { font-size: 30px; margin: 0; }
+
+/* ---------- Aparência (Mais) ---------- */
+.segmento { display: flex; gap: 4px; padding: 4px; border-radius: var(--r-md); background: var(--surface); border: 1px solid var(--border); }
+.segmento-op { flex: 1; min-height: var(--tap); padding: 0 var(--s2); border: 0; border-radius: var(--r-sm); background: transparent; color: var(--muted); font-size: var(--t-subhead); font-weight: 650; cursor: pointer; }
+.segmento-op[aria-checked=true] { background: var(--accent); color: var(--accent-ink); }
+
+/* Mouse: resposta ao passar por cima (no toque, não gruda) */
+@media (hover: hover) {
+  a.trecho:hover, a.recorde:hover, a.numero:hover, a.mini:hover, .retro-atalho:hover, .tag-viagem:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
+  a.linha:hover, a.barra:hover, .campo-link:hover, .viagem-cab:hover, .aba:not(.is-on):hover, .segmento-op[aria-checked=false]:hover { background-color: var(--surface-2); }
+}
+
+/* ---------- Monitor (1024 px ou mais) ----------
+   O menu vira uma barra lateral e as telas usam a largura. No celular, nada muda. */
+@media (min-width: 1024px) {
+  body:not(.is-login, .is-mapa, .publica) { padding-left: 216px; }
+  .tabbar { left: 0; top: 0; bottom: 0; transform: none; width: 216px; max-width: none; flex-direction: column; gap: 4px; padding: 24px 12px; border-radius: 0; border-width: 0 1px 0 0; background: var(--surface); box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+  .aba { flex: none; flex-direction: row; justify-content: flex-start; gap: var(--s3); min-height: 46px; padding: 0 14px; border-radius: var(--r-md); font-size: var(--t-callout); }
+  .topbar { padding-left: max(24px, calc((100% - 1080px) / 2)); padding-right: max(24px, calc((100% - 1080px) / 2)); }
+  .view { padding-left: 24px; padding-right: 24px; padding-bottom: 48px; }
+  .view:is([data-rota=proximos], [data-rota=historico], [data-rota=passaporte], [data-rota=mais], [data-rota=voo]) { max-width: 1128px; }
+  .toast { bottom: 32px; }
+  .globo-caixa { margin-left: 0; margin-right: 0; }
+  .globo-ampliar { right: 8px; }
+
+  /* Próximos e Voo: o globo fica parado ao lado enquanto os cartões rolam. */
+  .view:is([data-rota=proximos], [data-rota=voo]):has(> .globo-caixa) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 32px; align-items: start; }
+  .view:is([data-rota=proximos], [data-rota=voo]) > * { grid-column: 1; }
+  .view:is([data-rota=proximos], [data-rota=voo]) > .globo-caixa { grid-column: 2; grid-row: 1 / span 40; position: sticky; top: 90px; margin-top: 0; }
+  .view:is([data-rota=proximos], [data-rota=voo]) > .globo-caixa .globo { height: min(calc(100vh - 150px), 520px); }
+
+  /* Passaporte e Mais: blocos em duas colunas. */
+  .view:is([data-rota=passaporte], [data-rota=mais]) { columns: 2; column-gap: 32px; }
+  .view[data-rota=passaporte] > :is(.anos, .pessoas, .retro-atalho, .globo-caixa, .numeros) { column-span: all; }
+  .view:is([data-rota=passaporte], [data-rota=mais]) > * { break-inside: avoid; }
+  .view:is([data-rota=passaporte], [data-rota=mais]) > .bloco { margin: 0; padding: 11px 0; }
+  .view[data-rota=passaporte] > .numeros { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); margin-bottom: 11px; }
+
+  /* Histórico: viagens lado a lado. */
+  .view[data-rota=historico] .grupo-ano { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 32px; align-items: start; }
+  .view[data-rota=historico] .grupo-ano > :not(.viagem-hist) { grid-column: 1 / -1; }
+}

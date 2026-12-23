@@ -2,20 +2,20 @@
 // Cada tela devolve { html, depois(raiz) }: o HTML é montado de uma vez e "depois" liga o que
 // precisa de JavaScript (globo, larguras das barras, campos com sugestão).
 
-import { CONFIG } from './config.js?v=1.5.0';
-import { api } from './api.js?v=1.5.0';
-import { esc, icon, dataCurta, diaSemana, duracao, num, toast } from './ui.js?v=1.5.0';
+import { CONFIG } from './config.js?v=1.6.0';
+import { api } from './api.js?v=1.6.0';
+import { esc, icon, dataCurta, diaSemana, duracao, num, toast } from './ui.js?v=1.6.0';
 import {
   aero, buscarAeroportos, enriquecer, ordenarPorData, viagens, diasAte, estatisticas, paraGlobo, partesVoo,
   nomeAeronave, nomePais, STATUS, utcDe, dicaVoo, conexao, cidadeCasa, agruparViagens, ordenarTrechos,
   fusoTxt, difFuso, continente, offsetMin, pessoasDe, quemTxt, viajantes, CIAS,
-} from './dados.js?v=1.5.0';
-import { criarGlobo } from './globo.js?v=1.5.0';
-import { logoCia } from './logos.js?v=1.5.0';
-import { abrirMapa, MODOS_MAPA } from './mapa.js?v=1.5.0';
-import { pill, badge, horaEm, difTxt, cartaoTrecho, relogioAoVivo, aviaoDe } from './cartao.js?v=1.5.0';
-import { estadias, ligarClima } from './clima.js?v=1.5.0';
-import { silhueta, statsAeronaves, paisMatricula } from './aeronaves.js?v=1.5.0';
+} from './dados.js?v=1.6.0';
+import { criarGlobo } from './globo.js?v=1.6.0';
+import { logoCia } from './logos.js?v=1.6.0';
+import { abrirMapa, MODOS_MAPA } from './mapa.js?v=1.6.0';
+import { pill, badge, horaEm, difTxt, cartaoTrecho, relogioAoVivo, aviaoDe } from './cartao.js?v=1.6.0';
+import { estadias, ligarClima } from './clima.js?v=1.6.0';
+import { silhueta, statsAeronaves, paisMatricula } from './aeronaves.js?v=1.6.0';
 
 /** As estatísticas agrupam pela companhia (nome); o logo precisa do código IATA. */
 const logoNome = (nome, tam = 'peq') => logoCia(Object.keys(CIAS).find((c) => CIAS[c] === nome) || nome, tam);
@@ -991,6 +991,15 @@ export async function buscarVooNoForm(raiz) {
 
 const pushSuportado = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 
+/** Aparência: automático, claro ou escuro (js/tema.js). */
+function temaHtml() {
+  const atual = window.mvTema ? window.mvTema.atual() : 'auto';
+  return `<section class="bloco"><h2>Aparência</h2>
+    <div class="segmento" role="radiogroup" aria-label="Aparência">${[['auto', 'Automático'], ['light', 'Claro'], ['dark', 'Escuro']].map(([t, rot]) => `<button type="button" class="segmento-op" role="radio" aria-checked="${t === atual}" data-action="tema" data-tema="${t}">${rot}</button>`).join('')}</div>
+    <p class="fine muted">Automático segue o ajuste do aparelho. A escolha vale só neste aparelho.</p>
+  </section>`;
+}
+
 export async function telaMais() {
   const d = await api.listar();
   const uso = d.uso || {};
@@ -1007,6 +1016,7 @@ export async function telaMais() {
   }
   return {
     html: `
+      ${temaHtml()}
       ${syncHtml(d)}
       <section class="bloco"><h2>Avisos no celular</h2>${pushHtml}<p class="fine muted">Os detalhes também chegam por e-mail.</p></section>
       <section class="bloco"><h2>Lembretes</h2>

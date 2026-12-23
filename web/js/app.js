@@ -1,13 +1,13 @@
 // Casco do app: login, roteador e eventos. As telas ficam em telas.js.
 
-import { CONFIG } from './config.js?v=1.5.0';
-import { api, urlAcomp } from './api.js?v=1.5.0';
-import { esc, icon, toast } from './ui.js?v=1.5.0';
-import { carregarAeroportos } from './dados.js?v=1.5.0';
-import { ligarLogos } from './logos.js?v=1.5.0';
+import { CONFIG } from './config.js?v=1.6.0';
+import { api, urlAcomp } from './api.js?v=1.6.0';
+import { esc, icon, toast } from './ui.js?v=1.6.0';
+import { carregarAeroportos } from './dados.js?v=1.6.0';
+import { ligarLogos } from './logos.js?v=1.6.0';
 import {
   telaProximos, telaHistorico, telaPassaporte, telaVoo, telaForm, telaMais, telaLista, telaRetro, telaMapa, telaAeronaves, icsDaViagem, limparTela, dicaAero, buscarVooNoForm, ligarPush, desligarPush, preencherDoHistorico, dicaNoVoo, aoMudarVoo, ajustarHorarios,
-} from './telas.js?v=1.5.0';
+} from './telas.js?v=1.6.0';
 
 // Não abre dentro de moldura de outro site (proteção contra clickjacking; o GitHub Pages não
 // permite o cabeçalho frame-ancestors).
@@ -145,6 +145,10 @@ const ACOES = {
   recarregar: async () => { await api.listar({ forcar: true }).catch(() => {}); render(); },
   rolar: (el) => { const a = document.getElementById(el.dataset.alvo); if (a) a.scrollIntoView({ behavior: 'smooth', block: 'start' }); },
   voltar: (el, ev) => { if (history.length > 1) { ev.preventDefault(); history.back(); } },
+  tema: (el) => {
+    window.mvTema.trocar(el.dataset.tema);
+    el.parentElement.querySelectorAll('[data-tema]').forEach((b) => b.setAttribute('aria-checked', String(b === el)));
+  },
   'mapa-fechar': (el, ev) => { if (history.length > 1) { ev.preventDefault(); history.back(); } },
   'buscar-voo': () => buscarVooNoForm($view),
   'escolher-aero': (el) => {

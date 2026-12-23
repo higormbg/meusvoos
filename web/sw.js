@@ -2,7 +2,7 @@
 // Nunca guarda respostas da API.
 
 // Mantenha igual a CONFIG.VERSION (js/config.js). Mudar este valor publica uma versão nova.
-const VERSION = 'mv-1.5.0';
+const VERSION = 'mv-1.6.0';
 // Sessão do aparelho (o app grava aqui) para buscar o texto do aviso quando chega um push.
 const SESSAO = 'mv-sessao';
 // Arquivos grandes que mudam pouco (biblioteca do mapa e imagens da Terra): ficam guardados entre
@@ -11,7 +11,7 @@ const PESADOS = 'mv-pesados';
 const EH_PESADO = /\/(vendor\/maplibre\/|data\/terra-(dia|noite)\.jpg)/;
 const SHELL = [
   './', './index.html', './manifest.webmanifest', './css/app.css', './fonts/inter.woff2',
-  './js/app.js', './js/telas.js', './js/dados.js', './js/globo.js', './js/api.js', './js/ui.js', './js/config.js', './js/demo.js',
+  './js/tema.js', './js/app.js', './js/telas.js', './js/dados.js', './js/globo.js', './js/api.js', './js/ui.js', './js/config.js', './js/demo.js',
   './js/sol.js', './js/mapa.js', './js/logos.js', './js/cartao.js', './js/clima.js', './js/aeronaves.js',
   './data/aeroportos.json', './data/terra.png', './assets/icons/icon-192.png', './assets/icons/apple-touch-icon.png',
 ];
