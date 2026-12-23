@@ -49,34 +49,47 @@ function vigia_(voos, agora) {
   }).sort(function (a, b) { return (Date.parse(lerVigia_(a).q) || 0) - (Date.parse(lerVigia_(b).q) || 0); });
   var avisos = [];
   candidatos.slice(0, Math.min(livre, 2)).forEach(function (v) {
-    var x = lerVigia_(v);
-    var r;
-    try { r = consultarAvs_(v.voo, v.data, { modelo: true }); } catch (e) { console.warn('Vigia ' + v.voo + ': ' + e.message); return; }
-    var f = r.encontrado ? escolherTrecho_(r.voos, v) : null;
-    x.q = agoraIso_();
-    if (!f) {
-      x.f = (Number(x.f) || 0) + 1;
-      if (x.f === 2) avisos.push(aviso_(v, 'sumiu', 'não achei o ' + v.voo + ' operando nos últimos dias. A companhia pode ter mudado o número ou cancelado o voo; confira com ela.', 'vigia'));
-    } else {
-      x.f = 0;
-      x.p = f.partida; x.c = f.chegada; x.v = f.modelo || f.data;
-      var rota = f.origem !== v.origem || f.destino !== v.destino;
-      var dp = minutos_(v.partida), fp = minutos_(f.partida);
-      var mudou = dp !== null && fp !== null && Math.abs(dp - fp) >= 10;
-      var assinatura = rota ? f.origem + '-' + f.destino : mudou ? f.partida : '';
-      if (assinatura && assinatura !== x.a) {
-        x.a = assinatura;
-        avisos.push(aviso_(v, 'horario', rota
-          ? 'o número ' + v.voo + ' está fazendo ' + f.origem + ' → ' + f.destino + ' (visto em ' + dataBr_(x.v) + '). Confira com a companhia se o seu voo mudou.'
-          : 'o horário de costume do ' + v.voo + ' mudou: tem saído às ' + f.partida + ' (visto em ' + dataBr_(x.v) + '); aqui está ' + v.partida + '. Confira com a companhia.', 'vigia'));
-        if (v.status === 'programado') v.status = 'verificar';
-      }
-    }
-    v.api_vigia = JSON.stringify(x);
-    v.atualizado = agoraIso_();
-    gravarVoo_(v);
+    try { avisos = avisos.concat(vigiarUm_(v, true).avisos); } catch (e) { console.warn('Vigia ' + v.voo + ': ' + e.message); }
   });
   return avisos;
+}
+
+/**
+ * Consulta o horário de costume de um voo (1 consulta) e grava. avisar: false só informa, sem aviso
+ * nem mudança de status (consulta manual a mais de 45 dias, quando o costume de hoje ainda não vale).
+ */
+function vigiarUm_(v, avisar) {
+  var x = lerVigia_(v);
+  var r = consultarAvs_(v.voo, v.data, { modelo: true });
+  var avisos = [], resumo;
+  var f = r.encontrado ? escolherTrecho_(r.voos, v) : null;
+  x.q = agoraIso_();
+  if (!f) {
+    resumo = 'não achei o ' + v.voo + ' operando nos últimos dias. Confira na companhia se o número mudou.';
+    if (avisar) x.f = (Number(x.f) || 0) + 1;
+    if (avisar && x.f === 2) avisos.push(aviso_(v, 'sumiu', 'não achei o ' + v.voo + ' operando nos últimos dias. A companhia pode ter mudado o número ou cancelado o voo; confira com ela.', 'vigia'));
+  } else {
+    x.f = 0;
+    x.p = f.partida; x.c = f.chegada; x.v = f.modelo || f.data;
+    var rota = f.origem !== v.origem || f.destino !== v.destino;
+    var dp = minutos_(v.partida), fp = minutos_(f.partida);
+    var mudou = dp !== null && fp !== null && Math.abs(dp - fp) >= 10;
+    var assinatura = rota ? f.origem + '-' + f.destino : mudou ? f.partida : '';
+    resumo = rota ? 'o ' + v.voo + ' está fazendo ' + f.origem + ' → ' + f.destino + ' (visto em ' + dataBr_(x.v) + '). Confira na companhia.'
+      : mudou ? 'o ' + v.voo + ' tem saído às ' + f.partida + ' (visto em ' + dataBr_(x.v) + '); o seu está às ' + v.partida + '.' + (avisar ? ' Confira na companhia.' : ' Tão longe da viagem, pode ser só a temporada.')
+        : 'o ' + v.voo + ' continua operando' + (f.partida ? ', saindo às ' + f.partida : '') + ' (visto em ' + dataBr_(x.v) + ').';
+    if (avisar && assinatura && assinatura !== x.a) {
+      x.a = assinatura;
+      avisos.push(aviso_(v, 'horario', rota
+        ? 'o número ' + v.voo + ' está fazendo ' + f.origem + ' → ' + f.destino + ' (visto em ' + dataBr_(x.v) + '). Confira com a companhia se o seu voo mudou.'
+        : 'o horário de costume do ' + v.voo + ' mudou: tem saído às ' + f.partida + ' (visto em ' + dataBr_(x.v) + '); aqui está ' + v.partida + '. Confira com a companhia.', 'vigia'));
+      if (v.status === 'programado') v.status = 'verificar';
+    }
+  }
+  v.api_vigia = JSON.stringify(x);
+  v.atualizado = agoraIso_();
+  gravarVoo_(v);
+  return { avisos: avisos, resumo: resumo };
 }
 
 /**

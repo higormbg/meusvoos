@@ -1,13 +1,13 @@
 // Casco do app: login, roteador e eventos. As telas ficam em telas.js.
 
-import { CONFIG } from './config.js?v=1.7.0';
-import { api, urlAcomp, versaoPublicada } from './api.js?v=1.7.0';
-import { esc, icon, toast } from './ui.js?v=1.7.0';
-import { carregarAeroportos } from './dados.js?v=1.7.0';
-import { ligarLogos } from './logos.js?v=1.7.0';
+import { CONFIG } from './config.js?v=1.7.1';
+import { api, urlAcomp, versaoPublicada } from './api.js?v=1.7.1';
+import { esc, icon, toast } from './ui.js?v=1.7.1';
+import { carregarAeroportos } from './dados.js?v=1.7.1';
+import { ligarLogos } from './logos.js?v=1.7.1';
 import {
   telaProximos, telaHistorico, telaPassaporte, telaVoo, telaForm, telaMais, conferidoTxt, telaLista, telaRetro, telaMapa, telaAeronaves, icsDaViagem, limparTela, dicaAero, buscarVooNoForm, ligarPush, desligarPush, preencherDoHistorico, dicaNoVoo, aoMudarVoo, ajustarHorarios,
-} from './telas.js?v=1.7.0';
+} from './telas.js?v=1.7.1';
 
 // Não abre dentro de moldura de outro site (proteção contra clickjacking; o GitHub Pages não
 // permite o cabeçalho frame-ancestors).
@@ -185,8 +185,11 @@ const ACOES = {
     el.disabled = true; el.textContent = 'Consultando…';
     try {
       const r = await api.verificar(el.dataset.id);
-      toast(r && r.mudancas && r.mudancas.length ? r.mudancas.join(' · ') : 'Consultado: nada mudou.');
-      render();
+      const txt = r.mudancas && r.mudancas.length ? r.mudancas.join(' · ') : r.resumo || 'nada mudou no seu voo.';
+      await render();
+      // Fica escrito embaixo do botão: some rápido demais num aviso flutuante.
+      const p = document.getElementById('consulta-res');
+      if (p) { p.textContent = `${txt.charAt(0).toUpperCase()}${txt.slice(1)}${r.restam >= 0 ? ` Restam ${r.restam} consultas este mês.` : ''}`; p.hidden = false; }
     } catch (e) { toast(e.message); el.disabled = false; el.textContent = 'Consultar agora'; }
   },
   'push-ligar': async () => { try { await ligarPush(); toast('Avisos ligados.'); render(); } catch (e) { toast(e.message || 'Não deu para ligar os avisos.'); } },

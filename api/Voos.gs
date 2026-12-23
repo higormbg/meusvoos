@@ -280,11 +280,23 @@ function handleVerificar_(params, email) {
     var v = lerVoos_().filter(function (x) { return x.id === id; })[0];
     if (!v) throw apiError_('NOT_FOUND', 'Voo não encontrado.');
     if (!podeConsultar_(0)) throw apiError_('RATE_LIMITED', 'A cota grátis da API de voos deste mês acabou.');
-    var res = verificarVoo_(v, Date.now());
-    gravarVoo_(v);
+    var agora = Date.now(), h = (partidaMs_(v) - agora) / 3600e3;
+    var res;
+    if (fornecedor_() === 'aviationstack' && h > 30) {
+      // O plano grátis não enxerga a data futura: responde com o horário de costume do mesmo número.
+      res = vigiarUm_(v, h <= VIGIA_DIAS_ * 24);
+    } else {
+      res = verificarVoo_(v, agora);
+      gravarVoo_(v);
+      if (v.api_status === 'Não encontrado na API') res.resumo = 'a API ainda não mostra este voo na sua data. Confira na companhia.';
+    }
     if (res.avisos.length) notificar_(res.avisos);
     audit_(email, 'voo.verificar', v.voo + ' ' + v.data);
-    return { mudancas: res.avisos.map(function (a) { return a.mensagem; }) };
+    var u = usoApi_();
+    return {
+      mudancas: res.avisos.map(function (a) { return a.mensagem; }), resumo: res.resumo || '',
+      restam: Math.max(0, Math.floor((u.limite - u.unidades) / custo_())),
+    };
   } finally {
     lock.releaseLock();
   }

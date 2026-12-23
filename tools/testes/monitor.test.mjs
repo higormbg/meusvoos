@@ -755,3 +755,19 @@ test('voo não encontrado meses antes não gasta o aviso de perto do dia', () =>
   assert.equal(ctx.verificarVoo_(v, Date.parse('2030-03-09T16:00:00Z')).avisos[0].tipo, 'sumiu');
   assert.equal(ctx.verificarVoo_(v, Date.parse('2030-03-09T20:00:00Z')).avisos.length, 0, 'avisa uma vez só');
 });
+
+test('consultar agora longe da viagem: responde com o horário de costume, sem avisar nem mudar o status', () => {
+  const dia = (d) => new Date(Date.now() + d * 864e5).toISOString().slice(0, 10);
+  const modelo = avs({ data: dia(-1) });
+  modelo.data[0].departure.scheduled = `${dia(-1)}T14:10:00+00:00`;
+  const { ctx, props, enviados } = ambiente([{ code: 200, body: modelo }, { code: 200, body: { data: [] } }, { code: 200, body: modelo }]);
+  soAvs(ctx, props);
+  ctx.gravarVoo_({ id: 'longe', voo: 'LA 9001', data: dia(170), origem: 'POA', destino: 'GRU', partida: '13:00', chegada: '14:50', status: 'programado' });
+  ctx.gravarVoo_({ id: 'perto', voo: 'LA 9001', data: dia(20), origem: 'POA', destino: 'GRU', partida: '14:10', chegada: '16:00', status: 'programado' });
+  let r = ctx.handleVerificar_({ id: 'longe' }, 'a@b.com');
+  assert.match(r.resumo, /tem saído às 14:10 .*o seu está às 13:00.*temporada/);
+  assert.equal(r.mudancas.length, 0); assert.equal(r.restam, 94); assert.equal(enviados.length, 0);
+  assert.equal(ctx.lerVoos_().find((v) => v.id === 'longe').status, 'programado');
+  assert.match(ctx.handleVerificar_({ id: 'longe' }, 'a@b.com').resumo, /não achei o LA 9001/);
+  assert.match(ctx.handleVerificar_({ id: 'perto' }, 'a@b.com').resumo, /continua operando, saindo às 14:10/);
+});
