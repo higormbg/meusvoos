@@ -2,7 +2,7 @@
 // distância, duração, fusos, estatísticas do Passaporte e agrupamento de viagens.
 // Tudo roda no aparelho; a API só guarda e devolve os voos.
 
-import { hojeIso } from './ui.js?v=1.7.1';
+import { hojeIso } from './ui.js?v=1.7.2';
 
 let AEROS = null;
 let carregando = null;
@@ -473,6 +473,8 @@ export function cidadeCasa(voos) {
   return [...n.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] || '';
 }
 
+const ehStopover = (t) => /stop[\s-]?over/i.test(t.notas || '');
+
 /**
  * Viagens completas: de quando sai de casa (ou da cidade de onde a viagem começou) até voltar.
  * Paradas são as cidades onde ficou 20 h ou mais (pernoite de conexão não conta como destino). Cada trecho ganha a parte: Ida, Volta ou Entre cidades.
@@ -497,14 +499,15 @@ export function agruparViagens(voos, casa = cidadeCasa(voos)) {
   });
   return grupos.map((vg) => {
     const ok = vg.trechos;
-    const paradas = [];
+    const paradas = [], stopovers = [];
     const add = (c) => { if (c && c !== casa && c !== vg.inicio && !paradas.includes(c)) paradas.push(c); };
     ok.forEach((t, i) => {
       const prox = ok[i + 1];
       if (!prox) { if (!vg.fechada) add(t.d.cidade); return; }
       if (prox.o.cidade !== t.d.cidade) { add(t.d.cidade); add(prox.o.cidade); return; } // foi de outro jeito (carro, ônibus)
       const fica = prox.depUtc && t.arrUtc ? prox.depUtc - t.arrUtc >= 20 * 3600e3 : diasEntre(t.data, prox.data) >= 2;
-      if (fica) add(t.d.cidade);
+      // "Stopover" nas notas do trecho que chega: parada no caminho, não é destino da viagem.
+      if (fica && ehStopover(t)) { if (!stopovers.includes(t.d.cidade)) stopovers.push(t.d.cidade); } else if (fica) add(t.d.cidade);
     });
     if (!paradas.length && ok.length) {
       const longe = ok.reduce((m, t) => (distKm(ok[0].o, t.d) > distKm(ok[0].o, m.d) ? t : m), ok[0]);
@@ -529,7 +532,7 @@ export function agruparViagens(voos, casa = cidadeCasa(voos)) {
       : paradas.length > 1 ? `${paradas.slice(0, -1).join(', ')} e ${paradas[paradas.length - 1]}` : (paradas[0] || vg.inicio);
     const ini = todos[0], fim = todos[todos.length - 1];
     return {
-      id: ini.id, titulo: nomes, paradas, fechada: vg.fechada, trechos: todos,
+      id: ini.id, titulo: nomes, paradas, stopovers, fechada: vg.fechada, trechos: todos,
       inicio: ini.data, fim: fim.data, dias: diasEntre(ini.data, fim.data) + 1, parte,
     };
   });

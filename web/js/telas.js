@@ -2,20 +2,20 @@
 // Cada tela devolve { html, depois(raiz) }: o HTML é montado de uma vez e "depois" liga o que
 // precisa de JavaScript (globo, larguras das barras, campos com sugestão).
 
-import { CONFIG } from './config.js?v=1.7.1';
-import { api, conferidoEm, versaoPublicada } from './api.js?v=1.7.1';
-import { esc, icon, dataCurta, diaSemana, duracao, num, toast } from './ui.js?v=1.7.1';
+import { CONFIG } from './config.js?v=1.7.2';
+import { api, conferidoEm, versaoPublicada } from './api.js?v=1.7.2';
+import { esc, icon, dataCurta, diaSemana, duracao, num, toast } from './ui.js?v=1.7.2';
 import {
   aero, buscarAeroportos, enriquecer, ordenarPorData, viagens, diasAte, estatisticas, paraGlobo, partesVoo,
   nomeAeronave, nomePais, STATUS, utcDe, dicaVoo, conexao, cidadeCasa, agruparViagens, ordenarTrechos,
   fusoTxt, difFuso, continente, offsetMin, pessoasDe, quemTxt, viajantes, CIAS,
-} from './dados.js?v=1.7.1';
-import { criarGlobo } from './globo.js?v=1.7.1';
-import { logoCia } from './logos.js?v=1.7.1';
-import { abrirMapa, MODOS_MAPA } from './mapa.js?v=1.7.1';
-import { pill, badge, horaEm, difTxt, cartaoTrecho, relogioAoVivo, aviaoDe } from './cartao.js?v=1.7.1';
-import { estadias, ligarClima } from './clima.js?v=1.7.1';
-import { silhueta, statsAeronaves, paisMatricula } from './aeronaves.js?v=1.7.1';
+} from './dados.js?v=1.7.2';
+import { criarGlobo } from './globo.js?v=1.7.2';
+import { logoCia } from './logos.js?v=1.7.2';
+import { abrirMapa, MODOS_MAPA } from './mapa.js?v=1.7.2';
+import { pill, badge, horaEm, difTxt, cartaoTrecho, relogioAoVivo, aviaoDe } from './cartao.js?v=1.7.2';
+import { estadias, ligarClima } from './clima.js?v=1.7.2';
+import { silhueta, statsAeronaves, paisMatricula } from './aeronaves.js?v=1.7.2';
 
 /** As estatísticas agrupam pela companhia (nome); o logo precisa do código IATA. */
 const logoNome = (nome, tam = 'peq') => logoCia(Object.keys(CIAS).find((c) => CIAS[c] === nome) || nome, tam);
@@ -133,6 +133,8 @@ function periodoTxt(ini, fim) {
 }
 
 /** Linha da conexão: tempo, troca de aeroporto, internacional e risco com atraso. */
+const stopoverTxt = (vg) => (vg.stopovers && vg.stopovers.length ? ` · stopover: ${vg.stopovers.join(', ')}` : '');
+
 function conexaoHtml(c) {
   if (!c) return '';
   const avisos = [];
@@ -206,7 +208,7 @@ export async function telaProximos() {
       if (!partes.length || partes[partes.length - 1].nome !== p) partes.push({ nome: p, trechos: [] });
       partes[partes.length - 1].trechos.push(t);
     });
-    const sub = `${periodoTxt(vg.inicio, vg.fim)}${vg.dias > 1 ? ` · ${vg.dias} dias` : ''}`;
+    const sub = `${periodoTxt(vg.inicio, vg.fim)}${vg.dias > 1 ? ` · ${vg.dias} dias` : ''}${stopoverTxt(vg)}`;
     const link = `#/lista/viagem/${encodeURIComponent(vg.id)}`;
     return `<section class="viagem ${destaque ? 'viagem-prox' : ''}">
       ${destaque
@@ -282,7 +284,7 @@ export async function telaHistorico(ano = 'todos', busca = '') {
       ${grupos.length ? [...porAno.entries()].map(([a, gs]) => `
         <section class="grupo-ano"><h2><span>${esc(a)}</span><span class="muted">${((k) => `${k} voo${k === 1 ? '' : 's'}`)(n(gs))}</span></h2>
         ${gs.map(({ vg, trechos }) => `<div class="viagem-hist">
-          <a class="viagem-cab" href="#/lista/viagem/${encodeURIComponent(vg.id)}"><b>${esc(vg.titulo)}</b><span class="muted">${esc(periodoTxt(vg.inicio, vg.fim))}</span>${quemChip(pessoasViagem(vg))}${icon('chevron', 'ico ico-sm')}</a>
+          <a class="viagem-cab" href="#/lista/viagem/${encodeURIComponent(vg.id)}"><b>${esc(vg.titulo)}</b><span class="muted">${esc(periodoTxt(vg.inicio, vg.fim))}${esc(stopoverTxt(vg))}</span>${quemChip(pessoasViagem(vg))}${icon('chevron', 'ico ico-sm')}</a>
           ${trechos.map((v) => linhaVoo(v, vg.parte[v.id], true)).join('')}
         </div>`).join('')}</section>`).join('') : `<p class="vazio-curto muted">Nenhum voo encontrado.</p>`}`,
     depois(raiz) {
@@ -535,7 +537,7 @@ export async function telaLista(tipo, valor, ano = 'todos', pessoa = '') {
   if (tipo === 'viagem') {
     const vg = agruparViagens(todos, casa).find((x) => x.id === valor);
     if (!vg) return { html: '<p class="vazio-curto muted">Viagem não encontrada.</p>', volta: '#/historico' };
-    titulo = vg.titulo; sub = `${periodoTxt(vg.inicio, vg.fim)}${vg.dias > 1 ? ` · ${vg.dias} dias` : ''}`;
+    titulo = vg.titulo; sub = `${periodoTxt(vg.inicio, vg.fim)}${vg.dias > 1 ? ` · ${vg.dias} dias` : ''}${stopoverTxt(vg)}`;
     voos = vg.trechos; partes = vg.parte;
     ests = estadias(vg);
     volta = vg.trechos.every((t) => t.passou) ? '#/historico' : '#/proximos';

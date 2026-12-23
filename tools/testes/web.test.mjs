@@ -273,3 +273,16 @@ test('Sobre: o deploy carimba data e número do ajuste, e a versão publicada sa
   const v = /VERSION = 'mv-([\d.]+)'/.exec(readFileSync(new URL('sw.js', raiz), 'utf8'))[1];
   assert.equal(v, /VERSION: '([\d.]+)'/.exec(cfg)[1]);
 });
+
+test('Viagem: parada marcada como stopover nas notas não vira destino', async () => {
+  const { agruparViagens } = await import(new URL('js/dados.js', raiz));
+  const cid = { POA: 'Porto Alegre', PTY: 'Cidade do Panamá', JFK: 'Nova York' };
+  const t = (id, o, d, dep, arr, notas = '') => ({ id, conta: true, data: dep.slice(0, 10), origem: o, destino: d, o: { cidade: cid[o], lat: 0, lon: 0 }, d: { cidade: cid[d], lat: 0, lon: 0 }, depUtc: Date.parse(dep), arrUtc: Date.parse(arr), notas });
+  const voos = (nota) => [t('a', 'POA', 'PTY', '2030-04-06T04:00Z', '2030-04-06T11:00Z', nota), t('b', 'PTY', 'JFK', '2030-04-08T23:00Z', '2030-04-09T05:00Z'),
+    t('c', 'JFK', 'PTY', '2030-04-14T13:00Z', '2030-04-14T19:00Z'), t('d', 'PTY', 'POA', '2030-04-14T20:00Z', '2030-04-15T03:00Z')];
+  const [com] = agruparViagens(voos('Stopover no Panamá'), 'Porto Alegre');
+  assert.equal(com.titulo, 'Nova York'); assert.deepEqual(com.stopovers, ['Cidade do Panamá']);
+  assert.deepEqual(com.parte, { a: 'Ida', b: 'Ida', c: 'Volta', d: 'Volta' });
+  const [sem] = agruparViagens(voos(''), 'Porto Alegre');
+  assert.equal(sem.titulo, 'Cidade do Panamá e Nova York'); assert.equal(sem.parte.b, 'Entre cidades');
+});

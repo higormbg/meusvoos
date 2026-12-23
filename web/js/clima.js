@@ -4,7 +4,7 @@
 //   Antes disso: como costuma ser nesses mesmos dias, pela média dos 3 anos anteriores.
 // As respostas ficam guardadas no aparelho (previsão por 3 h, clima típico por 30 dias).
 
-import { esc } from './ui.js?v=1.7.1';
+import { esc } from './ui.js?v=1.7.2';
 
 const PREVISAO = 'https://api.open-meteo.com/v1/forecast';
 const HISTORICO = 'https://archive-api.open-meteo.com/v1/archive';
@@ -115,7 +115,7 @@ export async function climaEstadia({ lat, lon, inicio, fim }, hoje = isoDia(new 
  */
 export function estadias(vg) {
   const ok = vg.trechos.filter((t) => t.conta && t.o && t.d);
-  return (vg.paradas || []).slice(0, 3).map((cidade) => {
+  return [...(vg.stopovers || []), ...(vg.paradas || [])].slice(0, 3).map((cidade) => {
     const i = ok.findIndex((t) => t.d.cidade === cidade);
     if (i < 0) return null;
     const chega = ok[i];
