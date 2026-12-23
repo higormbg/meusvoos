@@ -241,3 +241,11 @@ test('Desempenho: todo módulo que o app carrega na abertura vem em paralelo (mo
   }
   assert.ok(vistos.size >= 12);
 });
+
+test('Mapa: o toque pega o aeroporto mais perto do dedo', async () => {
+  const { maisPerto } = await import(new URL('js/mapa.js', raiz));
+  const f = (iata, x, y) => ({ properties: { iata }, geometry: { coordinates: [x, y] } });
+  const proj = ([x, y]) => ({ x, y });
+  assert.equal(maisPerto([f('GRU', 20, 0), f('CGH', 5, 5)], { x: 0, y: 0 }, proj).properties.iata, 'CGH');
+  assert.equal(maisPerto([], { x: 0, y: 0 }, proj), null);
+});

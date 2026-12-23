@@ -3,12 +3,12 @@
 // só a API do Apps Script recebe o token, e ela devolve apenas os trechos daquela viagem, sem
 // nomes, localizador, assento ou anotações (api/Acompanhar.gs). Atualiza sozinha a cada 5 min.
 
-import { CONFIG } from './config.js?v=1.4.1';
-import { esc, icon, diaSemana, dataCurta, duracao } from './ui.js?v=1.4.1';
-import { carregarAeroportos, enriquecer, paraGlobo } from './dados.js?v=1.4.1';
-import { cartaoTrecho, horaEm, relogioAoVivo, aviaoDe } from './cartao.js?v=1.4.1';
-import { criarGlobo } from './globo.js?v=1.4.1';
-import { ligarLogos } from './logos.js?v=1.4.1';
+import { CONFIG } from './config.js?v=1.5.0';
+import { esc, icon, diaSemana, dataCurta, duracao } from './ui.js?v=1.5.0';
+import { carregarAeroportos, enriquecer, paraGlobo } from './dados.js?v=1.5.0';
+import { cartaoTrecho, horaEm, relogioAoVivo, aviaoDe } from './cartao.js?v=1.5.0';
+import { criarGlobo } from './globo.js?v=1.5.0';
+import { ligarLogos } from './logos.js?v=1.5.0';
 
 const view = document.getElementById('view');
 const token = new URLSearchParams(location.hash.slice(1)).get('t') || '';
