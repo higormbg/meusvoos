@@ -2,20 +2,20 @@
 // Cada tela devolve { html, depois(raiz) }: o HTML é montado de uma vez e "depois" liga o que
 // precisa de JavaScript (globo, larguras das barras, campos com sugestão).
 
-import { CONFIG } from './config.js?v=1.6.0';
-import { api } from './api.js?v=1.6.0';
-import { esc, icon, dataCurta, diaSemana, duracao, num, toast } from './ui.js?v=1.6.0';
+import { CONFIG } from './config.js?v=1.6.1';
+import { api } from './api.js?v=1.6.1';
+import { esc, icon, dataCurta, diaSemana, duracao, num, toast } from './ui.js?v=1.6.1';
 import {
   aero, buscarAeroportos, enriquecer, ordenarPorData, viagens, diasAte, estatisticas, paraGlobo, partesVoo,
   nomeAeronave, nomePais, STATUS, utcDe, dicaVoo, conexao, cidadeCasa, agruparViagens, ordenarTrechos,
   fusoTxt, difFuso, continente, offsetMin, pessoasDe, quemTxt, viajantes, CIAS,
-} from './dados.js?v=1.6.0';
-import { criarGlobo } from './globo.js?v=1.6.0';
-import { logoCia } from './logos.js?v=1.6.0';
-import { abrirMapa, MODOS_MAPA } from './mapa.js?v=1.6.0';
-import { pill, badge, horaEm, difTxt, cartaoTrecho, relogioAoVivo, aviaoDe } from './cartao.js?v=1.6.0';
-import { estadias, ligarClima } from './clima.js?v=1.6.0';
-import { silhueta, statsAeronaves, paisMatricula } from './aeronaves.js?v=1.6.0';
+} from './dados.js?v=1.6.1';
+import { criarGlobo } from './globo.js?v=1.6.1';
+import { logoCia } from './logos.js?v=1.6.1';
+import { abrirMapa, MODOS_MAPA } from './mapa.js?v=1.6.1';
+import { pill, badge, horaEm, difTxt, cartaoTrecho, relogioAoVivo, aviaoDe } from './cartao.js?v=1.6.1';
+import { estadias, ligarClima } from './clima.js?v=1.6.1';
+import { silhueta, statsAeronaves, paisMatricula } from './aeronaves.js?v=1.6.1';
 
 /** As estatísticas agrupam pela companhia (nome); o logo precisa do código IATA. */
 const logoNome = (nome, tam = 'peq') => logoCia(Object.keys(CIAS).find((c) => CIAS[c] === nome) || nome, tam);
@@ -1064,7 +1064,7 @@ export async function telaMais() {
         <div class="painel"><div class="barra"><span class="barra-nome">${num(uso.unidades || 0)} de ${num(uso.limite || 0)} ${esc(uso.rotulo || 'unidades')}</span><span class="barra-trilho"><span class="barra-cheia" data-w="${pct}"></span></span></div></div>
         <p class="fine muted">Plano grátis${uso.fornecedor && uso.fornecedor !== 'demo' ? ` (${esc(uso.fornecedor)})` : ''}, sem cartão. ${uso.fornecedor === 'aerodatabox' ? 'O app espaça as consultas: semanal quando falta muito, de hora em hora no dia do voo.' : 'A API acompanha o voo a partir da véspera, de hora em hora perto da partida. Cancelamentos com antecedência chegam pelos e-mails da companhia.'} O app para sozinho antes do limite.</p>
       </section>
-      <section class="bloco"><h2>Sobre</h2><p class="muted">${esc(CONFIG.APP_NAME)} v${esc(CONFIG.VERSION)}${CONFIG.BUILD ? ` · ${esc(CONFIG.BUILD)}` : ''} · ${api.mode === 'demo' ? 'demonstração com voos fictícios' : 'dados na planilha privada do Google'}</p>
+      <section class="bloco"><h2>Sobre</h2><p class="muted">${esc(CONFIG.APP_NAME)} v${esc(CONFIG.VERSION)}${CONFIG.BUILD ? ` · ${esc(CONFIG.BUILD)}` : ''} · Desenvolvido por: ${esc(CONFIG.AUTHOR)}</p><p class="muted">${api.mode === 'demo' ? 'Demonstração com voos fictícios' : 'Dados na planilha privada do Google'}</p>
         <p class="fine muted">Imagens da Terra no globo: NASA (Blue Marble e Black Marble). Mapa grande: MapLibre GL; satélite Sentinel-2 cloudless por EOX IT Services (dados Copernicus modificados); ruas e nomes por OpenFreeMap, OpenMapTiles e OpenStreetMap. Logos das companhias: Google, Kiwi.com e Aviasales (as marcas são das próprias companhias). O mapa e os logos baixam só imagens; nenhum dado dos voos é enviado.</p></section>
       <button class="btn" data-action="sair">${icon('out')} Sair</button>`,
     depois(raiz) { raiz.querySelectorAll('[data-w]').forEach((el) => { el.style.width = `${Math.max(2, Number(el.dataset.w))}%`; }); },

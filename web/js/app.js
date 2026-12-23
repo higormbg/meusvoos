@@ -1,13 +1,13 @@
 // Casco do app: login, roteador e eventos. As telas ficam em telas.js.
 
-import { CONFIG } from './config.js?v=1.6.0';
-import { api, urlAcomp } from './api.js?v=1.6.0';
-import { esc, icon, toast } from './ui.js?v=1.6.0';
-import { carregarAeroportos } from './dados.js?v=1.6.0';
-import { ligarLogos } from './logos.js?v=1.6.0';
+import { CONFIG } from './config.js?v=1.6.1';
+import { api, urlAcomp } from './api.js?v=1.6.1';
+import { esc, icon, toast } from './ui.js?v=1.6.1';
+import { carregarAeroportos } from './dados.js?v=1.6.1';
+import { ligarLogos } from './logos.js?v=1.6.1';
 import {
   telaProximos, telaHistorico, telaPassaporte, telaVoo, telaForm, telaMais, telaLista, telaRetro, telaMapa, telaAeronaves, icsDaViagem, limparTela, dicaAero, buscarVooNoForm, ligarPush, desligarPush, preencherDoHistorico, dicaNoVoo, aoMudarVoo, ajustarHorarios,
-} from './telas.js?v=1.6.0';
+} from './telas.js?v=1.6.1';
 
 // Não abre dentro de moldura de outro site (proteção contra clickjacking; o GitHub Pages não
 // permite o cabeçalho frame-ancestors).
@@ -104,7 +104,7 @@ function telaLogin() {
     ${CONFIG.MODE === 'demo'
     ? '<button class="btn btn-pri" data-action="entrar-demo">Ver a demonstração</button><p class="fine muted">Demonstração com voos fictícios.</p>'
     : `<div id="gsi"></div><p class="fine muted">${icon('lock', 'ico ico-sm')} Acesso restrito a usuários autorizados.</p>`}
-    <p class="fine muted">v${esc(CONFIG.VERSION)} · ${esc(CONFIG.AUTHOR)}</p></div>`;
+    <p class="fine muted">v${esc(CONFIG.VERSION)} · Desenvolvido por: ${esc(CONFIG.AUTHOR)}</p></div>`;
   if (CONFIG.MODE === 'live') iniciarGoogle();
 }
 
