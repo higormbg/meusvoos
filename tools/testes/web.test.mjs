@@ -264,3 +264,12 @@ test('Aparência: escolha salva vale antes da página abrir; automático segue o
   window.mvTema.trocar('auto');
   assert.equal(attr['data-theme'], undefined); assert.equal(guarda.mv_tema, undefined); assert.notEqual(metas[0].content, metas[1].content);
 });
+
+test('Sobre: o deploy carimba data e número do ajuste, e a versão publicada sai do sw.js', () => {
+  const cfg = readFileSync(new URL('js/config.js', raiz), 'utf8');
+  const yml = readFileSync(new URL('../.github/workflows/pages.yml', raiz), 'utf8');
+  assert.match(cfg, /BUILD: '',/); assert.match(cfg, /AJUSTE: '',/);
+  assert.match(yml, /AJUSTE=\$\(git rev-list --count HEAD\)/); assert.match(yml, /fetch-depth: 0/);
+  const v = /VERSION = 'mv-([\d.]+)'/.exec(readFileSync(new URL('sw.js', raiz), 'utf8'))[1];
+  assert.equal(v, /VERSION: '([\d.]+)'/.exec(cfg)[1]);
+});

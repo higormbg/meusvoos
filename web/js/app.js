@@ -1,13 +1,13 @@
 // Casco do app: login, roteador e eventos. As telas ficam em telas.js.
 
-import { CONFIG } from './config.js?v=1.6.1';
-import { api, urlAcomp } from './api.js?v=1.6.1';
-import { esc, icon, toast } from './ui.js?v=1.6.1';
-import { carregarAeroportos } from './dados.js?v=1.6.1';
-import { ligarLogos } from './logos.js?v=1.6.1';
+import { CONFIG } from './config.js?v=1.7.0';
+import { api, urlAcomp, versaoPublicada } from './api.js?v=1.7.0';
+import { esc, icon, toast } from './ui.js?v=1.7.0';
+import { carregarAeroportos } from './dados.js?v=1.7.0';
+import { ligarLogos } from './logos.js?v=1.7.0';
 import {
-  telaProximos, telaHistorico, telaPassaporte, telaVoo, telaForm, telaMais, telaLista, telaRetro, telaMapa, telaAeronaves, icsDaViagem, limparTela, dicaAero, buscarVooNoForm, ligarPush, desligarPush, preencherDoHistorico, dicaNoVoo, aoMudarVoo, ajustarHorarios,
-} from './telas.js?v=1.6.1';
+  telaProximos, telaHistorico, telaPassaporte, telaVoo, telaForm, telaMais, conferidoTxt, telaLista, telaRetro, telaMapa, telaAeronaves, icsDaViagem, limparTela, dicaAero, buscarVooNoForm, ligarPush, desligarPush, preencherDoHistorico, dicaNoVoo, aoMudarVoo, ajustarHorarios,
+} from './telas.js?v=1.7.0';
 
 // Não abre dentro de moldura de outro site (proteção contra clickjacking; o GitHub Pages não
 // permite o cabeçalho frame-ancestors).
@@ -142,6 +142,24 @@ async function enviarAcomp(url, titulo) {
 
 const ACOES = {
   'entrar-demo': async () => { await api.loginDemo(); render(); },
+  'versao-nova': async (el) => {
+    el.disabled = true;
+    const v = await versaoPublicada();
+    const reg = 'serviceWorker' in navigator ? await navigator.serviceWorker.getRegistration().catch(() => null) : null;
+    if (!v) toast('Não deu para conferir agora. Confira a internet.');
+    else if (v === CONFIG.VERSION) toast(`Você já está na versão mais nova (${v}).`);
+    else {
+      // O service worker baixa a versão nova e, quando assume, o app recarrega sozinho.
+      toast(`Baixando a versão ${v}…`);
+      if (reg) await reg.update().catch(() => {}); else location.reload();
+    }
+    el.disabled = false;
+  },
+  'atualizar-dados': async (el) => {
+    el.disabled = true;
+    try { await api.listar({ forcar: true }); toast('Dados atualizados.'); await render(); } catch (e) { toast(e.message || 'Não deu para atualizar agora.'); }
+    el.disabled = false;
+  },
   recarregar: async () => { await api.listar({ forcar: true }).catch(() => {}); render(); },
   rolar: (el) => { const a = document.getElementById(el.dataset.alvo); if (a) a.scrollIntoView({ behavior: 'smooth', block: 'start' }); },
   voltar: (el, ev) => { if (history.length > 1) { ev.preventDefault(); history.back(); } },
@@ -280,6 +298,8 @@ document.addEventListener('keydown', (ev) => {
 window.addEventListener('hashchange', () => { if (rota().nome !== 'historico') buscaAtual = ''; render(); window.scrollTo(0, 0); });
 ligarLogos();
 api.onChange((t) => { if (t === 'data' || t === 'auth') render(); });
+
+window.addEventListener('mv-conferido', () => { const el = document.querySelector('[data-conferido]'); if (el) el.textContent = conferidoTxt(); });
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
   // Versão nova publicada: o service worker novo assume e o app recarrega sozinho, a não ser

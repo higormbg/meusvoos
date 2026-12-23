@@ -3,7 +3,7 @@
 // sessão assinada, mesmo esquema do Minhas Despesas). O app guarda a última lista no aparelho
 // (só com sessão válida) para abrir rápido; quem decide acesso é sempre a API.
 
-import { CONFIG } from './config.js?v=1.6.1';
+import { CONFIG } from './config.js?v=1.7.0';
 
 const SESSION_KEY = 'mv_session';
 const CACHE_KEY = 'mv_cache';
@@ -71,6 +71,22 @@ function idNovo() {
 /** Endereço da página pública de acompanhamento (o token vai depois do #: não chega ao GitHub). */
 export const urlAcomp = (token) => `${new URL('acompanhar.html', location.href).href.split('#')[0]}#t=${encodeURIComponent(token)}`;
 
+// Última vez que os dados vieram da API (mesmo sem nada novo). Mostrado em Mais › Sobre.
+const CONFERIDO_KEY = 'mv_conferido';
+function marcarConferido() {
+  gravar(CONFERIDO_KEY, new Date().toISOString());
+  window.dispatchEvent(new Event('mv-conferido'));
+}
+export const conferidoEm = () => ler(CONFERIDO_KEY) || '';
+
+/** Versão que está publicada no site agora (lida do sw.js, sem passar pelo cache). '' se não deu. */
+export async function versaoPublicada() {
+  try {
+    const r = await fetch('sw.js', { cache: 'no-store' });
+    return (/VERSION = 'mv-([\d.]+)'/.exec(r.ok ? await r.text() : '') || [])[1] || '';
+  } catch { return ''; }
+}
+
 /** Resumo curto do aparelho ("iPhone · Safari"), sem identificar a pessoa. */
 export function aparelho(ua = navigator.userAgent, instalado = globalThis.matchMedia?.('(display-mode: standalone)')?.matches) {
   const so = /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Android/.test(ua) ? 'Android'
@@ -104,7 +120,7 @@ export const api = {
     if (DEMO) {
       if (!demo) {
         // Os voos fictícios só são baixados na demonstração.
-        const { vooDemo, avisosDemo } = await import('./demo.js?v=1.6.1');
+        const { vooDemo, avisosDemo } = await import('./demo.js?v=1.7.0');
         demo = { voos: vooDemo(), avisos: avisosDemo(), uso: { unidades: 12, limite: 95, rotulo: 'consultas', fornecedor: 'demo' } };
       }
       return demo;
@@ -122,12 +138,14 @@ export const api = {
     }
     dados = await request('voos.listar');
     gravar(CACHE_KEY, JSON.stringify(dados));
+    marcarConferido();
     return dados;
   },
   atualizarEmSegundoPlano() {
     request('voos.listar').then((d) => {
       const mudou = JSON.stringify(d) !== JSON.stringify(dados);
       dados = d; gravar(CACHE_KEY, JSON.stringify(d));
+      marcarConferido();
       if (mudou) emitir('data');
     }).catch(() => emitir('offline'));
   },

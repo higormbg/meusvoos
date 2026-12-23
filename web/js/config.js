@@ -5,10 +5,12 @@
 export const CONFIG = Object.freeze({
   APP_NAME: 'Meus Voos',
   // A cada publicação: suba VERSION aqui e em sw.js.
-  VERSION: '1.6.1',
+  VERSION: '1.7.0',
   RELEASE_DATE: '2026-12-20',
   // Data e hora da publicação (horário de Brasília). O deploy preenche sozinho.
   BUILD: '',
+  // Número do ajuste: quantas mudanças o projeto já teve (commits). O deploy preenche sozinho.
+  AJUSTE: '',
   AUTHOR: 'Higor Gomes',
 
   // 'demo' usa voos fictícios (js/demo.js), sem login.

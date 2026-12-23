@@ -36,11 +36,14 @@ jobs:
         run: node --test tools/testes/*.test.mjs
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
       # Grava no app a data e hora do commit publicado (horário de Brasília), mostrada em Mais › Sobre.
-      - name: Carimbar data e hora da versão
+      - name: Carimbar data, hora e número do ajuste
         run: |
           BUILD=$(TZ=America/Sao_Paulo date -d "@$(git log -1 --format=%ct)" '+%d/%m/%Y %H:%M')
           sed -i "s|BUILD: ''|BUILD: '${BUILD}'|" web/js/config.js
           grep -q "BUILD: '${BUILD}'" web/js/config.js
+          AJUSTE=$(git rev-list --count HEAD)
+          sed -i "s|AJUSTE: ''|AJUSTE: '${AJUSTE}'|" web/js/config.js
+          grep -q "AJUSTE: '${AJUSTE}'" web/js/config.js
       # Código do Apps Script num arquivo só, para colar no editor (instalação manual).
       - name: Juntar o código do Apps Script
         run: |

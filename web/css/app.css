@@ -496,6 +496,17 @@ body.publica .trecho { cursor: default; }
 .segmento-op { flex: 1; min-height: var(--tap); padding: 0 var(--s2); border: 0; border-radius: var(--r-sm); background: transparent; color: var(--muted); font-size: var(--t-subhead); font-weight: 650; cursor: pointer; }
 .segmento-op[aria-checked=true] { background: var(--accent); color: var(--accent-ink); }
 
+/* ---------- Sobre (Mais) ---------- */
+.sobre-txt { margin: 0 0 var(--s2); }
+.sobre { margin: 0; }
+.sobre-linha { display: flex; justify-content: space-between; align-items: baseline; gap: var(--s3); padding: 7px 0; font-size: var(--t-subhead); }
+.sobre-linha dt { color: var(--muted); white-space: nowrap; }
+.sobre-linha dd { margin: 0; text-align: right; font-weight: 600; }
+.sobre-linha dd .muted { font-weight: 400; }
+.creditos summary { min-height: var(--tap); display: flex; align-items: center; padding: 0 var(--s1); cursor: pointer; }
+.creditos p { margin: 0 var(--s1); }
+.pilha { display: grid; gap: var(--s3); }
+
 /* Mouse: resposta ao passar por cima (no toque, não gruda) */
 @media (hover: hover) {
   a.trecho:hover, a.recorde:hover, a.numero:hover, a.mini:hover, .retro-atalho:hover, .tag-viagem:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
