@@ -2,7 +2,7 @@
 // distância, duração, fusos, estatísticas do Passaporte e agrupamento de viagens.
 // Tudo roda no aparelho; a API só guarda e devolve os voos.
 
-import { hojeIso } from './ui.js?v=1.7.2';
+import { hojeIso } from './ui.js?v=1.7.3';
 
 let AEROS = null;
 let carregando = null;
@@ -517,6 +517,8 @@ export function agruparViagens(voos, casa = cidadeCasa(voos)) {
     let ultimaSaida = -1;
     for (let i = ok.length - 1; i >= 0; i--) if (ok[i].o.cidade === paradas[paradas.length - 1]) { ultimaSaida = i; break; }
     const parteOk = (i) => {
+      // Só a volta para casa está cadastrada (falta a ida): não é "Ida".
+      if (primeira < 0 && ok[ok.length - 1].d.cidade === casa && ok[0].o.cidade !== casa) return 'Volta';
       if (primeira < 0 || i <= primeira) return 'Ida';
       if (vg.fechada && ultimaSaida >= 0 && i >= ultimaSaida) return 'Volta';
       return 'Entre cidades';

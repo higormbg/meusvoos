@@ -286,3 +286,9 @@ test('Viagem: parada marcada como stopover nas notas não vira destino', async (
   const [sem] = agruparViagens(voos(''), 'Porto Alegre');
   assert.equal(sem.titulo, 'Cidade do Panamá e Nova York'); assert.equal(sem.parte.b, 'Entre cidades');
 });
+
+test('Viagem com só o trecho de volta cadastrado aparece como Volta', async () => {
+  const { agruparViagens } = await import(new URL('js/dados.js', raiz));
+  const [g] = agruparViagens([{ id: 'x', conta: true, data: '2030-06-26', origem: 'GRU', destino: 'POA', o: { cidade: 'São Paulo', lat: 0, lon: 0 }, d: { cidade: 'Porto Alegre', lat: 0, lon: 0 }, depUtc: 1, arrUtc: 2 }], 'Porto Alegre');
+  assert.equal(g.titulo, 'São Paulo'); assert.equal(g.parte.x, 'Volta');
+});
