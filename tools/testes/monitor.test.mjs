@@ -675,6 +675,10 @@ test('segurança: alerta de conta sem acesso, tentativas repetidas, teto diário
   assert.match(enviados[1].body, /revogarSessoes/);
   for (let i = 0; i < 6; i++) post('x.y');
   assert.equal(enviados.length, 2, 'não repete o alerta');
+  // Nomes herdados do JavaScript não contam como ação (não passam pela porta sem login).
+  for (const action of ['constructor', 'toString', '__proto__']) {
+    assert.equal(JSON.parse(ctx.doPost({ postData: { contents: JSON.stringify({ action }) } }).texto).error, 'NOT_FOUND', action);
+  }
   // Sem sessão nenhuma não conta (é só o app sem login).
   assert.equal(post('').error, 'UNAUTHENTICATED');
 

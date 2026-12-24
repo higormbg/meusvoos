@@ -20,7 +20,8 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  CLASP: npx -y @google/clasp@2.4.2
+  # Versão e dependências travadas em tools/clasp/package-lock.json.
+  CLASP: ${{ github.workspace }}/tools/clasp/node_modules/.bin/clasp
 
 jobs:
   deploy:
@@ -57,6 +58,11 @@ jobs:
             api=$(echo "$changed" | grep -c '^api/' || true)
           fi
           [ -n "$API_ID" ] && [ "$api" != "0" ] && echo "api=true" >> "$GITHUB_OUTPUT" || true
+
+      # Instala antes de a credencial existir no disco, sem rodar scripts de pacotes.
+      - name: Instalar o clasp (dependências travadas)
+        if: steps.cfg.outputs.ok == 'true'
+        run: npm ci --prefix tools/clasp --ignore-scripts --no-audit --no-fund
 
       - name: Credenciais do clasp
         if: steps.cfg.outputs.ok == 'true'
