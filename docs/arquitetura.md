@@ -171,3 +171,4 @@ Cada rotina grava o resultado da última execução (`SYNC_<rotina>`) e, quando 
 
 - **Aviso de preço** (`Passagens.gs`): cada aviso guarda rota, datas e valor máximo em `PRECO_ALVOS`. O monitor confere cada um a cada 7 dias, entre 8h e 21h, no máximo um por hora, e gasta 1 busca da SerpApi por vez. Avisa quando o preço chega no limite e de novo só se cair mais 3%. O aviso some sozinho no dia da ida.
 - **O que pedir** (`js/direitos.js`): painel na tela do voo, só com o voo cancelado ou com 1 hora ou mais de atraso. As regras ficam no código, com fonte e data da conferência no topo do arquivo. **Rever em outubro de 2027**, quando passa a valer a reforma europeia (Regulamento 2026/2202).
+- **Quem vende** (`passagens.vendedores`): ao tocar num voo da busca, lista companhia e agências com o preço de cada uma. Gasta 1 busca na só ida e 2 na ida e volta (a primeira acha a volta mais barata). Fica 1 h em cache.

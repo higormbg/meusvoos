@@ -19,7 +19,7 @@ Custo zero: GitHub Pages, Google Apps Script e plano grátis (sem cartão) de um
 | Família acompanhando | Apps Script `GET ?acomp=<token>` + página `acompanhar.html` (`Acompanhar.gs`) | Link por viagem, sem login: número do voo, horários, situação, portão, esteira e o avião no mapa. Sem nomes nem localizador. Vence 2 dias depois da volta; dá para desativar. |
 | Backup | Apps Script, no monitor, uma vez por mês (`Backup.gs`) | Copia as abas Voos e Avisos para a planilha "Meus Voos — backup" no Drive do dono e guarda 12 cópias (um ano). Usa só a permissão de planilhas que o script já tem. |
 | API | Google Apps Script (`api/`) | Login Google, lista de acesso, lê e grava a planilha. |
-| Passagens | SerpApi, plano grátis (`Passagens.gs`) | Busca por rota e data, promoções saindo de Porto Alegre e aviso de preço, com preços do Google Flights. Busca quando alguém abre a tela e, sozinho, uma vez por semana para cada aviso de preço (até 5); teto de 240 por mês. Chave em `SERPAPI_KEY`. |
+| Passagens | SerpApi, plano grátis (`Passagens.gs`) | Busca por rota e data, quem vende cada voo e por quanto, promoções saindo de Porto Alegre e aviso de preço, com preços do Google Flights. Busca quando alguém abre a tela e, sozinho, uma vez por semana para cada aviso de preço (até 5); teto de 240 por mês. Chave em `SERPAPI_KEY`. |
 | Alertas de segurança | Apps Script (`Seguranca.gs`) | E-mail quando uma conta sem acesso tenta entrar, ou quando alguém insiste com sessão falsa ou endereço secreto errado. Os últimos aparecem em Mais › Segurança, com um botão de e-mail de teste. |
 | Dados | Google Sheets (privado) | Abas Voos, Avisos e Auditoria. |
 | Monitor | Apps Script, gatilho de hora em hora | Consulta a API de voos no ritmo certo e avisa quando muda algo. |

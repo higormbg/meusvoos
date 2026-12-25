@@ -95,13 +95,9 @@ function rotaValida_(params) {
   return f;
 }
 
-/** Passagens de uma rota e data, da mais barata para a mais cara (gasta 1 busca). */
-function buscarRota_(f) {
-  var q = { engine: 'google_flights', departure_id: f.de, arrival_id: f.para, outbound_date: f.ida, type: f.volta ? '1' : '2', sort_by: '2' };
-  if (f.volta) q.return_date = f.volta;
-  if (f.direto) q.stops = '1';
-  var j = serpapi_(q);
-  var l = (j.best_flights || []).concat(j.other_flights || []).map(function (x) {
+/** Voos de uma resposta do Google Flights, do mais barato para o mais caro. */
+function voosDaBusca_(j) {
+  return (j.best_flights || []).concat(j.other_flights || []).map(function (x) {
     var f = x.flights || [];
     if (!f.length) return null;
     var a = f[0].departure_airport || {}, b = f[f.length - 1].arrival_airport || {};
@@ -110,9 +106,22 @@ function buscarRota_(f) {
       cod: limpo_(f[0].flight_number, 10).split(' ')[0], voos: f.map(function (s) { return limpo_(s.flight_number, 10); }),
       de: iata3_(a.id), para: iata3_(b.id), sai: limpo_(a.time, 16), chega: limpo_(b.time, 16),
       duracao: Number(x.total_duration) || 0, conexoes: (x.layovers || []).map(function (c) { return iata3_(c.id); }).filter(String),
+      // Para "Quem vende": c = voo completo (já dá para ver os vendedores), i = só a ida (falta a volta).
+      tok: x.booking_token ? tokenOk_('c:' + x.booking_token) : x.departure_token ? tokenOk_('i:' + x.departure_token) : '',
     };
-  }).filter(function (x) { return x && x.preco; });
-  l.sort(function (a, b) { return a.preco - b.preco || a.duracao - b.duracao; });
+  }).filter(function (x) { return x && x.preco; }).sort(function (a, b) { return a.preco - b.preco || a.duracao - b.duracao; });
+}
+
+/** Código do voo no Google Flights: só letras, números e sinais de base64 (o Apps Script limita a URL a ~2 mil caracteres). */
+function tokenOk_(t) { t = str_(t); return /^[ci]:[A-Za-z0-9+\/=_-]{10,1600}$/.test(t) ? t : ''; }
+
+/** Passagens de uma rota e data, da mais barata para a mais cara (gasta 1 busca). */
+function buscarRota_(f) {
+  var q = { engine: 'google_flights', departure_id: f.de, arrival_id: f.para, outbound_date: f.ida, type: f.volta ? '1' : '2', sort_by: '2' };
+  if (f.volta) q.return_date = f.volta;
+  if (f.direto) q.stops = '1';
+  var j = serpapi_(q);
+  var l = voosDaBusca_(j);
   var pi = j.price_insights || {}, faixa = pi.typical_price_range || [];
   return {
     itens: l.slice(0, 12), link: linkGoogle_((j.search_metadata || {}).google_flights_url),
@@ -123,6 +132,41 @@ function buscarRota_(f) {
 function handlePassagensBuscar_(params) {
   var f = rotaValida_(params);
   return comCachePassagens_(['busca', f.de, f.para, f.ida, f.volta, f.direto].join(':'), 3600, function () { return buscarRota_(f); });
+}
+
+/**
+ * Quem vende um voo da busca e por quanto (companhia, Zupper, Decolar...). Gasta 1 busca na só ida e
+ * 2 na ida e volta: a primeira escolhe a volta mais barata para aquela ida, a segunda traz os vendedores.
+ */
+function handlePassagensVendedores_(params) {
+  var f = rotaValida_(params), tok = tokenOk_(params.tok);
+  if (!tok) throw apiError_('BAD_REQUEST', 'Faça a busca de novo e toque no voo.');
+  var chave = 'vend:' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, [f.de, f.para, f.ida, f.volta, f.direto, tok].join(':')));
+  return comCachePassagens_(chave, 3600, function () {
+    var pedir = function (campo, valor) {
+      var q = { engine: 'google_flights', departure_id: f.de, arrival_id: f.para, outbound_date: f.ida, type: f.volta ? '1' : '2' };
+      if (f.volta) q.return_date = f.volta;
+      if (campo === 'departure_token') { q.sort_by = '2'; if (f.direto) q.stops = '1'; }
+      q[campo] = valor;
+      return serpapi_(q);
+    };
+    var volta = null;
+    if (tok.charAt(0) === 'i') {
+      volta = voosDaBusca_(pedir('departure_token', tok.slice(2))).filter(function (x) { return x.tok.charAt(0) === 'c'; })[0];
+      if (!volta) return { itens: [], volta: null, link: '' };
+      tok = volta.tok;
+      delete volta.tok;
+    }
+    var j = pedir('booking_token', tok.slice(2)), vistos = {};
+    var l = (j.booking_options || []).map(function (o) {
+      var t = o.together || {}, a = o.departing || {}, b = o.returning || {};
+      if (preco_(t.price)) return { nome: limpo_(t.book_with, 60), preco: preco_(t.price), cia: t.airline === true, separado: false };
+      if (preco_(a.price) && preco_(b.price)) return { nome: limpo_(a.book_with, 40) + ' + ' + limpo_(b.book_with, 40), preco: preco_(a.price) + preco_(b.price), cia: a.airline === true && b.airline === true, separado: true };
+      return null;
+    }).filter(function (x) { return x && x.nome; }).sort(function (a, b) { return a.preco - b.preco; })
+      .filter(function (x) { var k = '_' + x.nome; if (vistos[k]) return false; vistos[k] = true; return true; });
+    return { itens: l.slice(0, 10), volta: volta, link: linkGoogle_((j.search_metadata || {}).google_flights_url) };
+  });
 }
 
 // ---------- Aviso de preço ----------

@@ -339,3 +339,13 @@ test('Voo com atraso longo não vira realizado nem aparece no ar antes de sair',
   assert.equal(as(3).passou, false); assert.equal(as(3).voandoPrevisto, false); assert.equal(as(3).status, 'atrasado');
   assert.equal(as(8).passou, true);
 });
+
+test('Quem vende: lista com companhia marcada, volta escolhida e nomes escapados', async () => {
+  const { vendedoresHtml, resultadoHtml } = await import(new URL('js/passagens.js', raiz));
+  const h = vendedoresHtml({ itens: [{ nome: '<b>Zupper', preco: 640 }, { nome: 'GOL', preco: 668, cia: true }], volta: { sai: '2030-05-05 18:00', chega: '2030-05-05 19:40', conexoes: [], cias: ['GOL'] }, link: 'javascript:alert(1)', restam: 200 });
+  assert.match(h, /&lt;b&gt;Zupper/); assert.match(h, /GOL.*companhia aérea/); assert.match(h, /18:00 → 19:40, direto/); assert.ok(!h.includes('javascript:'));
+  assert.match(vendedoresHtml({ itens: [] }), /não mostrou/);
+  const x = { preco: 1, cias: ['GOL'], cod: 'G3', de: 'POA', para: 'GRU', sai: '2030-05-01 06:10', chega: '2030-05-01 07:50', duracao: 100, conexoes: [] };
+  const l = resultadoHtml({ itens: [{ ...x, tok: 'i:abc' }, x] }, {});
+  assert.equal(l.split('data-action="quem-vende"').length, 2, 'sem código, o cartão não vira botão');
+});

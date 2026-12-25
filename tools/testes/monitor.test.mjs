@@ -849,3 +849,37 @@ test('monitor não fecha voo com atraso longo antes de ele sair', () => {
   assert.equal((ctx.chegadaPrevistaMs_(v) - ctx.chegadaMs_(v)) / 6e4, 330);
   assert.equal(ctx.chegadaPrevistaMs_({ ...v, api_partida: '' }), ctx.chegadaMs_(v));
 });
+
+test('quem vende: ida e volta escolhe a volta mais barata e lista os vendedores do menor para o maior', () => {
+  const seg = (o, d, a, b) => [{ departure_airport: { id: o, time: a }, arrival_airport: { id: d, time: b }, airline: 'GOL', flight_number: 'G3 3' }];
+  const TI = 'aWRhLWRvLXZvbw==', TV = 'dm9sdGEtYmFyYXRh';
+  const ida = { best_flights: [{ price: 640, total_duration: 100, departure_token: TI, flights: seg('POA', 'GRU', '2030-05-01 06:10', '2030-05-01 07:50') }, { price: 700, total_duration: 90, departure_token: 'x"><script>alert(1)</script>', flights: seg('POA', 'GRU', '2030-05-01 09:10', '2030-05-01 10:50') }] };
+  const voltas = { other_flights: [{ price: 720, booking_token: 'b3V0cmEtdm9sdGE=', flights: seg('GRU', 'POA', '2030-05-05 08:00', '2030-05-05 09:40') }, { price: 640, booking_token: TV, flights: seg('GRU', 'POA', '2030-05-05 18:00', '2030-05-05 19:40') }] };
+  const opcoes = { search_metadata: { google_flights_url: 'https://www.google.com/travel/flights/booking?tfs=1' }, booking_options: [
+    { together: { book_with: 'GOL', airline: true, price: 668 } }, { together: { book_with: 'Zupper', price: 640 } }, { together: { book_with: 'GOL', airline: true, price: 900, option_title: 'Max' } },
+    { separate_tickets: true, departing: { book_with: 'A', price: 300 }, returning: { book_with: 'B', price: 350 } }, { together: { book_with: 'Sem preço' } }] };
+  const { ctx, props } = ambiente([ida, voltas, opcoes].map((body) => ({ code: 200, body })));
+  const mem = new Map(), urls = [], fetch = ctx.UrlFetchApp.fetch;
+  ctx.CacheService.getScriptCache = () => ({ get: (k) => mem.get(k) ?? null, put: (k, v) => { assert.ok(k.length <= 250); mem.set(k, v); } });
+  ctx.UrlFetchApp.fetch = (u) => { urls.push(u); return fetch(u); };
+  props.SERPAPI_KEY = 'segredo123';
+  const f = { de: 'POA', para: 'GRU', ida: '2030-05-01', volta: '2030-05-05' };
+  const b = ctx.handlePassagensBuscar_(f);
+  assert.equal(b.itens[0].tok, 'i:' + TI); assert.equal(b.itens[1].tok, '', 'código estranho é descartado');
+  const r = ctx.handlePassagensVendedores_({ ...f, tok: b.itens[0].tok });
+  assert.equal(r.itens.map((x) => `${x.nome} ${x.preco}`).join(', '), 'Zupper 640, A + B 650, GOL 668');
+  assert.equal(r.itens[2].cia, true); assert.equal(r.volta.sai, '2030-05-05 18:00'); assert.equal(r.volta.tok, undefined);
+  assert.equal(r.restam, 237); assert.match(r.link, /booking/);
+  assert.ok(urls[1].includes('departure_token=' + encodeURIComponent(TI)) && !urls[1].includes('booking_token'));
+  assert.ok(urls[2].includes('booking_token=' + TV) && !urls[2].includes('departure_token'));
+  ctx.handlePassagensVendedores_({ ...f, tok: b.itens[0].tok });
+  assert.equal(urls.length, 3, 'segunda vez vem do cache');
+  assert.throws(() => ctx.handlePassagensVendedores_({ ...f, tok: 'i:a&api_key=outra' }), /busca de novo/);
+});
+
+test('quem vende: só ida gasta uma busca', () => {
+  const { ctx, props } = ambiente([{ code: 200, body: { booking_options: [{ together: { book_with: 'Zupper', price: 300 } }] } }]);
+  props.SERPAPI_KEY = 'x';
+  const r = ctx.handlePassagensVendedores_({ de: 'POA', para: 'GRU', ida: '2030-05-01', volta: '', tok: 'c:dm9vLXNvLWlkYQ==' });
+  assert.equal(r.itens[0].nome, 'Zupper'); assert.equal(r.volta, null); assert.equal(r.restam, 239);
+});

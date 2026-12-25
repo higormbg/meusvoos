@@ -2,7 +2,7 @@
 // Nunca guarda respostas da API.
 
 // Mantenha igual a CONFIG.VERSION (js/config.js). Mudar este valor publica uma versão nova.
-const VERSION = 'mv-1.9.0';
+const VERSION = 'mv-1.10.0';
 // Sessão do aparelho (o app grava aqui) para buscar o texto do aviso quando chega um push.
 const SESSAO = 'mv-sessao';
 // Arquivos grandes que mudam pouco (biblioteca do mapa e imagens da Terra): ficam guardados entre

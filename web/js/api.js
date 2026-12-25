@@ -3,7 +3,7 @@
 // sessão assinada, mesmo esquema do Minhas Despesas). O app guarda a última lista no aparelho
 // (só com sessão válida) para abrir rápido; quem decide acesso é sempre a API.
 
-import { CONFIG } from './config.js?v=1.9.0';
+import { CONFIG } from './config.js?v=1.10.0';
 
 const SESSION_KEY = 'mv_session';
 const CACHE_KEY = 'mv_cache';
@@ -120,7 +120,7 @@ export const api = {
     if (DEMO) {
       if (!demo) {
         // Os voos fictícios só são baixados na demonstração.
-        const { vooDemo, avisosDemo, precosDemo } = await import('./demo.js?v=1.9.0');
+        const { vooDemo, avisosDemo, precosDemo } = await import('./demo.js?v=1.10.0');
         demo = { voos: vooDemo(), avisos: avisosDemo(), precos: precosDemo(), uso: { unidades: 12, limite: 95, rotulo: 'consultas', fornecedor: 'demo' } };
       }
       return demo;
@@ -180,13 +180,18 @@ export const api = {
   },
   /** Promoções saindo de Porto Alegre ('fds' | 'semana' | 'quinzena'). */
   async promocoes(tipo) {
-    if (DEMO) return (await import('./demo.js?v=1.9.0')).promosDemo(tipo);
+    if (DEMO) return (await import('./demo.js?v=1.10.0')).promosDemo(tipo);
     return request('passagens.promos', { tipo }, 60000);
   },
   /** Passagens de uma rota e data: { de, para, ida, volta, direto }. */
   async passagens(f) {
-    if (DEMO) return (await import('./demo.js?v=1.9.0')).passagensDemo(f);
+    if (DEMO) return (await import('./demo.js?v=1.10.0')).passagensDemo(f);
     return request('passagens.buscar', f, 60000);
+  },
+  /** Quem vende um voo da busca: os campos da busca + tok (vem em cada resultado). */
+  async vendedores(f) {
+    if (DEMO) return (await import('./demo.js?v=1.10.0')).vendedoresDemo(f);
+    return request('passagens.vendedores', f, 90000);
   },
   /** Avisos de preço: cria ({ de, para, ida, volta, direto, max, atual }) ou apaga ({ id }). Devolve a lista. */
   async precos(acao, params) {

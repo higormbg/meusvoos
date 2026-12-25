@@ -517,6 +517,12 @@ body.publica .trecho { cursor: default; }
 .nivel-baixo b { color: var(--ok); }
 .nivel-alto b { color: var(--warn); }
 #form-preco { margin-top: var(--s3); }
+.oferta-btn { width: 100%; font: inherit; text-align: left; cursor: pointer; }
+.quem-vende { font-size: var(--t-footnote); font-weight: 600; color: var(--accent); }
+.vendedores { margin: 0 0 var(--s3); padding: var(--s1) 14px var(--s3); border-left: 2px solid var(--accent); }
+.vendedores ul { list-style: none; margin: 0 0 var(--s3); padding: 0; }
+.vendedores li { display: flex; justify-content: space-between; align-items: baseline; gap: var(--s3); padding: 10px 0; border-bottom: 1px solid var(--border); }
+.vendedores li b { white-space: nowrap; }
 .btn-ico { display: grid; place-items: center; width: var(--tap); height: var(--tap); margin-right: -8px; border: 0; background: none; color: var(--muted); cursor: pointer; }
 .direitos { list-style: none; margin: 0 0 var(--s3); padding: 0; display: grid; gap: var(--s3); }
 .direitos li { display: flex; gap: var(--s2); align-items: flex-start; }

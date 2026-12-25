@@ -46,6 +46,15 @@ export function promosDemo(tipo) {
 }
 
 export function passagensDemo(f) {
-  const x = (sai, chega, preco, cia, cod, min, conexoes = []) => ({ preco, cias: [cia], cod, voos: [], de: f.de, para: f.para, sai: `${f.ida} ${sai}`, chega: `${f.ida} ${chega}`, duracao: min, conexoes });
+  const x = (sai, chega, preco, cia, cod, min, conexoes = []) => ({ preco, cias: [cia], cod, voos: [], de: f.de, para: f.para, sai: `${f.ida} ${sai}`, chega: `${f.ida} ${chega}`, duracao: min, conexoes, tok: `i:demo${preco}` });
   return { itens: [x('06:10', '07:50', 398, 'GOL', 'G3', 100), x('09:00', '10:35', 455, 'LATAM', 'LA', 95), x('12:20', '17:05', 520, 'Azul', 'AD', 285, ['VCP'])], nivel: 'baixo', faixa: [450, 820], link: 'https://www.google.com/travel/flights', quando: new Date().toISOString(), restam: 237 };
+}
+
+export function vendedoresDemo(f) {
+  const p = Number(f.tok.replace(/\D/g, '')) || 400;
+  return {
+    itens: [{ nome: 'Agência Exemplo', preco: p, cia: false }, { nome: 'Companhia Exemplo', preco: p + 38, cia: true }, { nome: 'Outra Agência', preco: p + 61, cia: false }],
+    volta: f.volta ? { de: f.para, para: f.de, sai: `${f.volta} 18:20`, chega: `${f.volta} 20:05`, cias: ['GOL'], conexoes: [] } : null,
+    link: 'https://www.google.com/travel/flights', restam: 235,
+  };
 }

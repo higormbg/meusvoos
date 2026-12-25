@@ -45,6 +45,7 @@ function handlers_() {
     'seguranca.teste': handleSegurancaTeste_,
     'passagens.promos': handlePassagensPromos_,
     'passagens.buscar': handlePassagensBuscar_,
+    'passagens.vendedores': handlePassagensVendedores_,
     'preco.salvar': handlePrecoSalvar_,
     'preco.excluir': handlePrecoExcluir_,
   };

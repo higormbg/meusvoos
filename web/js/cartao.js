@@ -1,8 +1,8 @@
 // Cartão de um trecho de voo (Próximos, Voo e a página pública de acompanhamento).
 
-import { esc, icon, dataCurta, diaSemana, duracao, num } from './ui.js?v=1.9.0';
-import { STATUS, difFuso, progressoVoo, posicaoEstimada } from './dados.js?v=1.9.0';
-import { logoCia } from './logos.js?v=1.9.0';
+import { esc, icon, dataCurta, diaSemana, duracao, num } from './ui.js?v=1.10.0';
+import { STATUS, difFuso, progressoVoo, posicaoEstimada } from './dados.js?v=1.10.0';
+import { logoCia } from './logos.js?v=1.10.0';
 
 export const pill = (status) => {
   const s = STATUS[status] || STATUS.programado;

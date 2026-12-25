@@ -1,13 +1,13 @@
 // Passagens: busca por rota e data, aviso de preço e promoções saindo de Porto Alegre (preços do Google Flights).
 
-import { api } from './api.js?v=1.9.0';
-import { esc, icon, dataCurta, diaSemana, duracao, num, hojeIso } from './ui.js?v=1.9.0';
-import { aero } from './dados.js?v=1.9.0';
-import { logoCia } from './logos.js?v=1.9.0';
+import { api } from './api.js?v=1.10.0';
+import { esc, icon, dataCurta, diaSemana, duracao, num, hojeIso } from './ui.js?v=1.10.0';
+import { aero } from './dados.js?v=1.10.0';
+import { logoCia } from './logos.js?v=1.10.0';
 
 const PERIODOS = [['fds', '2 a 4 dias'], ['semana', '1 semana'], ['quinzena', '2 semanas']];
 // Fica na memória enquanto o app está aberto: trocar de tela não perde a busca nem gasta outra.
-const est = { form: { de: 'POA', para: '', ida: '', volta: '', direto: false }, busca: null, tipo: 'semana', onde: 'br', promos: {} };
+const est = { form: { de: 'POA', para: '', ida: '', volta: '', direto: false }, busca: null, vend: {}, tipo: 'semana', onde: 'br', promos: {} };
 
 const reais = (n) => `R$ ${num(n)}`;
 const paradasTxt = (n) => (n ? `${n} ${n > 1 ? 'paradas' : 'parada'}` : 'direto');
@@ -35,13 +35,44 @@ export function resultadoHtml(r, f) {
   if (!r.itens.length) return `<p class="muted">Nenhuma passagem ${f.direto ? 'direta ' : ''}nessa data. Tente outro dia${f.direto ? ' ou aceite conexão' : ''}.</p>`;
   const [a, b] = r.faixa || [];
   const nivel = { baixo: 'Preço bom', normal: 'Preço normal', alto: 'Preço alto' }[r.nivel];
+  const cartao = (x, i) => (x.tok ? [`<button type="button" class="oferta oferta-btn" data-action="quem-vende" data-i="${i}" aria-expanded="false" aria-controls="vend-${i}">`, `<span class="quem-vende">Quem vende</span></span></button><div id="vend-${i}" class="vendedores" hidden></div>`] : ['<div class="oferta">', '</span></div>']);
   const dif = (x) => { const n = Math.round((Date.parse(x.chega.slice(0, 10)) - Date.parse(x.sai.slice(0, 10))) / 864e5); return n > 0 ? ` +${n}` : ''; };
   return `${nivel ? `<p class="nivel nivel-${esc(r.nivel)}"><b>${nivel} para esta rota.</b>${a && b ? ` Costuma custar de ${reais(a)} a ${reais(b)}.` : ''}</p>` : ''}
-    <div class="ofertas">${r.itens.map((x) => `<div class="oferta">${logoCia(x.cod)}
+    <div class="ofertas">${r.itens.map((x, i) => `${cartao(x, i)[0]}${logoCia(x.cod)}
       <span class="oferta-txt"><b>${esc(x.sai.slice(11))} → ${esc(x.chega.slice(11))}${dif(x)}</b><span class="fine muted">${esc(x.de)} → ${esc(x.para)} · ${esc(duracao(x.duracao))} · ${x.conexoes.length ? `conexão em ${esc(x.conexoes.join(', '))}` : 'direto'}</span><span class="fine muted">${esc(x.cias.join(', '))}</span></span>
-      <span class="oferta-preco"><b>${reais(x.preco)}</b></span></div>`).join('')}</div>
+      <span class="oferta-preco"><b>${reais(x.preco)}</b>${cartao(x, i)[1]}`).join('')}</div>
     <p class="fine muted">${f.volta ? 'Preço por pessoa, ida e volta. O horário mostrado é o da ida.' : 'Preço por pessoa, só ida.'}</p>
     ${externo(r.link) ? `<a class="btn btn-sec" ${externo(r.link)}>${icon('ticket')} Ver e comprar no Google Flights</a>` : ''}`;
+}
+
+// ---------- Quem vende ----------
+
+export function vendedoresHtml(r) {
+  const v = r.volta;
+  if (!r.itens.length) return '<p class="fine muted">O Google Flights não mostrou os vendedores deste voo. Veja direto por lá, no botão abaixo.</p>';
+  return `${v ? `<p class="fine">Com a volta mais barata: ${esc(dataCurta(v.sai.slice(0, 10), false))}, ${esc(v.sai.slice(11))} → ${esc(v.chega.slice(11))}, ${v.conexoes.length ? `conexão em ${esc(v.conexoes.join(', '))}` : 'direto'}${v.cias.length ? ` (${esc(v.cias.join(', '))})` : ''}</p>` : ''}
+    <ul>${r.itens.map((x) => `<li><span>${esc(x.nome)}${x.cia ? ' <span class="fine muted">· companhia aérea</span>' : ''}${x.separado ? ' <span class="fine muted">· ida e volta em compras separadas</span>' : ''}</span><b>${reais(x.preco)}</b></li>`).join('')}</ul>
+    ${externo(r.link) ? `<a class="btn btn-sec" ${externo(r.link)}>${icon('ticket')} Escolher e comprar</a>` : ''}
+    <p class="fine muted">Só aparece quem é parceiro do Google. Confira bagagem e taxas antes de pagar.${r.restam >= 0 ? ` Restam ${num(r.restam)} buscas.` : ''}</p>`;
+}
+
+/** Abre ou fecha os vendedores de um voo. Só busca na primeira vez (1 busca na só ida, 2 na ida e volta). */
+export async function quemVende(raiz, el) {
+  const i = el.dataset.i, caixa = raiz.querySelector(`#vend-${i}`), abrir = caixa.hidden, busca = est.busca;
+  caixa.hidden = !abrir;
+  el.setAttribute('aria-expanded', String(abrir));
+  if (!abrir || caixa.dataset.buscando) return;
+  if (!est.vend[i]) {
+    caixa.dataset.buscando = '1';
+    caixa.innerHTML = carregando;
+    try {
+      const r = await api.vendedores({ ...est.form, tok: busca.itens[i].tok });
+      if (est.busca !== busca) return;
+      est.vend[i] = r;
+    } catch (e) { caixa.innerHTML = `<p class="erro">${esc(e.message)}</p>`; delete caixa.dataset.buscando; return; }
+    delete caixa.dataset.buscando;
+  }
+  caixa.innerHTML = vendedoresHtml(est.vend[i]);
 }
 
 // ---------- Aviso de preço ----------
@@ -134,6 +165,7 @@ async function buscar(raiz, form) {
   if (volta && volta < ida) return falha('A volta precisa ser depois da ida.');
   est.form = { de: o.iata, para: d.iata, ida, volta, direto: form.direto.checked };
   est.busca = null;
+  est.vend = {};
   botao.disabled = true;
   res.innerHTML = carregando;
   try {
