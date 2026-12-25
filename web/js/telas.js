@@ -2,20 +2,20 @@
 // Cada tela devolve { html, depois(raiz) }: o HTML é montado de uma vez e "depois" liga o que
 // precisa de JavaScript (globo, larguras das barras, campos com sugestão).
 
-import { CONFIG } from './config.js?v=1.7.3';
-import { api, conferidoEm, versaoPublicada } from './api.js?v=1.7.3';
-import { esc, icon, dataCurta, diaSemana, duracao, num, toast } from './ui.js?v=1.7.3';
+import { CONFIG } from './config.js?v=1.8.0';
+import { api, conferidoEm, versaoPublicada } from './api.js?v=1.8.0';
+import { esc, icon, dataCurta, diaSemana, duracao, num, toast } from './ui.js?v=1.8.0';
 import {
   aero, buscarAeroportos, enriquecer, ordenarPorData, viagens, diasAte, estatisticas, paraGlobo, partesVoo,
   nomeAeronave, nomePais, STATUS, utcDe, dicaVoo, conexao, cidadeCasa, agruparViagens, ordenarTrechos,
   fusoTxt, difFuso, continente, offsetMin, pessoasDe, quemTxt, viajantes, CIAS,
-} from './dados.js?v=1.7.3';
-import { criarGlobo } from './globo.js?v=1.7.3';
-import { logoCia } from './logos.js?v=1.7.3';
-import { abrirMapa, MODOS_MAPA } from './mapa.js?v=1.7.3';
-import { pill, badge, horaEm, difTxt, cartaoTrecho, relogioAoVivo, aviaoDe } from './cartao.js?v=1.7.3';
-import { estadias, ligarClima } from './clima.js?v=1.7.3';
-import { silhueta, statsAeronaves, paisMatricula } from './aeronaves.js?v=1.7.3';
+} from './dados.js?v=1.8.0';
+import { criarGlobo } from './globo.js?v=1.8.0';
+import { logoCia } from './logos.js?v=1.8.0';
+import { abrirMapa, MODOS_MAPA } from './mapa.js?v=1.8.0';
+import { pill, badge, horaEm, difTxt, cartaoTrecho, relogioAoVivo, aviaoDe } from './cartao.js?v=1.8.0';
+import { estadias, ligarClima } from './clima.js?v=1.8.0';
+import { silhueta, statsAeronaves, paisMatricula } from './aeronaves.js?v=1.8.0';
 
 /** As estatísticas agrupam pela companhia (nome); o logo precisa do código IATA. */
 const logoNome = (nome, tam = 'peq') => logoCia(Object.keys(CIAS).find((c) => CIAS[c] === nome) || nome, tam);
@@ -852,6 +852,7 @@ export async function aoMudarVoo(raiz) {
  * no mesmo dia ou no seguinte e calcula a duração real (ex.: GRU 17:50 → FCO 10:15 = 11h25, +1 dia).
  */
 export function ajustarHorarios(raiz) {
+  if (!raiz.querySelector('#form-voo')) return; // a tela Passagens usa os mesmos campos de aeroporto
   const f = lerForm(raiz);
   const o = aero(f.origem), dd = aero(f.destino), dica = raiz.querySelector('#d-fuso');
   if (!o || !dd || !dica) return;

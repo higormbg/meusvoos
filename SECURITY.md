@@ -22,6 +22,7 @@ Mesmo modelo do Minhas Despesas: o repositório é público e nenhuma decisão d
   - sessão adulterada ou login inválido 5 vezes em 10 minutos;
   - endereço secreto errado (agenda, relógio ou link da família) 20 vezes em 10 minutos.
   A contagem fica no `CacheService`; só o alerta grava (Auditoria e `SEG_LOG`, últimos 15) e há teto de 8 e-mails de segurança por dia, para não gastar a cota do Gmail dos avisos de voo. `SEGURANCA_ALERTAS=0` desliga os e-mails. A função `revogarSessoes` (no editor) derruba todas as sessões.
+- Busca de passagens (SerpApi): a chave fica só em `SERPAPI_KEY`, nas propriedades do script. Para fora vão só aeroportos e datas da busca, sem nome, e-mail ou reserva. Links de compra só abrem se forem de `www.google.com`.
 - Senha errada do Google nunca chega até o app: a senha é conferida pelo Google, que manda os próprios alertas de segurança. Por isso a verificação em duas etapas da conta Google é a proteção principal.
 - A chave da API de voos só é usada no servidor; o app nunca a vê.
 - Requisições acima de 64 KB ou fora do formato são recusadas antes de qualquer processamento.

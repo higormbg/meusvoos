@@ -19,6 +19,7 @@ Custo zero: GitHub Pages, Google Apps Script e plano grátis (sem cartão) de um
 | Família acompanhando | Apps Script `GET ?acomp=<token>` + página `acompanhar.html` (`Acompanhar.gs`) | Link por viagem, sem login: número do voo, horários, situação, portão, esteira e o avião no mapa. Sem nomes nem localizador. Vence 2 dias depois da volta; dá para desativar. |
 | Backup | Apps Script, no monitor, uma vez por mês (`Backup.gs`) | Copia as abas Voos e Avisos para a planilha "Meus Voos — backup" no Drive do dono e guarda 12 cópias (um ano). Usa só a permissão de planilhas que o script já tem. |
 | API | Google Apps Script (`api/`) | Login Google, lista de acesso, lê e grava a planilha. |
+| Passagens | SerpApi, plano grátis (`Passagens.gs`) | Busca por rota e data e promoções saindo de Porto Alegre, com preços do Google Flights. Só busca quando alguém abre a tela; teto de 240 por mês. Chave em `SERPAPI_KEY`. |
 | Alertas de segurança | Apps Script (`Seguranca.gs`) | E-mail quando uma conta sem acesso tenta entrar, ou quando alguém insiste com sessão falsa ou endereço secreto errado. Os últimos aparecem em Mais › Segurança, com um botão de e-mail de teste. |
 | Dados | Google Sheets (privado) | Abas Voos, Avisos e Auditoria. |
 | Monitor | Apps Script, gatilho de hora em hora | Consulta a API de voos no ritmo certo e avisa quando muda algo. |
@@ -62,6 +63,7 @@ web/                 PWA publicada no GitHub Pages
   js/logos.js        Logos das companhias com fontes de reserva
   js/clima.js        Clima no destino (Open-Meteo)
   js/aeronaves.js    Seus aviões: modelos, fabricantes, matrículas e silhuetas desenhadas em SVG
+  js/passagens.js    Busca de passagens e promoções
   js/cartao.js       Cartão do trecho (app e página pública)
   js/acompanhar.js   Página pública de acompanhamento (acompanhar.html)
   vendor/maplibre/   MapLibre GL JS 5.24.2, versão "csp" (licença BSD-3, LICENSE.txt)

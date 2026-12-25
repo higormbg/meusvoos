@@ -34,3 +34,14 @@ export function avisosDemo() {
     { quando: new Date(Date.now() - 26 * 3600e3).toISOString(), voo: 'LA 8001', tipo: 'horario', mensagem: 'Partida mudou de 09:50 para 10:20.', fonte: 'email' },
   ];
 }
+
+export function promosDemo(tipo) {
+  const dias = { fds: 2, semana: 7, quinzena: 14 }[tipo] || 7;
+  const o = (cidade, para, em, preco, normal, desconto, cia, cod, paradas) => ({ cidade, pais: '', para, preco, normal, desconto, ida: dataDaqui(em), volta: dataDaqui(em + dias), paradas, cia, cod, link: 'https://www.google.com/travel/flights' });
+  return { itens: [o('Rio de Janeiro', 'GIG', 60, 412, 780, 47, 'GOL', 'G3', 0), o('Santiago', 'SCL', 90, 1190, 1900, 37, 'LATAM', 'LA', 1), o('Buenos Aires', 'EZE', 75, 890, 1210, 26, 'Aerolíneas Argentinas', 'AR', 0)], quando: new Date().toISOString(), restam: 238 };
+}
+
+export function passagensDemo(f) {
+  const x = (sai, chega, preco, cia, cod, min, conexoes = []) => ({ preco, cias: [cia], cod, voos: [], de: f.de, para: f.para, sai: `${f.ida} ${sai}`, chega: `${f.ida} ${chega}`, duracao: min, conexoes });
+  return { itens: [x('06:10', '07:50', 398, 'GOL', 'G3', 100), x('09:00', '10:35', 455, 'LATAM', 'LA', 95), x('12:20', '17:05', 520, 'Azul', 'AD', 285, ['VCP'])], nivel: 'baixo', faixa: [450, 820], link: 'https://www.google.com/travel/flights', quando: new Date().toISOString(), restam: 237 };
+}

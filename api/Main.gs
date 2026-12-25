@@ -43,6 +43,8 @@ function handlers_() {
     'acomp.link': handleAcompLink_,
     'acomp.desligar': handleAcompDesligar_,
     'seguranca.teste': handleSegurancaTeste_,
+    'passagens.promos': handlePassagensPromos_,
+    'passagens.buscar': handlePassagensBuscar_,
   };
 }
 

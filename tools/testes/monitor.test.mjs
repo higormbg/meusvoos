@@ -775,3 +775,40 @@ test('consultar agora longe da viagem: responde com o horário de costume, sem a
   assert.match(ctx.handleVerificar_({ id: 'longe' }, 'a@b.com').resumo, /não achei o LA 9001/);
   assert.match(ctx.handleVerificar_({ id: 'perto' }, 'a@b.com').resumo, /continua operando, saindo às 14:10/);
 });
+
+test('passagens: promoções e busca pelo Google Flights, com cache, teto e sem vazar a chave', () => {
+  const promos = { deals: [
+    { name: 'Santiago', country: 'Chile', price: 1190, average_price: 1500, discount_percentage: 20, outbound_date: '2030-03-10', return_date: '2030-03-17', arrival_airport_code: 'SCL', stops: 1, airline: 'LATAM', airline_code: 'LA', flight_link: 'https://www.google.com/travel/flights?x=1' },
+    { name: 'Rio', country: 'Brasil', price: 400, average_price: 800, discount_percentage: 50, outbound_date: '2030-04-01', return_date: '2030-04-08', arrival_airport_code: 'GIG', stops: 0, flight_link: 'javascript:alert(1)' },
+    { name: 'Sem preço' }] };
+  const seg = (o, d, a, b, n) => ({ departure_airport: { id: o, time: a }, arrival_airport: { id: d, time: b }, airline: 'GOL', flight_number: n });
+  const busca = { search_metadata: { google_flights_url: 'https://www.google.com/travel/flights?y=2' }, price_insights: { price_level: 'low', typical_price_range: [450, 820] },
+    best_flights: [{ price: 520, total_duration: 285, layovers: [{ id: 'VCP' }], flights: [seg('POA', 'VCP', '2030-05-01 12:20', '2030-05-01 14:00', 'G3 1'), seg('VCP', 'GRU', '2030-05-01 16:00', '2030-05-01 17:05', 'G3 2')] }],
+    other_flights: [{ price: 398, total_duration: 100, flights: [seg('POA', 'GRU', '2030-05-01 06:10', '2030-05-01 07:50', 'G3 3')] }] };
+  const fila = [{ code: 200, body: promos }, { code: 200, body: busca }, { code: 200, body: { error: "Google Flights hasn't returned any results for this query." } }, { code: 401, body: { error: 'Invalid API key.' } }];
+  const { ctx, props } = ambiente(fila);
+  const mem = new Map(), urls = [], fetch = ctx.UrlFetchApp.fetch;
+  ctx.CacheService.getScriptCache = () => ({ get: (k) => mem.get(k) ?? null, put: (k, v) => { mem.set(k, v); } });
+  ctx.UrlFetchApp.fetch = (u) => { urls.push(u); return fetch(u); };
+  assert.equal(ctx.handlePassagensPromos_({}).semChave, true);
+  props.SERPAPI_KEY = 'segredo123';
+  const p = ctx.handlePassagensPromos_({ tipo: 'fds' });
+  assert.deepEqual(p.itens.map((x) => x.cidade).join(), 'Rio,Santiago', 'maior desconto primeiro');
+  assert.equal(p.itens[0].link, '', 'só link do Google'); assert.equal(p.restam, 239);
+  assert.match(urls[0], /engine=google_flights_deals.*departure_id=POA.*travel_duration=2/);
+  ctx.handlePassagensPromos_({ tipo: 'fds' });
+  assert.equal(urls.length, 1, 'segunda vez vem do cache');
+  const f = { de: 'poa', para: 'GRU', ida: '2030-05-01', volta: '2030-05-05' };
+  const b = ctx.handlePassagensBuscar_(f);
+  assert.equal(b.itens.map((x) => x.preco).join(), '398,520'); assert.equal(b.itens[1].conexoes.join(), 'VCP');
+  assert.equal(b.nivel, 'baixo'); assert.equal(b.itens[0].cod, 'G3');
+  assert.match(urls[1], /type=1.*return_date=2030-05-05/);
+  assert.equal(ctx.handlePassagensBuscar_({ ...f, direto: true }).itens.length, 0, 'sem resultado não é erro');
+  assert.throws(() => ctx.handlePassagensBuscar_({ ...f, volta: '2030-04-01' }), /depois da ida/);
+  assert.throws(() => ctx.handlePassagensBuscar_({ ...f, ida: '2020-01-01' }), /a partir de hoje/);
+  let msg = ''; try { ctx.handlePassagensBuscar_({ ...f, volta: '' }); } catch (e) { msg = e.message; }
+  assert.match(msg, /recusada/); assert.ok(!msg.includes('segredo123'));
+  assert.ok(![...mem.values()].join().includes('segredo123'));
+  props.LIMITE_PASSAGENS = '1'; mem.clear();
+  assert.throws(() => ctx.handlePassagensPromos_({}), /acabaram/);
+});

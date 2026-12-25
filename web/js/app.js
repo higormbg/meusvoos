@@ -1,13 +1,14 @@
 // Casco do app: login, roteador e eventos. As telas ficam em telas.js.
 
-import { CONFIG } from './config.js?v=1.7.3';
-import { api, urlAcomp, versaoPublicada } from './api.js?v=1.7.3';
-import { esc, icon, toast } from './ui.js?v=1.7.3';
-import { carregarAeroportos } from './dados.js?v=1.7.3';
-import { ligarLogos } from './logos.js?v=1.7.3';
+import { CONFIG } from './config.js?v=1.8.0';
+import { api, urlAcomp, versaoPublicada } from './api.js?v=1.8.0';
+import { esc, icon, toast } from './ui.js?v=1.8.0';
+import { carregarAeroportos } from './dados.js?v=1.8.0';
+import { ligarLogos } from './logos.js?v=1.8.0';
+import { telaPassagens, trocarPromo } from './passagens.js?v=1.8.0';
 import {
   telaProximos, telaHistorico, telaPassaporte, telaVoo, telaForm, telaMais, conferidoTxt, telaLista, telaRetro, telaMapa, telaAeronaves, icsDaViagem, limparTela, dicaAero, buscarVooNoForm, ligarPush, desligarPush, preencherDoHistorico, dicaNoVoo, aoMudarVoo, ajustarHorarios,
-} from './telas.js?v=1.7.3';
+} from './telas.js?v=1.8.0';
 
 // Não abre dentro de moldura de outro site (proteção contra clickjacking; o GitHub Pages não
 // permite o cabeçalho frame-ancestors).
@@ -29,9 +30,10 @@ const ABAS = [
   { rota: 'proximos', txt: 'Próximos', ico: 'plane' },
   { rota: 'historico', txt: 'Histórico', ico: 'list' },
   { rota: 'passaporte', txt: 'Passaporte', ico: 'globe' },
+  { rota: 'passagens', txt: 'Passagens', ico: 'ticket' },
   { rota: 'mais', txt: 'Mais', ico: 'more' },
 ];
-const TITULOS = { proximos: 'Próximos', historico: 'Histórico', passaporte: 'Passaporte', mais: 'Mais', voo: 'Voo', novo: 'Novo voo', editar: 'Editar voo', lista: 'Voos', retro: 'Retrospectiva', mapa: 'Mapa', aeronaves: 'Seus aviões' };
+const TITULOS = { proximos: 'Próximos', historico: 'Histórico', passaporte: 'Passaporte', passagens: 'Passagens', mais: 'Mais', voo: 'Voo', novo: 'Novo voo', editar: 'Editar voo', lista: 'Voos', retro: 'Retrospectiva', mapa: 'Mapa', aeronaves: 'Seus aviões' };
 const SUB = ['voo', 'novo', 'editar', 'lista', 'retro', 'mapa', 'aeronaves'];
 
 function rota() {
@@ -71,6 +73,7 @@ async function render() {
     else if (nome === 'voo') t = await telaVoo(arg);
     else if (nome === 'novo') t = await telaForm('');
     else if (nome === 'editar') t = await telaForm(arg);
+    else if (nome === 'passagens') t = await telaPassagens();
     else if (nome === 'mais') t = await telaMais();
     else if (nome === 'lista') t = await telaLista(arg, arg2, arg3 || 'todos', arg4);
     else if (nome === 'retro') t = await telaRetro(arg, arg2);
@@ -163,6 +166,7 @@ const ACOES = {
   recarregar: async () => { await api.listar({ forcar: true }).catch(() => {}); render(); },
   rolar: (el) => { const a = document.getElementById(el.dataset.alvo); if (a) a.scrollIntoView({ behavior: 'smooth', block: 'start' }); },
   voltar: (el, ev) => { if (history.length > 1) { ev.preventDefault(); history.back(); } },
+  'promo-tipo': (el) => trocarPromo($view, el),
   tema: (el) => {
     window.mvTema.trocar(el.dataset.tema);
     el.parentElement.querySelectorAll('[data-tema]').forEach((b) => b.setAttribute('aria-checked', String(b === el)));
