@@ -932,7 +932,7 @@ test('avião em tempo real: acha pelo código do rádio, converte unidades e usa
   const t = Date.parse('2030-05-01T12:40:00Z');
   const p = ctx.posicaoAoVivo_(v, t);
   assert.equal(p.alt, 9144); assert.equal(p.vel, 741); assert.equal(p.fonte, 'adsb'); assert.equal(p.quando, new Date(t - 2000).toISOString());
-  assert.match(urls[0], /callsign\/TAM9001$/);
+  assert.match(urls[0], /adsb\.fi\/api\/v2\/callsign\/TAM9001$/);
   ctx.posicaoAoVivo_(v, t); assert.equal(urls.length, 1);
   assert.equal(JSON.parse(props.SYNC_posicao).ok, true);
   assert.equal(ctx.posicaoAoVivo_({ ...v, id: 'y' }, t - 3 * 36e5), null, 'longe da partida nem consulta');
@@ -949,7 +949,7 @@ test('avião em tempo real: pela matrícula só se for o mesmo voo; no chão e c
   assert.equal(com([aviaoSerp(null), aviaoSerp({ flight: 'GLO14AB' })])[0], null);
   assert.ok(com([aviaoSerp(null), aviaoSerp({ flight: 'GLO14AB' })], { ...v, real_partida: '2030-05-01T12:05:00Z' })[0]);
   assert.equal(com([aviaoSerp({ flight: 'GLO1447', alt_baro: 'ground' }), aviaoSerp(null)])[0], null);
-  const [p, props] = com([{ code: 429, body: {} }]);
+  const [p, props] = com([{ code: 429, body: {} }, { code: 429, body: {} }]);
   assert.equal(p, null); assert.equal(JSON.parse(props.SYNC_posicao).ok, false);
 });
 
@@ -981,18 +981,24 @@ test('promoções de feriadão: manda as janelas de datas e recusa data inválid
   assert.throws(() => ctx.handlePassagensPromos_({ tipo: 'feriado', ida: '2030-03-02', volta: '2030-04-05' }), /inválidas/);
 });
 
-test('aviões do globo: amostra só de linha em cruzeiro, espaçada, com teto e cota para o voo próprio', () => {
+test('aviões do globo: amostra só de linha em cruzeiro, espaçada, com teto, reserva e prioridade para o voo próprio', () => {
   const { ctx, props } = ambiente([]);
-  const mem = comCache(ctx); let chamadas = 0;
+  const mem = comCache(ctx); let urls = [];
   const a = (lat, lon, x = {}) => ({ lat, lon, alt_baro: 35000, gs: 450, track: 90, seen_pos: 1, flight: 'TAM3410 ', t: 'A320', ...x });
   assert.equal(ctx.nomeVoo_('AEA024'), 'UX 24'); assert.equal(ctx.nomeVoo_('XYZ12'), 'XYZ12');
   const ac = [a(1, 1), a(1.5, 1.2), a(5, 5, { alt_baro: 'ground' }), a(9, 9, { gs: 200 }), a(20, 20, { track: undefined }), a(30, 30, { seen_pos: 90 }), a(10, 10)];
-  ctx.UrlFetchApp.fetchAll = (l) => { chamadas += l.length; return l.map((_, i) => ({ getResponseCode: () => (i === 1 ? 429 : 200), getContentText: () => JSON.stringify({ ac: i === 0 ? ac : [] }) })); };
-  const r = ctx.handleCeu_();
-  assert.equal(JSON.stringify(r.avioes), '[[1,1,90,833,"LA 3410","A320",10668],[10,10,90,833,"LA 3410","A320",10668]]'); assert.equal(chamadas, 8);
-  ctx.handleCeu_(); assert.equal(chamadas, 8, 'cache');
-  mem.clear(); ctx.podeEstarNoAr_ = () => true; ctx.lerVoos_ = () => [{}];
-  assert.equal(ctx.handleCeu_().avioes.length, 0); assert.equal(chamadas, 8, 'com voo próprio no ar não consulta');
-  mem.clear(); ctx.lerVoos_ = () => []; props.CEU_USO = props.CEU_USO.replace(/\|.*/, '|25');
-  assert.equal(ctx.handleCeu_().avioes.length, 0); assert.equal(chamadas, 8, 'teto do dia');
+  let fi = 200, lol = 429;
+  ctx.Utilities.sleep = () => {}; ctx.lerVoos_ = () => [];
+  ctx.UrlFetchApp.fetch = (u) => { urls.push(u); const c = u.includes('adsb.fi') ? fi : lol; return { getResponseCode: () => c, getContentText: () => JSON.stringify({ ac }) }; };
+  const r = ctx.handleCeu_({ g: 0 });
+  assert.equal(JSON.stringify(r.avioes.slice(0, 2)), '[[1,1,90,833,"LA 3410","A320",10668],[10,10,90,833,"LA 3410","A320",10668]]');
+  assert.equal(urls.length, 2); assert.match(urls[0], /adsb\.fi\/api\/v3\/lat\/-23\.4\/lon/);
+  ctx.handleCeu_({ g: 0 }); assert.equal(urls.length, 2, 'cache');
+  fi = 429; lol = 200; ctx.handleCeu_({ g: 1 }); assert.ok(urls.some((u) => u.includes('adsb.lol')), 'usa o reserva');
+  lol = 429; const x = ctx.handleCeu_({ g: 2 }); assert.equal(x.avioes.length, 0); assert.equal(JSON.parse(props.SYNC_posicao).ok, false);
+  mem.clear(); urls = []; const pode = ctx.podeEstarNoAr_; ctx.podeEstarNoAr_ = () => true; ctx.lerVoos_ = () => [{}];
+  ctx.handleCeu_({ g: 0 }); assert.equal(urls.length, 0, 'com voo próprio no ar não consulta');
+  mem.clear(); ctx.podeEstarNoAr_ = pode; ctx.lerVoos_ = () => []; props.CEU_USO = props.CEU_USO.replace(/\|.*/, '|100');
+  ctx.handleCeu_({ g: 0 }); assert.equal(urls.length, 0, 'teto do dia');
+  assert.throws(() => ctx.handleCeu_({ g: 9 }), /inválido/);
 });

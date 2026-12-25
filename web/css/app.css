@@ -271,6 +271,8 @@ a.etiqueta { min-height: 32px; display: inline-flex; align-items: center; }
 html:has(body.is-mapa), body.is-mapa { overflow: hidden; overscroll-behavior: none; }
 body.is-mapa .topbar, body.is-mapa .tabbar { display: none; }
 .mapa-tela { position: fixed; inset: 0; z-index: 30; background: #02050b; color: #fff; touch-action: none; overscroll-behavior: none; }
+/* App instalado no iPhone: sem rolagem, o "inset: 0" termina antes do fim da tela (sobra uma faixa preta). */
+@media (display-mode: standalone) { .mapa-tela { bottom: auto; height: 100vh; height: 100lvh; } }
 /* O MapLibre põe position: relative no contêiner; o seletor mais específico vence. */
 .mapa-tela > .mapa { position: absolute; inset: 0; width: 100%; height: 100%; }
 .mapa-topo { position: absolute; z-index: 2; top: calc(var(--safe-t) + 10px); left: 12px; right: 12px; display: flex; align-items: center; justify-content: space-between; gap: var(--s2); pointer-events: none; }
@@ -280,7 +282,7 @@ body.is-mapa .topbar, body.is-mapa .tabbar { display: none; }
 .mapa-modos { display: flex; gap: 2px; padding: 4px; border-radius: var(--r-pill); border: 1px solid rgba(255,255,255,.16); background: rgba(10,14,22,.58); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
 .mapa-modo { min-height: 36px; padding: 0 12px; border: 0; border-radius: var(--r-pill); background: transparent; color: rgba(255,255,255,.78); font: inherit; font-size: var(--t-footnote); font-weight: 650; cursor: pointer; }
 .mapa-modo.is-on { background: rgba(255,255,255,.92); color: #0b1220; }
-.mapa-titulo { position: absolute; z-index: 1; top: calc(var(--safe-t) + 62px); left: 0; right: 0; margin: 0; text-align: center; font-size: var(--t-footnote); font-weight: 650; color: #fff; text-shadow: 0 1px 4px rgba(0,0,0,.8); pointer-events: none; }
+.mapa-titulo { position: absolute; z-index: 1; top: calc(var(--safe-t) + 62px); left: 50%; transform: translateX(-50%); margin: 0; padding: 3px 12px; border-radius: var(--r-pill); background: rgba(10,14,22,.58); white-space: nowrap; font-size: var(--t-footnote); font-weight: 650; color: #fff; pointer-events: none; }
 .mapa-carregando { position: absolute; z-index: 1; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s3); font-size: var(--t-footnote); color: rgba(255,255,255,.75); pointer-events: none; }
 .mapa-aviso { position: absolute; z-index: 3; left: 50%; bottom: calc(var(--safe-b) + 46px); transform: translateX(-50%); width: max-content; max-width: calc(100% - 32px); margin: 0; padding: 10px var(--s4); border-radius: var(--r-md); background: rgba(10,14,22,.85); color: #fff; font-size: 14px; font-weight: 600; text-align: center; }
 .mapa .maplibregl-ctrl-bottom-right, .mapa .maplibregl-ctrl-bottom-left { bottom: var(--safe-b); }

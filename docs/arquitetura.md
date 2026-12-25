@@ -177,7 +177,7 @@ Cada rotina grava o resultado da última execução (`SYNC_<rotina>`) e, quando 
 
 ## Avião em tempo real, feriadões e câmbio
 
-- **Avião em tempo real** (`AoVivo.gs`): com a tela aberta, o app pede a posição a cada minuto. O servidor procura no adsb.lol pelo código do voo no rádio (LA 9001 vira TAM9001) e, se não achar, pela matrícula, conferindo se é o mesmo voo. Cache de 45 s com sinal, 3 min sem sinal, 10 min com erro. O app só aceita posição coerente com a rota.
+- **Avião em tempo real** (`AoVivo.gs`): com a tela aberta, o app pede a posição a cada minuto. O servidor procura no adsb.fi pelo código do voo no rádio (LA 9001 vira TAM9001) e, se não achar, pela matrícula, conferindo se é o mesmo voo. Cache de 45 s com sinal, 3 min sem sinal, 10 min com erro. O app só aceita posição coerente com a rota.
 - **Feriadões** (`js/feriados.js`): calculados no aparelho a partir da Páscoa e das datas fixas. Nas promoções, busca saída na véspera ou no primeiro dia livre e volta no último dia ou um antes.
 - **Câmbio** (`Cambio.gs`): `CAMBIO_ALVOS` guarda um aviso por moeda, conferido uma vez por dia a partir das 10h; some no fim da viagem.
-- **Aviões no globo** (`voos.ceu`): no globo da tela inicial e no mapa aberto por ele, amostra de até 48 aviões de linha em volta de 8 cidades, com cache de 15 min e no máximo 25 atualizações por dia (8 consultas cada). Não roda com voo de vocês no ar, para sobrar cota do adsb.lol.
+- **Aviões no globo** (`voos.ceu`): no globo da tela inicial e no mapa aberto por ele, amostra de até 48 aviões de linha em volta de 8 cidades, em 4 grupos pedidos um a um, cache de 15 min. Não roda com voo de vocês no ar. O adsb.lol é o reserva: em 25/12/2026 ele recusava (429) as consultas saídas do Google.

@@ -1,10 +1,10 @@
 // Passagens: busca por rota e data, aviso de preço e promoções saindo de Porto Alegre (preços do Google Flights).
 
-import { api } from './api.js?v=1.13.0';
-import { esc, icon, dataCurta, diaSemana, duracao, num, hojeIso } from './ui.js?v=1.13.0';
-import { aero } from './dados.js?v=1.13.0';
-import { feriadoes } from './feriados.js?v=1.13.0';
-import { logoCia } from './logos.js?v=1.13.0';
+import { api } from './api.js?v=1.13.1';
+import { esc, icon, dataCurta, diaSemana, duracao, num, hojeIso } from './ui.js?v=1.13.1';
+import { aero } from './dados.js?v=1.13.1';
+import { feriadoes } from './feriados.js?v=1.13.1';
+import { logoCia } from './logos.js?v=1.13.1';
 
 const PERIODOS = [['fds', '2 a 4 dias'], ['semana', '1 semana'], ['quinzena', '2 semanas'], ['feriado', 'Feriadão']];
 const PESSOAS_KEY = 'mv_passagens_pessoas';

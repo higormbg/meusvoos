@@ -1,13 +1,14 @@
 /**
  * Avião em tempo real, pelo sinal que ele mesmo transmite (ADS-B), captado por antenas de voluntários
- * e publicado em adsb.lol: grátis, sem chave, dados abertos (ODbL). Não gasta a cota da API de voos.
+ * e publicado em adsb.fi: grátis, sem chave, uso pessoal, 1 consulta por segundo, com crédito e link.
+ * Se falhar, tenta o adsb.lol (que costuma recusar consultas saídas do Google, por isso é o reserva).
+ * Não gasta a cota da API de voos.
  *
  * Só consulta com o app (ou o link da família) aberto e o voo em horário de estar no ar; a resposta
  * vale 45 s para todos. No meio do oceano não há antena: aí o app segue estimando pela rota.
  * Para fora vai só o número do voo ou a matrícula do avião.
  */
 
-var ADSB_URL_ = 'https://api.adsb.lol/v2/';
 
 /** Código da companhia na passagem (IATA) → no rádio (ICAO). A LATAM voa com mais de um. */
 var ICAO_CIA_ = {
@@ -23,15 +24,27 @@ function indicativos_(voo) {
   return m && ICAO_CIA_[m[1]] ? ICAO_CIA_[m[1]].map(function (c) { return c + m[2]; }) : [];
 }
 
+var adsbUltima_ = 0;
+
+/** Consulta { callsign/X | registration/X | lat/A/lon/B/dist/N } e devolve a lista de aviões. */
 function adsb_(caminho) {
-  var res = UrlFetchApp.fetch(ADSB_URL_ + caminho, { muteHttpExceptions: true, headers: { 'User-Agent': 'MeusVoos (+https://github.com/higormbg/meusvoos)' } });
-  var c = res.getResponseCode();
-  if (c === 404) return [];
-  if (c !== 200) throw new Error(c === 429 ? 'limite do adsb.lol por agora' : 'adsb.lol respondeu ' + c);
-  return JSON.parse(res.getContentText()).ac || [];
+  var espera = 1100 - (Date.now() - adsbUltima_);
+  if (adsbUltima_ && espera > 0) Utilities.sleep(espera);
+  var urls = ['https://opendata.adsb.fi/api/' + (/^lat/.test(caminho) ? 'v3/' : 'v2/') + caminho, 'https://api.adsb.lol/v2/' + caminho], erro = '';
+  for (var i = 0; i < urls.length; i++) {
+    try {
+      var res = UrlFetchApp.fetch(urls[i], { muteHttpExceptions: true, headers: { 'User-Agent': 'MeusVoos (+https://github.com/higormbg/meusvoos)' } });
+      adsbUltima_ = Date.now();
+      var c = res.getResponseCode();
+      if (c === 200) return JSON.parse(res.getContentText()).ac || [];
+      if (c === 404) return [];
+      erro = erro || (c === 429 ? 'limite do serviço por agora' : 'o serviço respondeu ' + c);
+    } catch (e) { erro = erro || e.message; }
+  }
+  throw new Error(erro);
 }
 
-/** Resposta do adsb.lol → posição no formato do app (metros e km/h), ou null (no chão, sinal velho). */
+/** Resposta do serviço → posição no formato do app (metros e km/h), ou null (no chão, sinal velho). */
 function posicaoAdsb_(ac, agora) {
   for (var i = 0; i < ac.length; i++) {
     var a = ac[i], idade = Number(a.seen_pos) || 0;
@@ -98,33 +111,33 @@ function testarAoVivo_() {
 }
 
 // ---------- Aviões no globo da tela inicial ----------
-// Uma amostra pequena do que está voando agora em volta de 8 cidades. Vale 15 min para todos e para
-// sozinha em 25 atualizações por dia, para sobrar cota do adsb.lol para o voo de vocês.
+// Uma amostra pequena do que está voando agora em volta de 8 cidades, em 4 grupos de 2 (o serviço
+// aceita 1 consulta por segundo; o app pede um grupo de cada vez e vai mostrando). Cada grupo vale
+// 15 min para todos, com teto de 100 atualizações por dia.
 
-var CEU_PONTOS_ = [[-23.4, -46.5], [-15.8, -47.9], [-8.1, -35], [-34.6, -58.5], [4.7, -74], [25.8, -80.3], [38.8, -9.1], [41.8, 12.3]];
+var CEU_GRUPOS_ = [[[-23.4, -46.5], [-15.8, -47.9]], [[-8.1, -35], [-34.6, -58.5]], [[41.8, 12.3], [38.8, -9.1]], [[25.8, -80.3], [4.7, -74]]];
 var CEU_POR_PONTO_ = 6;
-var CEU_POR_DIA_ = 25;
+var CEU_POR_DIA_ = 100;
 
-/** { quando, avioes: [[lat, lon, direção, km/h, voo, modelo, altitude em m], ...] } */
-function handleCeu_() {
-  var cache = CacheService.getScriptCache(), g = cache.get('ceu');
+/** { g: 0 a 3 } → { quando, avioes: [[lat, lon, direção, km/h, voo, modelo, altitude em m], ...] } */
+function handleCeu_(params) {
+  var grupo = Math.floor(Number(params && params.g) || 0), pontos = CEU_GRUPOS_[grupo];
+  if (!pontos) throw apiError_('BAD_REQUEST', 'Grupo inválido.');
+  var cache = CacheService.getScriptCache(), k = 'ceu:' + grupo, g = cache.get(k);
   if (g) return JSON.parse(g);
-  var agora = Date.now(), vazio = { quando: '', avioes: [] };
+  var agora = Date.now(), r = { quando: '', avioes: [] }, erro = '';
   var p = propsScript_(), hoje = Utilities.formatDate(new Date(agora), TZ, 'yyyy-MM-dd');
   var uso = str_(p.getProperty('CEU_USO')).split('|'), n = uso[0] === hoje ? Number(uso[1]) || 0 : 0;
-  // Voo de vocês no ar: a cota fica para ele.
-  if (n >= CEU_POR_DIA_ || lerVoos_().some(function (v) { return podeEstarNoAr_(v, agora); })) { cache.put('ceu', JSON.stringify(vazio), 900); return vazio; }
+  // Voo de vocês no ar: a consulta fica só para ele.
+  if (n >= CEU_POR_DIA_ || lerVoos_().some(function (v) { return podeEstarNoAr_(v, agora); })) { cache.put(k, JSON.stringify(r), 900); return r; }
   p.setProperty('CEU_USO', hoje + '|' + (n + 1));
-  var r = { quando: new Date(agora).toISOString(), avioes: [] };
-  try {
-    UrlFetchApp.fetchAll(CEU_PONTOS_.map(function (c) {
-      return { url: ADSB_URL_ + 'lat/' + c[0] + '/lon/' + c[1] + '/dist/250', muteHttpExceptions: true };
-    })).forEach(function (res) {
-      if (res.getResponseCode() !== 200) return;
-      try { r.avioes = r.avioes.concat(amostraCeu_(JSON.parse(res.getContentText()).ac || [])); } catch (e) { /* resposta quebrada: segue com as outras */ }
-    });
-  } catch (e) { console.warn('Céu: ' + e.message); }
-  cache.put('ceu', JSON.stringify(r), 900);
+  pontos.forEach(function (c) {
+    if (erro) return;
+    try { r.avioes = r.avioes.concat(amostraCeu_(adsb_('lat/' + c[0] + '/lon/' + c[1] + '/dist/250'))); } catch (e) { erro = e.message; }
+  });
+  if (r.avioes.length) r.quando = new Date().toISOString();
+  registrarSync_('posicao', !erro, erro ? 'aviões do globo: ' + erro : 'funcionando: aviões do globo atualizados', false);
+  cache.put(k, JSON.stringify(r), erro ? 300 : 900);
   return r;
 }
 

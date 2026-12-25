@@ -2,22 +2,22 @@
 // Cada tela devolve { html, depois(raiz) }: o HTML é montado de uma vez e "depois" liga o que
 // precisa de JavaScript (globo, larguras das barras, campos com sugestão).
 
-import { direitos } from './direitos.js?v=1.13.0';
-import { CONFIG } from './config.js?v=1.13.0';
-import { api, conferidoEm, versaoPublicada } from './api.js?v=1.13.0';
-import { esc, icon, dataCurta, diaSemana, duracao, num, toast } from './ui.js?v=1.13.0';
+import { direitos } from './direitos.js?v=1.13.1';
+import { CONFIG } from './config.js?v=1.13.1';
+import { api, conferidoEm, versaoPublicada } from './api.js?v=1.13.1';
+import { esc, icon, dataCurta, diaSemana, duracao, num, toast } from './ui.js?v=1.13.1';
 import { talvezNoAr,
   aero, buscarAeroportos, enriquecer, ordenarPorData, viagens, diasAte, estatisticas, paraGlobo, partesVoo,
   nomeAeronave, nomePais, STATUS, utcDe, dicaVoo, conexao, cidadeCasa, agruparViagens, ordenarTrechos,
   fusoTxt, difFuso, continente, offsetMin, pessoasDe, quemTxt, viajantes, CIAS,
-} from './dados.js?v=1.13.0';
-import { criarGlobo } from './globo.js?v=1.13.0';
-import { logoCia } from './logos.js?v=1.13.0';
-import { abrirMapa, MODOS_MAPA } from './mapa.js?v=1.13.0';
-import { pill, badge, horaEm, difTxt, cartaoTrecho, relogioAoVivo, aviaoDe } from './cartao.js?v=1.13.0';
-import { estadias, ligarClima } from './clima.js?v=1.13.0';
-import { moedaViagem, ligarCambio } from './cambio.js?v=1.13.0';
-import { silhueta, statsAeronaves, paisMatricula } from './aeronaves.js?v=1.13.0';
+} from './dados.js?v=1.13.1';
+import { criarGlobo, juntarCeu } from './globo.js?v=1.13.1';
+import { logoCia } from './logos.js?v=1.13.1';
+import { abrirMapa, MODOS_MAPA } from './mapa.js?v=1.13.1';
+import { pill, badge, horaEm, difTxt, cartaoTrecho, relogioAoVivo, aviaoDe } from './cartao.js?v=1.13.1';
+import { estadias, ligarClima } from './clima.js?v=1.13.1';
+import { moedaViagem, ligarCambio } from './cambio.js?v=1.13.1';
+import { silhueta, statsAeronaves, paisMatricula } from './aeronaves.js?v=1.13.1';
 
 /** As estatísticas agrupam pela companhia (nome); o logo precisa do código IATA. */
 const logoNome = (nome, tam = 'peq') => logoCia(Object.keys(CIAS).find((c) => CIAS[c] === nome) || nome, tam);
@@ -28,6 +28,18 @@ const blocosClima = (lista) => lista.map((_, i) => `<section class="clima" data-
 
 const BLOCO_CAMBIO = '<section class="clima" id="cambio" hidden></section>';
 const buscarPosicao = (id) => api.posicao(id);
+
+/** Aviões reais: pede um grupo de cada vez e mostra conforme chegam. Sem resposta, a tela fica como está. */
+async function mostrarCeu(mostrar, aberta) {
+  let tudo = null;
+  for (let g = 0; g < 4 && aberta(); g++) {
+    let r = null;
+    try { r = await api.ceu(g); } catch { continue; }
+    if (!r.avioes.length || !aberta()) continue;
+    tudo = juntarCeu(tudo, r);
+    mostrar(tudo);
+  }
+}
 
 let globoAtivo = null;
 let mapaAtivo = null;
@@ -92,7 +104,7 @@ export async function telaMapa() {
         if (!caixa.isConnected) { m.destruir(); return; }
         mapaAtivo = m;
         marcar(m.modo);
-        if (ctx.ceu) api.ceu().then((r) => m.ceu(r)).catch(() => { /* sem aviões agora */ });
+        if (ctx.ceu) mostrarCeu((r) => m.ceu(r), () => mapaAtivo === m);
         m.mapa.once('idle', () => carregandoEl.remove());
         setTimeout(() => carregandoEl.remove(), 8000);
         raiz.querySelectorAll('.mapa-modo').forEach((b) => b.addEventListener('click', () => m.trocarModo(b.dataset.modo)));
@@ -254,7 +266,7 @@ export async function telaProximos() {
       if (gHome) {
         ligarGlobo(raiz, gHome, { titulo: prox.titulo, foco: focoHome });
         const meu = globoAtivo;
-        api.ceu().then((r) => { if (meu === globoAtivo) meu.ceu(r); }).catch(() => { /* sem aviões agora: o globo fica como está */ });
+        mostrarCeu((r) => meu.ceu(r), () => meu === globoAtivo);
       }
       ligarClima(raiz, estProx);
       ligarCambio(raiz, moedaProx, prox.fim);
@@ -455,7 +467,7 @@ function posicaoHtml(v) {
         <div class="mini"><span class="muted">Velocidade</span><b>${num(pos.vel)} km/h</b>${pos.media ? '<span class="muted">média do voo</span>' : ''}</div>
         ${pos.alt ? `<div class="mini"><span class="muted">Altitude</span><b>${num(pos.alt)} m</b>${viva ? '' : '<span class="muted">última recebida</span>'}</div>` : ''}
       </div>
-      <p class="fine muted">${viva ? 'Sinal do próprio avião, captado por antenas de voluntários (<a class="fonte" href="https://adsb.lol/" target="_blank" rel="noopener">adsb.lol</a>). Atualiza a cada minuto.' : 'Sem sinal do avião agora (normal sobre o oceano), ele anda pela rota no ritmo do pouso previsto. Quando o sinal volta, o cálculo recomeça dali.'}</p>`;
+      <p class="fine muted">${viva ? 'Sinal do próprio avião, captado por antenas de voluntários (<a class="fonte" href="https://adsb.fi/" target="_blank" rel="noopener">adsb.fi</a>). Atualiza a cada minuto.' : 'Sem sinal do avião agora (normal sobre o oceano), ele anda pela rota no ritmo do pouso previsto. Quando o sinal volta, o cálculo recomeça dali.'}</p>`;
 }
 
 export async function telaVoo(id) {
@@ -1057,7 +1069,7 @@ function sobreHtml() {
         ${api.mode === 'live' ? linha('Dados conferidos', `<span data-conferido>${esc(conferidoTxt())}</span>`) : ''}
       </dl>
     </div>
-    <details class="creditos fine muted"><summary>Créditos das imagens e mapas</summary><p>Posição dos aviões em tempo real: adsb.lol (dados abertos, licença ODbL). Câmbio: Frankfurter.</p><p>Imagens da Terra no globo: NASA (Blue Marble e Black Marble). Mapa grande: MapLibre GL; satélite Sentinel-2 cloudless por EOX IT Services (dados Copernicus modificados); ruas e nomes por OpenFreeMap, OpenMapTiles e OpenStreetMap. Logos das companhias: Google, Kiwi.com e Aviasales (as marcas são das próprias companhias). O mapa e os logos baixam só imagens; nenhum dado dos voos é enviado.</p></details>
+    <details class="creditos fine muted"><summary>Créditos das imagens e mapas</summary><p>Posição dos aviões em tempo real: <a class="fonte" href="https://adsb.fi/" target="_blank" rel="noopener">adsb.fi</a> e adsb.lol (ODbL). Câmbio: Frankfurter.</p><p>Imagens da Terra no globo: NASA (Blue Marble e Black Marble). Mapa grande: MapLibre GL; satélite Sentinel-2 cloudless por EOX IT Services (dados Copernicus modificados); ruas e nomes por OpenFreeMap, OpenMapTiles e OpenStreetMap. Logos das companhias: Google, Kiwi.com e Aviasales (as marcas são das próprias companhias). O mapa e os logos baixam só imagens; nenhum dado dos voos é enviado.</p></details>
   </section>`;
 }
 

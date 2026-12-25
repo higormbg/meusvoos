@@ -6,7 +6,7 @@
 // Sem aoTocar (ex.: computador com roda do mouse), a pinça e a roda aproximam o próprio globo.
 // Se as imagens não carregarem, usa a máscara simples de terra e mar (data/terra.png).
 
-import { pontoSubsolar } from './sol.js?v=1.13.0';
+import { pontoSubsolar } from './sol.js?v=1.13.1';
 
 const RAD = Math.PI / 180;
 const LUT = 8192; // tabela seno da latitude → linha da imagem (evita um asin por pixel)
@@ -108,6 +108,12 @@ export function seguirReto(lat, lon, dir, kmh, min) {
   const la2 = Math.asin(Math.sin(la) * Math.cos(d) + Math.cos(la) * Math.sin(d) * Math.cos(r));
   const lo2 = lon * RAD + Math.atan2(Math.sin(r) * Math.sin(d) * Math.cos(la), Math.cos(d) - Math.sin(la) * Math.sin(la2));
   return { lat: la2 / RAD, lon: ((lo2 / RAD + 540) % 360) - 180 };
+}
+
+/** Junta mais um grupo de aviões ({ quando, avioes }) aos que já havia, todos na posição de agora. */
+export function juntarCeu(base, r, agora = Date.now()) {
+  const mover = (x) => (x ? x.avioes.map(([la, lo, dir, vel, ...resto]) => { const p = seguirReto(la, lo, dir, vel, (agora - Date.parse(x.quando)) / 60000); return [p.lat, p.lon, dir, vel, ...resto]; }) : []);
+  return { quando: new Date(agora).toISOString(), avioes: [...mover(base), ...mover(r)] };
 }
 
 // Entrada dos aviões reais no globo: os últimos 50 min de voo em 5 s, até a posição de agora. Dali
@@ -249,11 +255,13 @@ export function criarGlobo(canvas, { rotas = [], pontos = [], rotulos = true, av
 
     // Aviões reais voando agora, discretos e atrás das rotas de vocês.
     if (st.ceu) {
-      const t = Math.min(1, (performance.now() - st.ceuT0) / CEU_MS), falta = CEU_MIN * (1 - t) ** 2;
       const idade = (Date.now() - st.ceu.t) / 60000;
+      let andando = false;
       ctx.fillStyle = cor.real || cor.escuro ? '#ffffff' : '#0b1220';
-      ctx.globalAlpha = 0.8 * Math.min(1, t * 5);
-      st.ceu.avioes.forEach(([la, lo, dir, vel]) => {
+      st.ceu.avioes.forEach(([la, lo, dir, vel], i) => {
+        const t = Math.min(1, (performance.now() - st.ceu.ini[i]) / CEU_MS), falta = CEU_MIN * (1 - t) ** 2;
+        if (t < 1) andando = true;
+        ctx.globalAlpha = 0.85 * Math.min(1, t * 5);
         const p = seguirReto(la, lo, dir, vel, idade - falta), f = seguirReto(la, lo, dir, vel, idade - falta + 8);
         const q = projetar(p.lat, p.lon), g = projetar(f.lat, f.lon);
         if (q.z <= 0.12) return;
@@ -264,7 +272,7 @@ export function criarGlobo(canvas, { rotas = [], pontos = [], rotulos = true, av
         ctx.restore();
       });
       ctx.globalAlpha = 1;
-      if (t < 1 && canvas.isConnected) pedir();
+      if (andando && canvas.isConnected) pedir();
     }
 
     // Rotas
@@ -429,8 +437,9 @@ export function criarGlobo(canvas, { rotas = [], pontos = [], rotulos = true, av
     ceu(r) {
       const t = Date.parse(r && r.quando);
       if (!t || !r.avioes.length || Date.now() - t > 40 * 60000) return;
-      st.ceu = { t, avioes: r.avioes };
-      st.ceuT0 = performance.now() - (matchMedia('(prefers-reduced-motion: reduce)').matches ? CEU_MS : 0);
+      // Quem já estava segue; quem chegou agora faz a entrada.
+      const ja = st.ceu ? st.ceu.ini : [], novo = performance.now() - (matchMedia('(prefers-reduced-motion: reduce)').matches ? CEU_MS : 0);
+      st.ceu = { t, avioes: r.avioes, ini: r.avioes.map((_, i) => ja[i] ?? novo) };
       pedir();
     },
     destruir() { clearInterval(relogio); ro.disconnect(); mq.removeEventListener('change', trocouTema); window.removeEventListener('mv-tema', trocouTema); window.removeEventListener('mv-posicao', pedir); st.buf = null; st.img = null; },

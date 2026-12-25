@@ -3,7 +3,7 @@
 // sessão assinada, mesmo esquema do Minhas Despesas). O app guarda a última lista no aparelho
 // (só com sessão válida) para abrir rápido; quem decide acesso é sempre a API.
 
-import { CONFIG } from './config.js?v=1.13.0';
+import { CONFIG } from './config.js?v=1.13.1';
 
 const SESSION_KEY = 'mv_session';
 const CACHE_KEY = 'mv_cache';
@@ -97,7 +97,7 @@ export function aparelho(ua = navigator.userAgent, instalado = globalThis.matchM
   return `${so} · ${nav}${instalado ? ' (app instalado)' : ''}`;
 }
 
-let ceu = null;
+const ceu = {}; // aviões do globo, por grupo
 export const api = {
   mode: CONFIG.MODE,
   onChange(fn) { ouvintes.add(fn); return () => ouvintes.delete(fn); },
@@ -121,7 +121,7 @@ export const api = {
     if (DEMO) {
       if (!demo) {
         // Os voos fictícios só são baixados na demonstração.
-        const { vooDemo, avisosDemo, precosDemo } = await import('./demo.js?v=1.13.0');
+        const { vooDemo, avisosDemo, precosDemo } = await import('./demo.js?v=1.13.1');
         demo = { voos: vooDemo(), avisos: avisosDemo(), precos: precosDemo(), uso: { unidades: 12, limite: 95, rotulo: 'consultas', fornecedor: 'demo' } };
       }
       return demo;
@@ -181,30 +181,30 @@ export const api = {
   },
   /** Promoções saindo de Porto Alegre ('fds' | 'semana' | 'quinzena'). */
   async promocoes(tipo, pessoas = 1, datas = {}) {
-    if (DEMO) return (await import('./demo.js?v=1.13.0')).promosDemo(tipo, pessoas, datas);
+    if (DEMO) return (await import('./demo.js?v=1.13.1')).promosDemo(tipo, pessoas, datas);
     return request('passagens.promos', { tipo, pessoas, ...datas }, 90000);
   },
   /** Passagens de uma rota e data: { de, para, ida, volta, direto, pessoas }. */
   async passagens(f) {
-    if (DEMO) return (await import('./demo.js?v=1.13.0')).passagensDemo(f);
+    if (DEMO) return (await import('./demo.js?v=1.13.1')).passagensDemo(f);
     return request('passagens.buscar', f, 90000);
   },
-  /** Posição do avião agora (adsb.lol, pelo servidor), ou null. */
+  /** Posição do avião agora (adsb.fi, pelo servidor), ou null. */
   async posicao(id) {
     if (DEMO) return null;
     return (await request('voos.posicao', { id }, 20000)).pos;
   },
-  /** Alguns aviões reais voando agora, para o globo da tela inicial. Guarda por 10 min. */
-  async ceu() {
-    if (ceu && Date.now() - ceu.em < 10 * 60000) return ceu.r;
-    const r = DEMO ? (await import('./demo.js?v=1.13.0')).ceuDemo() : await request('voos.ceu', {}, 30000);
-    ceu = { r, em: Date.now() };
+  /** Alguns aviões reais voando agora, para o globo da tela inicial (grupos de 0 a 3). Guarda por 10 min. */
+  async ceu(g) {
+    if (ceu[g] && Date.now() - ceu[g].em < (ceu[g].r.avioes.length ? 10 : 2) * 60000) return ceu[g].r;
+    const r = DEMO ? (await import('./demo.js?v=1.13.1')).ceuDemo(g) : await request('voos.ceu', { g }, 30000);
+    ceu[g] = { r, em: Date.now() };
     return r;
   },
   /** Câmbio: 'ver' ({ moeda }), 'salvar' ({ moeda, max, ate }) ou 'excluir' ({ moeda }). */
   async cambio(acao, params) {
     if (DEMO) {
-      if (acao === 'ver') return (await import('./demo.js?v=1.13.0')).cambioDemo(params.moeda);
+      if (acao === 'ver') return (await import('./demo.js?v=1.13.1')).cambioDemo(params.moeda);
       throw erro('DEMO', 'Indisponível na demonstração.');
     }
     const r = await request(`cambio.${acao}`, params, 30000);
@@ -213,7 +213,7 @@ export const api = {
   },
   /** Quem vende um voo da busca: os campos da busca + tok (vem em cada resultado). */
   async vendedores(f) {
-    if (DEMO) return (await import('./demo.js?v=1.13.0')).vendedoresDemo(f);
+    if (DEMO) return (await import('./demo.js?v=1.13.1')).vendedoresDemo(f);
     return request('passagens.vendedores', f, 90000);
   },
   /** Avisos de preço: cria ({ de, para, ida, volta, direto, max, atual }) ou apaga ({ id }). Devolve a lista. */
