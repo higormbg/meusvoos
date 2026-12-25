@@ -39,18 +39,34 @@ export function avisosDemo() {
   ];
 }
 
-export function promosDemo(tipo) {
+const somar = (r, n) => { if (n > 1) r.itens.forEach((x) => { x.total = x.preco * n; }); return r; };
+
+export function promosDemo(tipo, pessoas) {
+  return somar(promos1(tipo), pessoas);
+}
+
+function promos1(tipo) {
   const dias = { fds: 2, semana: 7, quinzena: 14 }[tipo] || 7;
   const o = (cidade, para, em, preco, normal, desconto, cia, cod, paradas) => ({ cidade, pais: para === 'GIG' || para === 'CGB' ? 'Brasil' : 'Exterior', para, preco, normal, desconto, ida: dataDaqui(em), volta: dataDaqui(em + dias), paradas, cia, cod, link: 'https://www.google.com/travel/flights' });
   return { itens: [o('Cuiabá', 'CGB', 85, 675, 1381, 51, 'LATAM', 'LA', 1), o('Rio de Janeiro', 'GIG', 60, 412, 780, 47, 'GOL', 'G3', 0), o('Santiago', 'SCL', 90, 1190, 1900, 37, 'LATAM', 'LA', 1), o('Buenos Aires', 'EZE', 75, 890, 1210, 26, 'Aerolíneas Argentinas', 'AR', 0)], quando: new Date().toISOString(), restam: 238 };
 }
 
 export function passagensDemo(f) {
+  const r = somar(passagens1(f), f.pessoas);
+  if (f.pessoas > 1) { r.comparado = true; r.itens[1].separado = { um: r.itens[1].preco - 80, economia: 80 }; }
+  return r;
+}
+
+function passagens1(f) {
   const x = (sai, chega, preco, cia, cod, min, conexoes = []) => ({ preco, cias: [cia], cod, voos: [], de: f.de, para: f.para, sai: `${f.ida} ${sai}`, chega: `${f.ida} ${chega}`, duracao: min, conexoes, tok: `i:demo${preco}` });
   return { itens: [x('06:10', '07:50', 398, 'GOL', 'G3', 100), x('09:00', '10:35', 455, 'LATAM', 'LA', 95), x('12:20', '17:05', 520, 'Azul', 'AD', 285, ['VCP'])], nivel: 'baixo', faixa: [450, 820], link: 'https://www.google.com/travel/flights', quando: new Date().toISOString(), restam: 237 };
 }
 
 export function vendedoresDemo(f) {
+  return somar(vendedores1(f), f.pessoas);
+}
+
+function vendedores1(f) {
   const p = Number(f.tok.replace(/\D/g, '')) || 400;
   return {
     itens: [{ nome: 'Agência Exemplo', preco: p, cia: false }, { nome: 'Companhia Exemplo', preco: p + 38, cia: true }, { nome: 'Outra Agência', preco: p + 61, cia: false }],

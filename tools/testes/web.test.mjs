@@ -328,7 +328,7 @@ test('Aviso de preço: sugestão de limite e lista', async () => {
   assert.equal(limiteSugerido(1082), 970);
   assert.equal(alvosHtml([]), '');
   const h = alvosHtml([{ id: '"><x', de: 'POA', para: 'GRU', ida: '2030-05-01', volta: '', max: 500, preco: null, quando: '' }]);
-  assert.match(h, /R\$ 500/); assert.ok(!h.includes('"><x'));
+  assert.match(h, /R\$\s500/); assert.ok(!h.includes('"><x'));
 });
 
 test('Voo com atraso longo não vira realizado nem aparece no ar antes de sair', async () => {
@@ -348,4 +348,13 @@ test('Quem vende: lista com companhia marcada, volta escolhida e nomes escapados
   const x = { preco: 1, cias: ['GOL'], cod: 'G3', de: 'POA', para: 'GRU', sai: '2030-05-01 06:10', chega: '2030-05-01 07:50', duracao: 100, conexoes: [] };
   const l = resultadoHtml({ itens: [{ ...x, tok: 'i:abc' }, x] }, {});
   assert.equal(l.split('data-action="quem-vende"').length, 2, 'sem código, o cartão não vira botão');
+});
+
+test('Comprar separado: mostra a economia quando compensa e uma linha discreta quando não', async () => {
+  const { resultadoHtml } = await import(new URL('js/passagens.js', raiz));
+  const x = { preco: 600, total: 1200, cias: ['GOL'], cod: 'G3', de: 'POA', para: 'GRU', sai: '2030-05-01 06:10', chega: '2030-05-01 07:50', duracao: 100, conexoes: [] };
+  const h = resultadoHtml({ itens: [{ ...x, separado: { um: 500, economia: 100 } }], comparado: true }, { pessoas: 2 });
+  assert.match(h, /economizar R\$\s100/); assert.match(h, /uma por R\$\s500 e a outra por cerca de R\$\s600, em vez de R\$\s1\.200 juntas/);
+  assert.match(resultadoHtml({ itens: [x], comparado: true }, { pessoas: 2 }), /não compensa/);
+  assert.ok(!/separad/.test(resultadoHtml({ itens: [x] }, { pessoas: 1 })));
 });

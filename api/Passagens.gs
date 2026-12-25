@@ -67,12 +67,43 @@ function linkGoogle_(u) { u = str_(u); return /^https:\/\/www\.google\.com\//.te
 function diaIso_(v) { v = str_(v).slice(0, 10); return /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : ''; }
 function iata3_(v) { v = str_(v).trim().toUpperCase(); return /^[A-Z]{3}$/.test(v) ? v : ''; }
 
+// ---------- 1 ou 2 pessoas ----------
+// A API não documenta se, para 2 pessoas, o preço vem somado (como na tela do Google) ou por pessoa.
+// Na primeira busca para 2, o app compara com a mesma busca para 1 e guarda a resposta (propriedade
+// PRECO_SOMADO_voos / _promos). Para apagar a dúvida de novo, basta apagar a propriedade.
+
+function pessoas_(v) { return Number(v) === 2 ? 2 : 1; }
+
+function precoSomado_(nome, lista, buscarPara1, chave) {
+  var p = propsScript_(), k = 'PRECO_SOMADO_' + nome, g = p.getProperty(k);
+  if (g) return g === '1';
+  if (!lista.length) return true;
+  var um = {}, razoes = [];
+  try { buscarPara1().forEach(function (x) { um['_' + chave(x)] = x.preco; }); } catch (e) { return true; }
+  lista.forEach(function (x) { var u = um['_' + chave(x)]; if (u) razoes.push(x.preco / u); });
+  if (!razoes.length) return true;
+  razoes.sort(function (a, b) { return a - b; });
+  var somado = razoes[Math.floor(razoes.length / 2)] >= 1.5;
+  p.setProperty(k, somado ? '1' : '0');
+  return somado;
+}
+
+/** Deixa cada item com preco (por pessoa), normal (por pessoa) e total (de todos). */
+function porPessoa_(lista, n, somado) {
+  lista.forEach(function (x) {
+    x.total = somado ? x.preco : x.preco * n;
+    if (somado) { x.preco = Math.round(x.preco / n); if (x.normal) x.normal = Math.round(x.normal / n); }
+  });
+  return lista;
+}
+
 /** Promoções a partir de um aeroporto (padrão POA), do maior desconto para o menor. */
 function handlePassagensPromos_(params) {
+  var n = pessoas_(params.pessoas);
   var de = iata3_(params.de) || 'POA';
   var tipo = Object.prototype.hasOwnProperty.call(PASSAGENS_DURACAO_, params.tipo) ? params.tipo : 'semana';
-  return comCachePassagens_('promo:' + de + ':' + tipo, 21600, function () {
-    var j = serpapi_({ engine: 'google_flights_deals', departure_id: de, travel_duration: PASSAGENS_DURACAO_[tipo] });
+  return comCachePassagens_('promo:' + de + ':' + tipo + ':' + n, 21600, function () {
+    var j = serpapi_({ engine: 'google_flights_deals', departure_id: de, travel_duration: PASSAGENS_DURACAO_[tipo], adults: String(n) });
     var l = (j.deals || []).map(function (d) {
       return {
         cidade: limpo_(d.name, 60), pais: limpo_(d.country, 60), para: iata3_(d.arrival_airport_code),
@@ -81,14 +112,18 @@ function handlePassagensPromos_(params) {
         paradas: Number(d.stops) || 0, cia: limpo_(d.airline, 40), cod: limpo_(d.airline_code, 3), link: linkGoogle_(d.flight_link),
       };
     }).filter(function (d) { return d.preco && d.cidade; });
+    if (n > 1) {
+      porPessoa_(l, n, precoSomado_('promos', l, function () { return handlePassagensPromos_({ de: de, tipo: tipo }).itens; },
+        function (x) { return [x.para, x.ida, x.volta, x.cod].join(); }));
+    }
     l.sort(function (a, b) { return b.desconto - a.desconto || a.preco - b.preco; });
     return { itens: l.slice(0, 40) };
   });
 }
 
-/** Confere e normaliza a busca: { de, para, ida, volta, direto }. */
+/** Confere e normaliza a busca: { de, para, ida, volta, direto, pessoas }. */
 function rotaValida_(params) {
-  var f = { de: iata3_(params.de), para: iata3_(params.para), ida: diaIso_(params.ida), volta: diaIso_(params.volta), direto: params.direto === true };
+  var f = { de: iata3_(params.de), para: iata3_(params.para), ida: diaIso_(params.ida), volta: diaIso_(params.volta), direto: params.direto === true, pessoas: pessoas_(params.pessoas) };
   if (!f.de || !f.para || f.de === f.para) throw apiError_('BAD_REQUEST', 'Escolha a origem e o destino.');
   if (!f.ida || f.ida < Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd')) throw apiError_('BAD_REQUEST', 'Escolha uma data de ida a partir de hoje.');
   if (params.volta && (!f.volta || f.volta < f.ida)) throw apiError_('BAD_REQUEST', 'A volta precisa ser depois da ida.');
@@ -115,24 +150,54 @@ function voosDaBusca_(j) {
 /** Código do voo no Google Flights: só letras, números e sinais de base64 (o Apps Script limita a URL a ~2 mil caracteres). */
 function tokenOk_(t) { t = str_(t); return /^[ci]:[A-Za-z0-9+\/=_-]{10,1600}$/.test(t) ? t : ''; }
 
+/** Na busca de voos, o preço para 2 vem somado? */
+function voosSomados_(l, f) {
+  return precoSomado_('voos', l, function () { return itensPara1_(f); }, chaveVoo_);
+}
+
 /** Passagens de uma rota e data, da mais barata para a mais cara (gasta 1 busca). */
 function buscarRota_(f) {
-  var q = { engine: 'google_flights', departure_id: f.de, arrival_id: f.para, outbound_date: f.ida, type: f.volta ? '1' : '2', sort_by: '2' };
+  var q = { engine: 'google_flights', departure_id: f.de, arrival_id: f.para, outbound_date: f.ida, type: f.volta ? '1' : '2', sort_by: '2', adults: String(pessoas_(f.pessoas)) };
   if (f.volta) q.return_date = f.volta;
   if (f.direto) q.stops = '1';
   var j = serpapi_(q);
-  var l = voosDaBusca_(j);
+  var l = voosDaBusca_(j), n = pessoas_(f.pessoas);
+  if (n > 1) porPessoa_(l, n, voosSomados_(l, f));
   var pi = j.price_insights || {}, faixa = pi.typical_price_range || [];
   return {
     itens: l.slice(0, 12), link: linkGoogle_((j.search_metadata || {}).google_flights_url),
-    nivel: { low: 'baixo', typical: 'normal', high: 'alto' }[pi.price_level] || '', faixa: [preco_(faixa[0]), preco_(faixa[1])],
+    nivel: { low: 'baixo', typical: 'normal', high: 'alto' }[pi.price_level] || '', faixa: n > 1 ? [] : [preco_(faixa[0]), preco_(faixa[1])], // para 2, não dá para saber se a faixa é somada
   };
 }
 
 function handlePassagensBuscar_(params) {
   var f = rotaValida_(params);
-  return comCachePassagens_(['busca', f.de, f.para, f.ida, f.volta, f.direto].join(':'), 3600, function () { return buscarRota_(f); });
+  return comCachePassagens_(['busca', f.de, f.para, f.ida, f.volta, f.direto, f.pessoas].join(':'), 3600, function () {
+    var r = buscarRota_(f);
+    if (f.pessoas > 1) compararSeparado_(r, f);
+    return r;
+  });
 }
+
+/**
+ * Vale comprar 2 passagens separadas no mesmo voo? Quando sobra 1 lugar na tarifa barata, a compra
+ * junta cobra a tarifa seguinte nos dois. Separado: 1 na barata + 1 na seguinte, então a economia é
+ * a diferença entre o preço por pessoa para 2 e o preço para 1. Gasta 1 busca (a de 1 pessoa, com cache).
+ */
+var SEPARADO_MINIMO_ = 50;
+function compararSeparado_(r, f) {
+  if (!r.itens.length) return;
+  var um = {};
+  try { itensPara1_(f).forEach(function (x) { um[chaveVoo_(x)] = x.preco; }); } catch (e) { return; } // sem cota: segue sem comparar
+  r.itens.forEach(function (x) {
+    var p = um[chaveVoo_(x)];
+    if (!p) return;
+    r.comparado = true;
+    if (x.preco - p >= SEPARADO_MINIMO_) x.separado = { um: p, economia: x.preco - p };
+  });
+}
+function chaveVoo_(x) { return '_' + x.voos.join('+') + ',' + x.sai; }
+function itensPara1_(f) { return handlePassagensBuscar_({ de: f.de, para: f.para, ida: f.ida, volta: f.volta, direto: f.direto }).itens; }
 
 /**
  * Quem vende um voo da busca e por quanto (companhia, Zupper, Decolar...). Gasta 1 busca na só ida e
@@ -141,10 +206,10 @@ function handlePassagensBuscar_(params) {
 function handlePassagensVendedores_(params) {
   var f = rotaValida_(params), tok = tokenOk_(params.tok);
   if (!tok) throw apiError_('BAD_REQUEST', 'Faça a busca de novo e toque no voo.');
-  var chave = 'vend:' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, [f.de, f.para, f.ida, f.volta, f.direto, tok].join(':')));
+  var chave = 'vend:' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, [f.de, f.para, f.ida, f.volta, f.direto, f.pessoas, tok].join(':')));
   return comCachePassagens_(chave, 3600, function () {
     var pedir = function (campo, valor) {
-      var q = { engine: 'google_flights', departure_id: f.de, arrival_id: f.para, outbound_date: f.ida, type: f.volta ? '1' : '2' };
+      var q = { engine: 'google_flights', departure_id: f.de, arrival_id: f.para, outbound_date: f.ida, type: f.volta ? '1' : '2', adults: String(f.pessoas) };
       if (f.volta) q.return_date = f.volta;
       if (campo === 'departure_token') { q.sort_by = '2'; if (f.direto) q.stops = '1'; }
       q[campo] = valor;
@@ -165,6 +230,7 @@ function handlePassagensVendedores_(params) {
       return null;
     }).filter(function (x) { return x && x.nome; }).sort(function (a, b) { return a.preco - b.preco; })
       .filter(function (x) { var k = '_' + x.nome; if (vistos[k]) return false; vistos[k] = true; return true; });
+    if (f.pessoas > 1) porPessoa_(l, f.pessoas, propsScript_().getProperty('PRECO_SOMADO_voos') !== '0');
     return { itens: l.slice(0, 10), volta: volta, link: linkGoogle_((j.search_metadata || {}).google_flights_url) };
   });
 }
@@ -195,11 +261,11 @@ function handlePrecoSalvar_(params, email) {
   var f = rotaValida_(params), max = Math.round(Number(params.max));
   if (!(max >= 50 && max <= 100000)) throw apiError_('BAD_REQUEST', 'Informe o valor máximo por pessoa.');
   var l = mudarAlvos_(function (l) {
-    var igual = function (x) { return x.de === f.de && x.para === f.para && x.ida === f.ida && x.volta === f.volta && x.direto === f.direto; };
+    var igual = function (x) { return x.de === f.de && x.para === f.para && x.ida === f.ida && x.volta === f.volta && x.direto === f.direto && pessoas_(x.pessoas) === f.pessoas; };
     l = l.filter(function (x) { return !igual(x); });
     if (l.length >= PRECO_MAX_) throw apiError_('BAD_REQUEST', 'Já são ' + PRECO_MAX_ + ' avisos de preço. Apague um para criar outro.');
     var atual = preco_(params.atual);
-    l.push({ id: Utilities.getUuid().slice(0, 8), de: f.de, para: f.para, ida: f.ida, volta: f.volta, direto: f.direto, max: max,
+    l.push({ id: Utilities.getUuid().slice(0, 8), de: f.de, para: f.para, ida: f.ida, volta: f.volta, direto: f.direto, pessoas: f.pessoas, max: max,
       preco: atual, quando: atual ? agoraIso_() : '', avisado: atual && atual <= max ? atual : 0 });
     return l;
   });
@@ -237,7 +303,7 @@ function vigiaPrecos_(agora) {
   var menor = r.itens.length ? r.itens[0].preco : null, avisado = Number(x.avisado) || 0;
   if (menor && menor <= x.max && (!avisado || menor < avisado * 0.97)) {
     avisos.push({ quando: agoraIso_(), id: '', voo: '', tipo: 'preco', fonte: 'google flights',
-      mensagem: x.de + ' → ' + x.para + ', ' + dataBr_(x.ida) + (x.volta ? ' a ' + dataBr_(x.volta) : '') + ': ' + reais_(menor) + ' por pessoa (seu limite: ' + reais_(x.max) + '). Confira logo, o preço muda.' });
+      mensagem: x.de + ' → ' + x.para + ', ' + dataBr_(x.ida) + (x.volta ? ' a ' + dataBr_(x.volta) : '') + ': ' + reais_(menor) + ' por pessoa' + (pessoas_(x.pessoas) > 1 ? ', com 2 lugares' : '') + ' (seu limite: ' + reais_(x.max) + '). Confira logo, o preço muda.' });
     avisado = menor;
   } else if (menor && menor > x.max) avisado = 0;
   atualiza({ quando: new Date(agora).toISOString(), preco: menor, avisado: avisado });

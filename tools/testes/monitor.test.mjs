@@ -883,3 +883,40 @@ test('quem vende: só ida gasta uma busca', () => {
   const r = ctx.handlePassagensVendedores_({ de: 'POA', para: 'GRU', ida: '2030-05-01', volta: '', tok: 'c:dm9vLXNvLWlkYQ==' });
   assert.equal(r.itens[0].nome, 'Zupper'); assert.equal(r.volta, null); assert.equal(r.restam, 239);
 });
+
+const vooSerp = (preco, h, n) => ({ price: preco, total_duration: 100, departure_token: 'dG9rZW4tZGEtaWRh', flights: [{ departure_airport: { id: 'POA', time: `2030-05-01 ${h}` }, arrival_airport: { id: 'GRU', time: '2030-05-01 23:00' }, airline: 'GOL', flight_number: n }] });
+
+for (const [nome, k] of [['somado', 2], ['por pessoa', 1]]) {
+  test(`2 pessoas: preço que vem ${nome} vira por pessoa e total, e mostra se compensa separado`, () => {
+    const para2 = { best_flights: [vooSerp(600 * k, '06:10', 'G3 1'), vooSerp(700 * k, '09:00', 'G3 2'), vooSerp(720 * k, '12:00', 'G3 3')], price_insights: { price_level: 'low', typical_price_range: [450, 820] } };
+    const para1 = { best_flights: [vooSerp(500, '06:10', 'G3 1'), vooSerp(690, '09:00', 'G3 2'), vooSerp(720, '12:00', 'G3 3')] };
+    const { ctx, props } = ambiente([{ code: 200, body: para2 }, { code: 200, body: para1 }, { code: 200, body: { booking_options: [{ together: { book_with: 'Zupper', price: 600 * k } }] } }]);
+    const mem = new Map(), urls = [], fetch = ctx.UrlFetchApp.fetch;
+    ctx.CacheService.getScriptCache = () => ({ get: (c) => mem.get(c) ?? null, put: (c, v) => { mem.set(c, v); } });
+    ctx.UrlFetchApp.fetch = (u) => { urls.push(u); return fetch(u); };
+    props.SERPAPI_KEY = 'x';
+    const f = { de: 'POA', para: 'GRU', ida: '2030-05-01', volta: '', pessoas: 2 };
+    const r = ctx.handlePassagensBuscar_(f);
+    assert.equal(r.itens.map((x) => `${x.preco}/${x.total}`).join(), '600/1200,700/1400,720/1440');
+    assert.equal(props.PRECO_SOMADO_voos, k === 2 ? '1' : '0');
+    assert.equal(r.comparado, true); assert.equal(r.itens[0].separado.economia, 100); assert.equal(r.itens[0].separado.um, 500);
+    assert.equal(r.itens[1].separado, undefined, 'diferença pequena não vira aviso');
+    assert.equal(r.faixa.length, 0); assert.equal(r.restam, 238);
+    assert.match(urls[0], /adults=2/); assert.match(urls[1], /adults=1/);
+    assert.equal(ctx.handlePassagensBuscar_({ ...f, pessoas: 1 }).itens[0].preco, 500);
+    assert.equal(urls.length, 2, 'a busca de 1 já estava no cache');
+    const v = ctx.handlePassagensVendedores_({ ...f, tok: 'c:dm9vLXNvLWlkYQ==' });
+    assert.equal(v.itens[0].preco, 600); assert.equal(v.itens[0].total, 1200); assert.match(urls[2], /adults=2/);
+  });
+}
+
+test('2 pessoas: promoções por pessoa e com total; sem cota para comparar, a busca continua', () => {
+  const d = (preco, normal) => ({ code: 200, body: { deals: [{ name: 'Santiago', country: 'Chile', price: preco, average_price: normal, discount_percentage: 40, outbound_date: '2030-03-10', return_date: '2030-03-17', arrival_airport_code: 'SCL', airline_code: 'LA' }] } });
+  const { ctx, props } = ambiente([d(2400, 4000), d(1200, 2000), { code: 200, body: { best_flights: [vooSerp(1200, '06:10', 'G3 1')] } }]);
+  props.SERPAPI_KEY = 'x';
+  const p = ctx.handlePassagensPromos_({ tipo: 'semana', pessoas: 2 }).itens[0];
+  assert.equal(p.preco, 1200); assert.equal(p.total, 2400); assert.equal(p.normal, 2000); assert.equal(props.PRECO_SOMADO_promos, '1');
+  props.LIMITE_PASSAGENS = '3';
+  const r = ctx.handlePassagensBuscar_({ de: 'POA', para: 'GRU', ida: '2030-05-01', volta: '', pessoas: 2 });
+  assert.equal(r.itens[0].total, 1200); assert.equal(r.comparado, undefined);
+});

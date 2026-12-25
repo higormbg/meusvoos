@@ -516,6 +516,10 @@ body.publica .trecho { cursor: default; }
 .ofertas, #p-res:not(:empty) { margin-top: var(--s3); }
 .nivel-baixo b { color: var(--ok); }
 .nivel-alto b { color: var(--warn); }
+#p-res .separado { margin: var(--s3) 0; }
+.separado p { margin: 0; }
+.separado b { color: var(--ok); }
+.separado p + p { margin-top: var(--s2); }
 #form-preco { margin-top: var(--s3); }
 .oferta-btn { width: 100%; font: inherit; text-align: left; cursor: pointer; }
 .quem-vende { font-size: var(--t-footnote); font-weight: 600; color: var(--accent); }
