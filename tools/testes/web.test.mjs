@@ -417,6 +417,9 @@ test('ficha do avião tocado no mapa: só mostra a rota que combina com a posiç
   assert.equal(t([['GRU', 'POA', 'GRU']], -28.2, -50.3, 30), 'POA-GRU', 'ida e volta com o mesmo número');
   assert.equal(t([['EZE', 'GIG', 'SCL']], -28.5, -49.9, 58), 'EZE-GIG', 'voo com escala: o trecho certo');
   assert.equal(t([['POA', 'GRU']], -29.99, -51.17, 200, 0), 'POA-GRU', 'no chão a direção não conta');
+  assert.equal(t([['GRU', 'PFB']], -28.55, -49.07, 220), null, 'descendo pelo litoral não vai para o interior');
+  assert.equal(t([['GRU', 'POA']], -28.55, -49.07, 220), 'GRU-POA');
+  assert.equal(t([['CNF', 'POA']], -29.77, -50.49, 263, 6000), 'CNF-POA', 'curva de chegada');
   assert.equal(t([['ZZZ', 'GRU']], -28.2, -50.3, 30), null); assert.equal(trechoDoAviao([], { lat: 0, lon: 0 }), null);
   const v = { voo: 'LA 9001', modelo: 'A20N', reg: 'PR-XXX', alt: 6500, vel: 720, sobe: 1 }, tr = trechoDoAviao([['POA', 'GRU']], { lat: -28.2, lon: -50.3, dir: 30, alt: 6500 });
   const h = fichaAviao(v, tr);

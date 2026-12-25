@@ -2,8 +2,8 @@
 // matrícula, altitude, velocidade e quanto falta. A rota vem de bases abertas pelo número do voo;
 // como às vezes estão velhas, só aparece se combinar com onde o avião está e para onde aponta.
 
-import { aero, distKm, rumo, nomeCia, nomeAeronave, CIAS } from './dados.js?v=1.14.0';
-import { esc } from './ui.js?v=1.14.0';
+import { aero, distKm, rumo, nomeCia, nomeAeronave, CIAS } from './dados.js?v=1.14.1';
+import { esc } from './ui.js?v=1.14.1';
 
 const difAngulo = (a, b) => Math.abs(((a - b + 540) % 360) - 180);
 
@@ -15,9 +15,10 @@ export function trechoDoAviao(rotas, p) {
   for (const r of rotas || []) {
     const ok = r.slice(1).map((d, i) => ({ o: aero(r[i]), d: aero(d) })).filter((t) => t.o && t.d && t.o.iata !== t.d.iata).map((t) => {
       const deO = distKm(t.o, p), falta = distKm(p, t.d), direto = distKm(t.o, t.d);
+      // Medido em voos reais (dez/2026): rota certa desvia até 2% e aponta a menos de 30° do destino; a errada, 20% e 58°.
       // Perto do aeroporto o avião faz curvas, e no chão aponta para qualquer lado: a direção não conta.
       const manobra = !p.alt || Math.min(deO, falta) < 80;
-      return { ...t, falta, desvio: deO + falta - direto, ok: deO + falta <= direto * 1.15 + 80 && (manobra || difAngulo(p.dir, rumo(p, t.d)) < 60) };
+      return { ...t, falta, desvio: deO + falta - direto, ok: deO + falta <= direto * 1.08 + 60 && (manobra || difAngulo(p.dir, rumo(p, t.d)) < 40) };
     }).filter((t) => t.ok).sort((a, b) => a.desvio - b.desvio);
     if (ok.length) return ok[0];
   }
