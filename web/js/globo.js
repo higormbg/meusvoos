@@ -6,7 +6,7 @@
 // Sem aoTocar (ex.: computador com roda do mouse), a pinça e a roda aproximam o próprio globo.
 // Se as imagens não carregarem, usa a máscara simples de terra e mar (data/terra.png).
 
-import { pontoSubsolar } from './sol.js?v=1.13.1';
+import { pontoSubsolar } from './sol.js?v=1.13.2';
 
 const RAD = Math.PI / 180;
 const LUT = 8192; // tabela seno da latitude → linha da imagem (evita um asin por pixel)
@@ -257,6 +257,7 @@ export function criarGlobo(canvas, { rotas = [], pontos = [], rotulos = true, av
     if (st.ceu) {
       const idade = (Date.now() - st.ceu.t) / 60000;
       let andando = false;
+      const postos = []; // de longe, avião em cima de avião vira borrão: mostra um só
       ctx.fillStyle = cor.real || cor.escuro ? '#ffffff' : '#0b1220';
       st.ceu.avioes.forEach(([la, lo, dir, vel], i) => {
         const t = Math.min(1, (performance.now() - st.ceu.ini[i]) / CEU_MS), falta = CEU_MIN * (1 - t) ** 2;
@@ -264,7 +265,8 @@ export function criarGlobo(canvas, { rotas = [], pontos = [], rotulos = true, av
         ctx.globalAlpha = 0.85 * Math.min(1, t * 5);
         const p = seguirReto(la, lo, dir, vel, idade - falta), f = seguirReto(la, lo, dir, vel, idade - falta + 8);
         const q = projetar(p.lat, p.lon), g = projetar(f.lat, f.lon);
-        if (q.z <= 0.12) return;
+        if (q.z <= 0.12 || postos.some((o) => Math.abs(o.x - q.x) * R < 8 && Math.abs(o.y - q.y) * R < 8)) return;
+        postos.push(q);
         ctx.save();
         ctx.translate(cx + q.x * R, cy - q.y * R);
         ctx.rotate(Math.atan2(g.x - q.x, g.y - q.y));

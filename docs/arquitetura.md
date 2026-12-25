@@ -181,3 +181,4 @@ Cada rotina grava o resultado da última execução (`SYNC_<rotina>`) e, quando 
 - **Feriadões** (`js/feriados.js`): calculados no aparelho a partir da Páscoa e das datas fixas. Nas promoções, busca saída na véspera ou no primeiro dia livre e volta no último dia ou um antes.
 - **Câmbio** (`Cambio.gs`): `CAMBIO_ALVOS` guarda um aviso por moeda, conferido uma vez por dia a partir das 10h; some no fim da viagem.
 - **Aviões no globo** (`voos.ceu`): no globo da tela inicial e no mapa aberto por ele, amostra de até 48 aviões de linha em volta de 8 cidades, em 4 grupos pedidos um a um, cache de 15 min. Não roda com voo de vocês no ar. O adsb.lol é o reserva: em 25/12/2026 ele recusava (429) as consultas saídas do Google.
+- **Mapa com zoom** (`voos.ceu` com `lat`, `lon`, `raio`): a partir do zoom 5,5 busca todos os aviões da região, inclusive baixos e no chão. Atualiza a cada minuto com o mapa aberto, cache de 50 s, teto de 600 por dia.

@@ -272,7 +272,12 @@ html:has(body.is-mapa), body.is-mapa { overflow: hidden; overscroll-behavior: no
 body.is-mapa .topbar, body.is-mapa .tabbar { display: none; }
 .mapa-tela { position: fixed; inset: 0; z-index: 30; background: #02050b; color: #fff; touch-action: none; overscroll-behavior: none; }
 /* App instalado no iPhone: sem rolagem, o "inset: 0" termina antes do fim da tela (sobra uma faixa preta). */
-@media (display-mode: standalone) { .mapa-tela { bottom: auto; height: 100vh; height: 100lvh; } }
+@media (display-mode: standalone) {
+  /* Página sem rolagem encolhe a área visível no iPhone: aqui ela continua "rolável", mas o mapa ocupa tudo e segura o dedo. */
+  html:has(body.is-mapa), body.is-mapa { overflow: visible; }
+  body.is-mapa { min-height: 130vh; min-height: 130lvh; }
+  .mapa-tela { position: absolute; bottom: auto; height: 100vh; height: 100lvh; }
+}
 /* O MapLibre põe position: relative no contêiner; o seletor mais específico vence. */
 .mapa-tela > .mapa { position: absolute; inset: 0; width: 100%; height: 100%; }
 .mapa-topo { position: absolute; z-index: 2; top: calc(var(--safe-t) + 10px); left: 12px; right: 12px; display: flex; align-items: center; justify-content: space-between; gap: var(--s2); pointer-events: none; }

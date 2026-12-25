@@ -121,6 +121,7 @@ var CEU_POR_DIA_ = 100;
 
 /** { g: 0 a 3 } → { quando, avioes: [[lat, lon, direção, km/h, voo, modelo, altitude em m], ...] } */
 function handleCeu_(params) {
+  if (params && params.raio) return ceuRegiao_(params);
   var grupo = Math.floor(Number(params && params.g) || 0), pontos = CEU_GRUPOS_[grupo];
   if (!pontos) throw apiError_('BAD_REQUEST', 'Grupo inválido.');
   var cache = CacheService.getScriptCache(), k = 'ceu:' + grupo, g = cache.get(k);
@@ -141,6 +142,34 @@ function handleCeu_(params) {
   return r;
 }
 
+/**
+ * Mapa com zoom: todos os aviões da região na tela, inclusive baixos e no chão do aeroporto.
+ * { lat, lon, raio (milhas náuticas) }, arredondados para o cache servir a quem está vendo perto. Vale 50 s.
+ */
+var CEU_REGIAO_DIA_ = 600;
+function ceuRegiao_(params) {
+  var lat = Math.round(Number(params.lat) * 4) / 4, lon = Math.round(Number(params.lon) * 4) / 4, raio = Number(params.raio);
+  if (!(Math.abs(lat) <= 85) || !(Math.abs(lon) <= 180) || !(raio > 0)) throw apiError_('BAD_REQUEST', 'Região inválida.');
+  raio = raio <= 60 ? 60 : raio <= 130 ? 130 : 250;
+  var cache = CacheService.getScriptCache(), k = ['ceur', lat, lon, raio].join(':'), g = cache.get(k), r = { quando: '', avioes: [] };
+  if (g) return JSON.parse(g);
+  var p = propsScript_(), hoje = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
+  var uso = str_(p.getProperty('CEU_REGIAO')).split('|'), n = uso[0] === hoje ? Number(uso[1]) || 0 : 0;
+  if (n >= CEU_REGIAO_DIA_) return r;
+  p.setProperty('CEU_REGIAO', hoje + '|' + (n + 1));
+  try {
+    adsb_('lat/' + lat + '/lon/' + lon + '/dist/' + raio).forEach(function (a) {
+      if (r.avioes.length >= 80 || typeof a.lat !== 'number' || typeof a.lon !== 'number' || Number(a.seen_pos) > 60 || /^C/.test(str_(a.category))) return; // C = carro da pista
+      var chao = a.alt_baro === 'ground', dir = Number(a.track);
+      if (isNaN(dir)) dir = Number(a.true_heading) || 0;
+      r.avioes.push([Math.round(a.lat * 1e4) / 1e4, Math.round(a.lon * 1e4) / 1e4, Math.round(dir), Math.round((Number(a.gs) || 0) * 1.852), nomeVoo_(a.flight || a.r), limpo_(a.t, 6), chao ? 0 : Math.round((Number(a.alt_baro) || 0) * 0.3048)]);
+    });
+    r.quando = new Date().toISOString();
+    cache.put(k, JSON.stringify(r), 50);
+  } catch (e) { cache.put(k, JSON.stringify(r), 120); }
+  return r;
+}
+
 /** Código do rádio → número do voo como na passagem: "TAM3410" → "LA 3410". Companhia fora da lista fica como está. */
 function nomeVoo_(sinal) {
   var s = limpo_(sinal, 10).toUpperCase(), m = /^([A-Z]{3})0*(\d+)$/.exec(s), achou = '';
@@ -154,7 +183,7 @@ function amostraCeu_(ac) {
   ac.forEach(function (a) {
     var alt = Number(a.alt_baro), vel = Number(a.gs), dir = Number(a.track);
     if (s.length >= CEU_POR_PONTO_ || !(alt >= 20000) || !(vel >= 330) || isNaN(dir) || typeof a.lat !== 'number' || typeof a.lon !== 'number' || Number(a.seen_pos) > 60) return;
-    if (s.some(function (b) { return Math.abs(b[0] - a.lat) + Math.abs(b[1] - a.lon) < 2; })) return;
+    if (s.some(function (b) { return Math.abs(b[0] - a.lat) + Math.abs(b[1] - a.lon) < 3.5; })) return;
     s.push([Math.round(a.lat * 100) / 100, Math.round(a.lon * 100) / 100, Math.round(dir), Math.round(vel * 1.852), nomeVoo_(a.flight), limpo_(a.t, 6), Math.round(alt * 0.3048)]);
   });
   return s;

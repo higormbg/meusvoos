@@ -1001,4 +1001,10 @@ test('aviões do globo: amostra só de linha em cruzeiro, espaçada, com teto, r
   mem.clear(); ctx.podeEstarNoAr_ = pode; ctx.lerVoos_ = () => []; props.CEU_USO = props.CEU_USO.replace(/\|.*/, '|100');
   ctx.handleCeu_({ g: 0 }); assert.equal(urls.length, 0, 'teto do dia');
   assert.throws(() => ctx.handleCeu_({ g: 9 }), /inválido/);
+  fi = 200; urls = []; ac.push(a(-30, -51, { category: 'C1' }), a(-30, -51.2, { alt_baro: 'ground', gs: 0, track: undefined, true_heading: 110, flight: '', r: 'PR-AAA' }));
+  const z = ctx.handleCeu_({ lat: -29.99, lon: -51.17, raio: 40 });
+  assert.match(urls[0], /v3\/lat\/-30\/lon\/-51\.25\/dist\/60$/); assert.equal(JSON.stringify(z.avioes.at(-1)), '[-30,-51.2,110,0,"PR-AAA","A320",0]');
+  assert.equal(z.avioes.length, 7, 'baixos e no chão entram; carro de pista e sinal velho, não');
+  ctx.handleCeu_({ lat: -30.05, lon: -51.2, raio: 50 }); assert.equal(urls.length, 1, 'mesma região vem do cache');
+  assert.throws(() => ctx.handleCeu_({ lat: 'x', lon: 0, raio: 50 }), /inválida/);
 });
