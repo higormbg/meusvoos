@@ -532,6 +532,7 @@ body.publica .trecho { cursor: default; }
 .cambio-alvo { display: flex; justify-content: space-between; align-items: center; margin: 0; }
 #cambio summary { min-height: var(--tap); display: flex; align-items: center; color: var(--accent); font-weight: 600; cursor: pointer; }
 .cambio-form { margin-bottom: var(--s3); }
+.para-2 { font-size: var(--t-footnote); font-weight: 650; }
 #form-preco { margin-top: var(--s3); }
 .oferta-btn { width: 100%; font: inherit; text-align: left; cursor: pointer; }
 .quem-vende { font-size: var(--t-footnote); font-weight: 600; color: var(--accent); }

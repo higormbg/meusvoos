@@ -1,7 +1,7 @@
 // Câmbio da viagem: quanto está a moeda do destino, o intervalo dos últimos 30 dias e o aviso de queda.
 
-import { esc, icon } from './ui.js?v=1.12.0';
-import { api } from './api.js?v=1.12.0';
+import { esc, icon } from './ui.js?v=1.12.1';
+import { api } from './api.js?v=1.12.1';
 
 const EURO = 'AT BE CY DE EE ES FI FR GR HR IE IT LT LU LV MT NL PT SI SK MC SM VA ME XK';
 const MOEDAS = { US: 'USD', PR: 'USD', EC: 'USD', PA: 'USD', SV: 'USD', AR: 'ARS', CL: 'CLP', UY: 'UYU', PY: 'PYG', PE: 'PEN', CO: 'COP', MX: 'MXN', BO: 'BOB', DO: 'DOP', CR: 'CRC', GB: 'GBP', CH: 'CHF', CA: 'CAD', JP: 'JPY', AU: 'AUD', NZ: 'NZD', ZA: 'ZAR', TR: 'TRY', AE: 'AED' };

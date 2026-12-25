@@ -1,10 +1,10 @@
 // Passagens: busca por rota e data, aviso de preço e promoções saindo de Porto Alegre (preços do Google Flights).
 
-import { api } from './api.js?v=1.12.0';
-import { esc, icon, dataCurta, diaSemana, duracao, num, hojeIso } from './ui.js?v=1.12.0';
-import { aero } from './dados.js?v=1.12.0';
-import { feriadoes } from './feriados.js?v=1.12.0';
-import { logoCia } from './logos.js?v=1.12.0';
+import { api } from './api.js?v=1.12.1';
+import { esc, icon, dataCurta, diaSemana, duracao, num, hojeIso } from './ui.js?v=1.12.1';
+import { aero } from './dados.js?v=1.12.1';
+import { feriadoes } from './feriados.js?v=1.12.1';
+import { logoCia } from './logos.js?v=1.12.1';
 
 const PERIODOS = [['fds', '2 a 4 dias'], ['semana', '1 semana'], ['quinzena', '2 semanas'], ['feriado', 'Feriadão']];
 const PESSOAS_KEY = 'mv_passagens_pessoas';
@@ -13,7 +13,7 @@ const lerPessoas = () => { try { return localStorage.getItem(PESSOAS_KEY) === '1
 const est = { pessoas: lerPessoas(), form: { de: 'POA', para: '', ida: '', volta: '', direto: false, pessoas: 1 }, busca: null, vend: {}, tipo: 'semana', onde: 'br', fer: 0, promos: {} };
 
 const reais = (n) => `R$\u00a0${num(n)}`; // espaço que não quebra a linha
-const total = (x) => (x.total > x.preco ? `<span class="fine muted">total ${reais(x.total)}</span>` : '');
+const total = (x) => (x.total > x.preco ? `<span class="fine muted">por pessoa</span><span class="para-2">as 2: ${reais(x.total)}</span>` : '');
 const paradasTxt = (n) => (n ? `${n} ${n > 1 ? 'paradas' : 'parada'}` : 'direto');
 const periodo = (ida, volta) => `${diaSemana(ida)}, ${dataCurta(ida, false)}${volta ? ` a ${diaSemana(volta)}, ${dataCurta(volta, false)}` : ''}`;
 const externo = (url) => (/^https:\/\/www\.google\.com\//.test(url || '') ? `href="${esc(url)}" target="_blank" rel="noopener noreferrer"` : '');

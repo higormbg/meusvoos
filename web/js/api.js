@@ -3,7 +3,7 @@
 // sessão assinada, mesmo esquema do Minhas Despesas). O app guarda a última lista no aparelho
 // (só com sessão válida) para abrir rápido; quem decide acesso é sempre a API.
 
-import { CONFIG } from './config.js?v=1.12.0';
+import { CONFIG } from './config.js?v=1.12.1';
 
 const SESSION_KEY = 'mv_session';
 const CACHE_KEY = 'mv_cache';
@@ -120,7 +120,7 @@ export const api = {
     if (DEMO) {
       if (!demo) {
         // Os voos fictícios só são baixados na demonstração.
-        const { vooDemo, avisosDemo, precosDemo } = await import('./demo.js?v=1.12.0');
+        const { vooDemo, avisosDemo, precosDemo } = await import('./demo.js?v=1.12.1');
         demo = { voos: vooDemo(), avisos: avisosDemo(), precos: precosDemo(), uso: { unidades: 12, limite: 95, rotulo: 'consultas', fornecedor: 'demo' } };
       }
       return demo;
@@ -180,12 +180,12 @@ export const api = {
   },
   /** Promoções saindo de Porto Alegre ('fds' | 'semana' | 'quinzena'). */
   async promocoes(tipo, pessoas = 1, datas = {}) {
-    if (DEMO) return (await import('./demo.js?v=1.12.0')).promosDemo(tipo, pessoas, datas);
+    if (DEMO) return (await import('./demo.js?v=1.12.1')).promosDemo(tipo, pessoas, datas);
     return request('passagens.promos', { tipo, pessoas, ...datas }, 90000);
   },
   /** Passagens de uma rota e data: { de, para, ida, volta, direto, pessoas }. */
   async passagens(f) {
-    if (DEMO) return (await import('./demo.js?v=1.12.0')).passagensDemo(f);
+    if (DEMO) return (await import('./demo.js?v=1.12.1')).passagensDemo(f);
     return request('passagens.buscar', f, 90000);
   },
   /** Posição do avião agora (adsb.lol, pelo servidor), ou null. */
@@ -196,7 +196,7 @@ export const api = {
   /** Câmbio: 'ver' ({ moeda }), 'salvar' ({ moeda, max, ate }) ou 'excluir' ({ moeda }). */
   async cambio(acao, params) {
     if (DEMO) {
-      if (acao === 'ver') return (await import('./demo.js?v=1.12.0')).cambioDemo(params.moeda);
+      if (acao === 'ver') return (await import('./demo.js?v=1.12.1')).cambioDemo(params.moeda);
       throw erro('DEMO', 'Indisponível na demonstração.');
     }
     const r = await request(`cambio.${acao}`, params, 30000);
@@ -205,7 +205,7 @@ export const api = {
   },
   /** Quem vende um voo da busca: os campos da busca + tok (vem em cada resultado). */
   async vendedores(f) {
-    if (DEMO) return (await import('./demo.js?v=1.12.0')).vendedoresDemo(f);
+    if (DEMO) return (await import('./demo.js?v=1.12.1')).vendedoresDemo(f);
     return request('passagens.vendedores', f, 90000);
   },
   /** Avisos de preço: cria ({ de, para, ida, volta, direto, max, atual }) ou apaga ({ id }). Devolve a lista. */
