@@ -1,0 +1,6 @@
+<!doctype html><meta charset="utf-8"><title>Teste</title><pre id="r">testando</pre><script type="module">
+const r=document.getElementById('r');r.textContent='origem '+location.origin+'\n';
+for(const u of ['https://api.adsb.lol/v2/lat/-23.4/lon/-46.5/dist/250','https://opendata.adsb.fi/api/v3/lat/-23.4/lon/-46.5/dist/250','https://api.airplanes.live/v2/point/-23.4/-46.5/250']){
+try{const x=await fetch(u);const j=await x.json();r.textContent+=u+' -> '+x.status+' '+((j.ac||j.aircraft||[]).length)+'\n'}catch(e){r.textContent+=u+' -> ERRO '+e.message+'\n'}}
+r.textContent+='fim';
+</script>
