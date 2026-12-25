@@ -518,6 +518,11 @@ body.publica .trecho { cursor: default; }
 .nivel-alto b { color: var(--warn); }
 .so-direto { display: flex; align-items: center; gap: 10px; min-height: var(--tap); font-size: var(--t-callout); }
 .so-direto input { width: 20px; height: 20px; accent-color: var(--accent); }
+.segmento-2 { margin-top: var(--s2); }
+/* iPhone: campo de data vazio aparece em branco; mostra o que ele é. */
+.f-vazia { display: none; position: absolute; left: var(--s3); bottom: 13px; pointer-events: none; font-size: var(--t-body); font-weight: 500; color: var(--muted); }
+.sem-data { color: transparent !important; }
+.sem-data + .f-vazia { display: block; }
 .carregando-p { padding: var(--s6) 0; }
 .passos { margin: var(--s2) 0 0; padding-left: 1.3em; display: grid; gap: var(--s2); }
 

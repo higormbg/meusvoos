@@ -292,3 +292,10 @@ test('Viagem com só o trecho de volta cadastrado aparece como Volta', async () 
   const [g] = agruparViagens([{ id: 'x', conta: true, data: '2030-06-26', origem: 'GRU', destino: 'POA', o: { cidade: 'São Paulo', lat: 0, lon: 0 }, d: { cidade: 'Porto Alegre', lat: 0, lon: 0 }, depUtc: 1, arrUtc: 2 }], 'Porto Alegre');
   assert.equal(g.titulo, 'São Paulo'); assert.equal(g.parte.x, 'Volta');
 });
+
+test('Promoções: separa Brasil e exterior, da mais barata para a mais cara', async () => {
+  const { filtrarPromos } = await import(new URL('js/passagens.js', raiz));
+  const l = [{ cidade: 'Caracas', pais: 'Venezuela', preco: 2713 }, { cidade: 'Foz', pais: 'Brasil', preco: 828 }, { cidade: 'Cuiabá', pais: 'Brazil', preco: 675 }];
+  assert.equal(filtrarPromos(l, 'br').map((x) => x.cidade).join(), 'Cuiabá,Foz');
+  assert.equal(filtrarPromos(l, 'ext').map((x) => x.cidade).join(), 'Caracas');
+});

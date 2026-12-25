@@ -1,17 +1,17 @@
 // Passagens: busca por rota e data, e promoções saindo de Porto Alegre (preços do Google Flights).
 
-import { api } from './api.js?v=1.8.0';
-import { esc, icon, dataCurta, diaSemana, duracao, num, hojeIso } from './ui.js?v=1.8.0';
-import { aero } from './dados.js?v=1.8.0';
-import { logoCia } from './logos.js?v=1.8.0';
+import { api } from './api.js?v=1.8.1';
+import { esc, icon, dataCurta, diaSemana, duracao, num, hojeIso } from './ui.js?v=1.8.1';
+import { aero } from './dados.js?v=1.8.1';
+import { logoCia } from './logos.js?v=1.8.1';
 
-const PERIODOS = [['fds', 'Fim de semana'], ['semana', '1 semana'], ['quinzena', '2 semanas']];
+const PERIODOS = [['fds', '2 a 4 dias'], ['semana', '1 semana'], ['quinzena', '2 semanas']];
 // Fica na memória enquanto o app está aberto: trocar de tela não perde a busca nem gasta outra.
-const est = { form: { de: 'POA', para: '', ida: '', volta: '', direto: false }, busca: null, tipo: 'semana', promos: {} };
+const est = { form: { de: 'POA', para: '', ida: '', volta: '', direto: false }, busca: null, tipo: 'semana', onde: 'br', promos: {} };
 
 const reais = (n) => `R$ ${num(n)}`;
 const paradasTxt = (n) => (n ? `${n} ${n > 1 ? 'paradas' : 'parada'}` : 'direto');
-const periodo = (ida, volta) => `${diaSemana(ida)}, ${dataCurta(ida, !volta)}${volta ? ` a ${diaSemana(volta)}, ${dataCurta(volta)}` : ''}`;
+const periodo = (ida, volta) => `${diaSemana(ida)}, ${dataCurta(ida, false)}${volta ? ` a ${diaSemana(volta)}, ${dataCurta(volta, false)}` : ''}`;
 const externo = (url) => (/^https:\/\/www\.google\.com\//.test(url || '') ? `href="${esc(url)}" target="_blank" rel="noopener noreferrer"` : '');
 
 const semChave = () => `<div class="painel"><p><b>Falta ligar a busca (uma vez só, grátis e sem cartão).</b></p>
@@ -25,6 +25,10 @@ export function promoHtml(d) {
     <span class="oferta-txt"><b>${esc(d.cidade)}</b><span class="fine muted">${esc(periodo(d.ida, d.volta))}</span><span class="fine muted">${esc([d.cia, paradasTxt(d.paradas)].filter(Boolean).join(' · '))}</span></span>
     <span class="oferta-preco"><b>${reais(d.preco)}</b>${d.desconto > 0 ? `<span class="desc">−${d.desconto}%</span>` : ''}${d.normal > d.preco ? `<span class="fine muted">normal ${reais(d.normal)}</span>` : ''}</span></${attrs ? 'a' : 'div'}>`;
 }
+
+const noBrasil = (d) => /^bra[sz]il$/i.test(d.pais || '');
+/** Só do Brasil ou do exterior, da mais barata para a mais cara (o desconto alto sozinho engana em rota pouco voada). */
+export const filtrarPromos = (l, onde) => l.filter((d) => noBrasil(d) === (onde === 'br')).sort((a, b) => a.preco - b.preco);
 
 export function resultadoHtml(r, f) {
   if (r.semChave) return semChave();
@@ -50,8 +54,8 @@ export async function telaPassagens() {
       <form id="form-passagens" class="form" novalidate>
         <div class="f-linha">${campo('de', 'De')}${campo('para', 'Para')}</div>
         <div class="f-linha">
-          <label class="f"><span>Ida</span><input id="p-ida" name="ida" type="date" min="${hoje}" value="${esc(f.ida)}"></label>
-          <label class="f"><span>Volta (opcional)</span><input id="p-volta" name="volta" type="date" min="${hoje}" value="${esc(f.volta)}"></label>
+          <label class="f"><span>Ida</span><input id="p-ida" name="ida" type="date" min="${hoje}" value="${esc(f.ida)}"><span class="f-vazia">Escolher</span></label>
+          <label class="f"><span>Volta (opcional)</span><input id="p-volta" name="volta" type="date" min="${hoje}" value="${esc(f.volta)}"><span class="f-vazia">Só ida</span></label>
         </div>
         <label class="so-direto"><input type="checkbox" name="direto" ${f.direto ? 'checked' : ''}><span>Só voo direto</span></label>
         <p class="erro" id="p-erro" role="alert" hidden></p>
@@ -60,11 +64,15 @@ export async function telaPassagens() {
       <div id="p-res" aria-live="polite">${est.busca ? resultadoHtml(est.busca, f) : ''}</div></section>
     <section class="bloco"><h2>Promoções saindo de Porto Alegre</h2>
       <div class="segmento" role="radiogroup" aria-label="Duração da viagem">${PERIODOS.map(([t, rot]) => `<button type="button" class="segmento-op" role="radio" aria-checked="${t === est.tipo}" data-action="promo-tipo" data-tipo="${t}">${rot}</button>`).join('')}</div>
+      <div class="segmento segmento-2" role="radiogroup" aria-label="Destino">${[['br', 'Brasil'], ['ext', 'Exterior']].map(([o, rot]) => `<button type="button" class="segmento-op" role="radio" aria-checked="${o === est.onde}" data-action="promo-onde" data-onde="${o}">${rot}</button>`).join('')}</div>
       <div id="p-promos" aria-live="polite">${carregando}</div></section>`,
     depois(raiz) {
       const form = raiz.querySelector('#form-passagens');
       form.addEventListener('submit', (ev) => { ev.preventDefault(); buscar(raiz, form); });
-      form.ida.addEventListener('change', () => { form.volta.min = form.ida.value || hoje; if (form.volta.value && form.volta.value < form.ida.value) form.volta.value = ''; });
+      form.ida.addEventListener('change', () => { form.volta.min = form.ida.value || hoje; if (form.volta.value && form.volta.value < form.ida.value) form.volta.value = ''; marcar(); });
+      const marcar = () => [form.ida, form.volta].forEach((i) => i.classList.toggle('sem-data', !i.value));
+      form.volta.addEventListener('change', marcar);
+      marcar();
       mostrarPromos(raiz);
     },
   };
@@ -99,11 +107,18 @@ async function mostrarPromos(raiz) {
     const g = est.promos[tipo];
     const r = g && Date.now() - g.em < 6 * 3600e3 ? g.r : await api.promocoes(tipo);
     if (!r.semChave) est.promos[tipo] = g && g.r === r ? g : { r, em: Date.now() };
+    const lista = r.semChave ? [] : filtrarPromos(r.itens, est.onde);
     html = r.semChave ? semChave()
-      : r.itens.length ? `<div class="ofertas">${r.itens.map(promoHtml).join('')}</div><p class="fine muted">Preço por pessoa, ida e volta, comparado com o normal da rota no Google Flights. Muda rápido: confira antes de comprar.${r.restam >= 0 ? ` Restam ${r.restam} buscas grátis este mês.` : ''}</p>`
-        : '<p class="muted">Nenhuma promoção encontrada agora para essa duração.</p>';
+      : lista.length ? `<div class="ofertas">${lista.map(promoHtml).join('')}</div><p class="fine muted">Preço por pessoa, ida e volta, comparado com o normal da rota no Google Flights. Muda rápido: confira antes de comprar.${r.restam >= 0 ? ` Restam ${r.restam} buscas grátis este mês.` : ''}</p>`
+        : '<p class="muted">Nenhuma promoção agora com essa duração e destino.</p>';
   } catch (e) { html = `<p class="muted">${esc(e.message)}</p>`; }
   if (tipo === est.tipo && caixa.isConnected) caixa.innerHTML = html;
+}
+
+export function trocarOnde(raiz, el) {
+  est.onde = el.dataset.onde;
+  el.parentElement.querySelectorAll('[data-onde]').forEach((b) => b.setAttribute('aria-checked', String(b === el)));
+  mostrarPromos(raiz);
 }
 
 export function trocarPromo(raiz, el) {

@@ -81,7 +81,7 @@ function handlePassagensPromos_(params) {
       };
     }).filter(function (d) { return d.preco && d.cidade; });
     l.sort(function (a, b) { return b.desconto - a.desconto || a.preco - b.preco; });
-    return { itens: l.slice(0, 24) };
+    return { itens: l.slice(0, 40) };
   });
 }
 

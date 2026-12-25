@@ -37,8 +37,8 @@ export function avisosDemo() {
 
 export function promosDemo(tipo) {
   const dias = { fds: 2, semana: 7, quinzena: 14 }[tipo] || 7;
-  const o = (cidade, para, em, preco, normal, desconto, cia, cod, paradas) => ({ cidade, pais: '', para, preco, normal, desconto, ida: dataDaqui(em), volta: dataDaqui(em + dias), paradas, cia, cod, link: 'https://www.google.com/travel/flights' });
-  return { itens: [o('Rio de Janeiro', 'GIG', 60, 412, 780, 47, 'GOL', 'G3', 0), o('Santiago', 'SCL', 90, 1190, 1900, 37, 'LATAM', 'LA', 1), o('Buenos Aires', 'EZE', 75, 890, 1210, 26, 'Aerolíneas Argentinas', 'AR', 0)], quando: new Date().toISOString(), restam: 238 };
+  const o = (cidade, para, em, preco, normal, desconto, cia, cod, paradas) => ({ cidade, pais: para === 'GIG' || para === 'CGB' ? 'Brasil' : 'Exterior', para, preco, normal, desconto, ida: dataDaqui(em), volta: dataDaqui(em + dias), paradas, cia, cod, link: 'https://www.google.com/travel/flights' });
+  return { itens: [o('Cuiabá', 'CGB', 85, 675, 1381, 51, 'LATAM', 'LA', 1), o('Rio de Janeiro', 'GIG', 60, 412, 780, 47, 'GOL', 'G3', 0), o('Santiago', 'SCL', 90, 1190, 1900, 37, 'LATAM', 'LA', 1), o('Buenos Aires', 'EZE', 75, 890, 1210, 26, 'Aerolíneas Argentinas', 'AR', 0)], quando: new Date().toISOString(), restam: 238 };
 }
 
 export function passagensDemo(f) {
