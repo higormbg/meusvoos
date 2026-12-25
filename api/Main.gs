@@ -94,7 +94,7 @@ function doPost(e) {
 }
 
 function doGet(e) {
-  if (e && e.parameter && e.parameter.diag === 'ceu') return diagCeu_(); // TEMPORÁRIO
+  if (e && e.parameter && e.parameter.diag) return diagCeu_(String(e.parameter.diag)); // TEMPORÁRIO
   var par = (e && e.parameter) || {};
   if (par.cal) {
     try { return agendaGet_(str_(par.cal)); } catch (err) { return ContentService.createTextOutput('Erro').setMimeType(ContentService.MimeType.TEXT); }

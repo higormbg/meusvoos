@@ -1,9 +1,9 @@
 /** TEMPORÁRIO: testa daqui os serviços de posição de aviões. Só devolve códigos de resposta, nada pessoal. */
-function diagCeu_() {
-  rateLimit_('diag', 6);
+function diagCeu_(qual) {
+  rateLimit_('diag', 12);
   var ua = { 'User-Agent': 'MeusVoos (+https://github.com/higormbg/meusvoos)' }, out = [];
   [['lol', 'https://api.adsb.lol/v2/lat/-23.4/lon/-46.5/dist/250', {}], ['lol+ua', 'https://api.adsb.lol/v2/lat/-23.4/lon/-46.5/dist/250', ua],
-    ['fi', 'https://opendata.adsb.fi/api/v3/lat/-23.4/lon/-46.5/dist/250', ua], ['opensky', 'https://opensky-network.org/api/states/all?lamin=-26&lamax=-20&lomin=-50&lomax=-43', {}]].forEach(function (t) {
+    ['fi', 'https://opendata.adsb.fi/api/v3/lat/-23.4/lon/-46.5/dist/250', ua], ['opensky', 'https://opensky-network.org/api/states/all?lamin=-26&lamax=-20&lomin=-50&lomax=-43', {}]].filter(function (t) { return t[0] === qual; }).forEach(function (t) {
     var i = Date.now();
     try {
       var r = UrlFetchApp.fetch(t[1], { muteHttpExceptions: true, headers: t[2] }), b = r.getContentText(), n = 0;
