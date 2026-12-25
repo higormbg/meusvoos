@@ -198,6 +198,7 @@ export const api = {
   async ceu(g) {
     if (ceu[g] && Date.now() - ceu[g].em < (ceu[g].r.avioes.length ? 10 : 2) * 60000) return ceu[g].r;
     const r = DEMO ? (await import('./demo.js?v=1.13.1')).ceuDemo(g) : await request('voos.ceu', { g }, 30000);
+    if (!r || !Array.isArray(r.avioes)) return { quando: '', avioes: [] };
     ceu[g] = { r, em: Date.now() };
     return r;
   },

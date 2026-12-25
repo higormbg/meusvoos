@@ -48,7 +48,7 @@ function ambiente(respostas) {
     SpreadsheetApp: { openById: () => ({ getSheetByName: (n) => abas[n] || null, insertSheet: (n) => { abas[n] = n === 'Voos' ? sheet : { ...mini(), }; return abas[n]; } }) },
     Utilities: {
       formatDate: (d, tz, f) => (f === 'Z' ? zona(d, tz) : f === 'HH:mm' ? new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(d) : f === 'yyyy-MM-dd' ? new Intl.DateTimeFormat('en-CA', { timeZone: tz }).format(d) : f === 'yyyy-MM' ? d.toISOString().slice(0, 7) : f === 'MM/yyyy' ? d.toISOString().slice(5, 7) + '/' + d.toISOString().slice(0, 4) : d.toISOString().slice(0, 10)),
-      getUuid: () => cripto.randomUUID(),
+      getUuid: () => cripto.randomUUID(), sleep: () => {},
       DigestAlgorithm: { SHA_256: 'sha256' },
       computeDigest: (alg, txt) => [...cripto.createHash('sha256').update(String(txt)).digest()].map((b) => (b > 127 ? b - 256 : b)),
       base64EncodeWebSafe: (b) => Buffer.from((typeof b === 'string' ? Buffer.from(b) : b.map((x) => x & 255))).toString('base64url') + '=',
