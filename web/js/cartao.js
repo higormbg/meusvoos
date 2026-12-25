@@ -1,8 +1,8 @@
 // Cartão de um trecho de voo (Próximos, Voo e a página pública de acompanhamento).
 
-import { esc, icon, dataCurta, diaSemana, duracao, num } from './ui.js?v=1.11.0';
-import { STATUS, difFuso, progressoVoo, posicaoEstimada } from './dados.js?v=1.11.0';
-import { logoCia } from './logos.js?v=1.11.0';
+import { esc, icon, dataCurta, diaSemana, duracao, num } from './ui.js?v=1.12.0';
+import { STATUS, difFuso, progressoVoo, posicaoEstimada, talvezNoAr, receberPosicao } from './dados.js?v=1.12.0';
+import { logoCia } from './logos.js?v=1.12.0';
 
 export const pill = (status) => {
   const s = STATUS[status] || STATUS.programado;
@@ -22,7 +22,7 @@ export function aoVivoHtml(v) {
   if (v.emVoo || v.voandoPrevisto) {
     const pr = progressoVoo(v);
     const chega = v.arrUtc ? Math.max(0, v.arrUtc + (v.atrasoPartida > 0 ? v.atrasoPartida * 60000 : 0) - Date.now()) : 0;
-    const inicio = v.emVoo ? `<b>No ar</b> · decolou ${esc(horaEm(v.realDep, v.o))}` : '<b>Deve estar no ar</b> · pelo horário (a API não respondeu)';
+    const inicio = v.emVoo ? `<b>No ar</b> · decolou ${esc(horaEm(v.realDep, v.o))}` : v.visto ? '<b>No ar</b> · avião localizado' : '<b>Deve estar no ar</b> · pelo horário (a API não respondeu)';
     return `<div class="ao-vivo" data-id="${esc(v.id)}"><span class="pulso" aria-hidden="true"></span><span>${inicio}${chega ? ` · chega em ${esc(duracao(Math.round(chega / 60000)))}` : ''}${pr ? ` · faltam ${num(pr.falta)} km` : ''}</span>${pr ? `<span class="progresso"><span data-w="${Math.round(pr.frac * 100)}"></span></span>` : ''}</div>`;
   }
   if (v.realArr && Date.now() - v.realArr < 12 * 3600e3) {
@@ -43,7 +43,7 @@ export function cartaoTrecho(v, grande = false, { link = true } = {}) {
       <div class="trecho-linha"><span>${esc(v.dur ? duracao(v.dur, v.durAprox) : '')}</span>${icon('plane', 'ico aviao')}</div>
       <div class="dir"><span class="iata">${esc(v.destino)}</span><span class="cidade">${esc(v.d ? v.d.cidade : '')}</span><span class="horario ${cancelado ? 'riscado' : ''}">${hora(v.chegada)}${Number(v.dias) ? `<sup>+${esc(v.dias)}</sup>` : ''}</span></div>
     </div>
-    ${aoVivoHtml(v)}
+    ${aoVivoHtml(v) || (talvezNoAr(v) ? `<div class="ao-vivo" data-id="${esc(v.id)}" hidden></div>` : '')}
     <div class="trecho-pe">${pill(v.status)}${v.fusoDif && v.d ? `<span class="muted" title="Horários locais de cada aeroporto">${esc(v.d.cidade)}: ${esc(difFuso(v.fusoDif))}</span>` : ''}${portao ? `<span class="muted">${esc(portao)}</span>` : ''}${v.api_partida && v.status === 'atrasado' ? `<span class="muted">Nova partida ${esc(v.api_partida)}</span>` : ''}</div>
   </${tag}>`;
 }
@@ -57,16 +57,34 @@ export function atualizarAoVivo(raiz, lista) {
     const t = document.createElement('template');
     t.innerHTML = novo;
     const n = t.content.firstElementChild;
+    const p = v.visto && el.parentElement ? el.parentElement.querySelector('.trecho-pe .pill') : null;
+    if (p) p.outerHTML = pill(v.status);
     n.querySelectorAll('[data-w]').forEach((e) => { e.style.width = `${Math.max(2, Number(e.dataset.w))}%`; });
     el.replaceWith(n);
   });
 }
 
-/** Liga o relógio de 1 minuto (devolve o id do intervalo, ou null se nada estiver no ar). */
-export function relogioAoVivo(raiz, lista) {
-  if (!lista.some((v) => v.emVoo || v.voandoPrevisto)) return null;
-  return setInterval(() => { if (!document.hidden && raiz.isConnected) atualizarAoVivo(raiz, lista); }, 60000);
+/**
+ * Liga o relógio de 1 minuto (devolve o id do intervalo, ou null se nada puder estar no ar).
+ * buscar(id): pede a posição real do avião; aoMudar(v): a tela atualiza o que mais mostra dele.
+ */
+export function relogioAoVivo(raiz, lista, { buscar = null, aoMudar = null } = {}) {
+  const vivos = lista.filter((v) => v.emVoo || v.voandoPrevisto || (buscar && talvezNoAr(v)));
+  if (!vivos.length) return null;
+  const passo = async () => {
+    if (document.hidden || !raiz.isConnected) return;
+    atualizarAoVivo(raiz, lista);
+    if (!buscar) return;
+    for (const v of vivos) {
+      let p = null;
+      try { p = await buscar(v.id); } catch { /* sem posição agora: segue a estimada */ }
+      if (!raiz.isConnected) return;
+      if (receberPosicao(v, p)) { atualizarAoVivo(raiz, lista); window.dispatchEvent(new Event('mv-posicao')); if (aoMudar) aoMudar(v); }
+    }
+  };
+  if (buscar) passo();
+  return setInterval(passo, 60000);
 }
 
 /** Função de posição para o globo e o mapa (recalculada a cada desenho). */
-export const aviaoDe = (v) => (v && (v.emVoo || v.voandoPrevisto) ? () => posicaoEstimada(v, Date.now()) : null);
+export const aviaoDe = (v) => (v && (v.emVoo || v.voandoPrevisto || talvezNoAr(v)) ? () => posicaoEstimada(v, Date.now()) : null);

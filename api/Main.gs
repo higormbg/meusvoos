@@ -46,6 +46,10 @@ function handlers_() {
     'passagens.promos': handlePassagensPromos_,
     'passagens.buscar': handlePassagensBuscar_,
     'passagens.vendedores': handlePassagensVendedores_,
+    'voos.posicao': handlePosicao_,
+    'cambio.ver': handleCambioVer_,
+    'cambio.salvar': handleCambioSalvar_,
+    'cambio.excluir': handleCambioExcluir_,
     'preco.salvar': handlePrecoSalvar_,
     'preco.excluir': handlePrecoExcluir_,
   };

@@ -174,3 +174,9 @@ Cada rotina grava o resultado da última execução (`SYNC_<rotina>`) e, quando 
 - **Quem vende** (`passagens.vendedores`): ao tocar num voo da busca, lista companhia e agências com o preço de cada uma. Gasta 1 busca na só ida e 2 na ida e volta (a primeira acha a volta mais barata). Fica 1 h em cache.
 - **1 ou 2 pessoas**: o preço grande é sempre por pessoa, com o total embaixo. A SerpApi não documenta se o preço para 2 vem somado; na primeira busca para 2 o app compara com a de 1 e guarda a resposta em `PRECO_SOMADO_voos` e `PRECO_SOMADO_promos` (1 = somado).
 - **Comprar separado**: a busca para 2 também faz a de 1 (2 buscas no total, 1 h de cache). Se o preço para 1 for pelo menos R$ 50 menor que o por pessoa para 2 no mesmo voo, o app mostra a economia. O aviso de preço não faz essa comparação, para gastar só 1 busca por semana.
+
+## Avião em tempo real, feriadões e câmbio
+
+- **Avião em tempo real** (`AoVivo.gs`): com a tela aberta, o app pede a posição a cada minuto. O servidor procura no adsb.lol pelo código do voo no rádio (LA 9001 vira TAM9001) e, se não achar, pela matrícula, conferindo se é o mesmo voo. Cache de 45 s com sinal, 3 min sem sinal, 10 min com erro. O app só aceita posição coerente com a rota.
+- **Feriadões** (`js/feriados.js`): calculados no aparelho a partir da Páscoa e das datas fixas. Nas promoções, busca saída na véspera ou no primeiro dia livre e volta no último dia ou um antes.
+- **Câmbio** (`Cambio.gs`): `CAMBIO_ALVOS` guarda um aviso por moeda, conferido uma vez por dia a partir das 10h; some no fim da viagem.

@@ -587,7 +587,9 @@ function monitorar() {
   registrarSync_('monitor', !parou && !erros.length, msg, consultados > 0 || avisos.length > 0);
   // Aviso de preço (Passagens.gs): uma busca por semana para cada aviso criado.
   try { avisos = avisos.concat(vigiaPrecos_(agora)); } catch (e) { console.warn('Preços: ' + e.message); }
+  try { avisos = avisos.concat(vigiaCambio_(agora)); } catch (e) { console.warn('Câmbio: ' + e.message); }
   if (avisos.length) notificar_(avisos);
+  try { testarAoVivo_(); } catch (e) { console.warn('Ao vivo: ' + e.message); }
   // Uma vez por mês, cópia da planilha (Backup.gs). Erro aqui não atrapalha o monitor.
   try { backupMensal_(false); } catch (e) { console.warn('Backup: ' + e.message); }
 }
@@ -599,7 +601,7 @@ function notificar_(avisos) {
     var p = propsScript_();
     var para = p.getProperty('ALERT_EMAIL') || allowedEmails_()[0];
     var assunto = avisos.length === 1
-      ? 'Meus Voos: ' + (avisos[0].voo ? avisos[0].voo + ' · ' : '') + ({ cancelado: 'cancelado', horario: 'horário mudou', atraso: 'atrasado', portao: 'portão', desviado: 'desviado', sumiu: 'conferir', email: 'e-mail da companhia', conexao: 'conexão em risco', decolou: 'decolou', pousou: 'pousou', esteira: 'esteira da bagagem', checkin: 'check-in aberto', saida: 'hora de ir para o aeroporto', importado: 'voo novo do e-mail', completado: 'histórico completado', preco: 'passagem no preço que você queria' }[avisos[0].tipo] || 'aviso')
+      ? 'Meus Voos: ' + (avisos[0].voo ? avisos[0].voo + ' · ' : '') + ({ cancelado: 'cancelado', horario: 'horário mudou', atraso: 'atrasado', portao: 'portão', desviado: 'desviado', sumiu: 'conferir', email: 'e-mail da companhia', conexao: 'conexão em risco', decolou: 'decolou', pousou: 'pousou', esteira: 'esteira da bagagem', checkin: 'check-in aberto', saida: 'hora de ir para o aeroporto', importado: 'voo novo do e-mail', completado: 'histórico completado', preco: 'passagem no preço que você queria', cambio: 'câmbio no valor que você queria' }[avisos[0].tipo] || 'aviso')
       : 'Meus Voos: ' + avisos.length + ' avisos';
     var corpo = avisos.map(function (a) { return (a.voo ? a.voo + ' · ' : '') + a.mensagem; }).join('\n\n')
       + '\n\nAbrir o app: ' + APP_URL + (avisos.every(function (a) { return a.tipo === 'preco'; }) ? '#/passagens' : '#/proximos');

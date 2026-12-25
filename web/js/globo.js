@@ -6,7 +6,7 @@
 // Sem aoTocar (ex.: computador com roda do mouse), a pinça e a roda aproximam o próprio globo.
 // Se as imagens não carregarem, usa a máscara simples de terra e mar (data/terra.png).
 
-import { pontoSubsolar } from './sol.js?v=1.11.0';
+import { pontoSubsolar } from './sol.js?v=1.12.0';
 
 const RAD = Math.PI / 180;
 const LUT = 8192; // tabela seno da latitude → linha da imagem (evita um asin por pixel)
@@ -383,6 +383,7 @@ export function criarGlobo(canvas, { rotas = [], pontos = [], rotulos = true, av
   const trocouTema = () => { cor = cores(); st.img = null; pedir(); };
   mq.addEventListener('change', trocouTema);
   window.addEventListener('mv-tema', trocouTema);
+  window.addEventListener('mv-posicao', pedir); // chegou posição real do avião
 
   // O Sol anda 0,25° por minuto: repinta a linha do dia e da noite a cada minuto (só se visível).
   // O avião estimado também anda a cada minuto.
@@ -392,6 +393,6 @@ export function criarGlobo(canvas, { rotas = [], pontos = [], rotulos = true, av
   medir();
 
   return {
-    destruir() { clearInterval(relogio); ro.disconnect(); mq.removeEventListener('change', trocouTema); window.removeEventListener('mv-tema', trocouTema); st.buf = null; st.img = null; },
+    destruir() { clearInterval(relogio); ro.disconnect(); mq.removeEventListener('change', trocouTema); window.removeEventListener('mv-tema', trocouTema); window.removeEventListener('mv-posicao', pedir); st.buf = null; st.img = null; },
   };
 }

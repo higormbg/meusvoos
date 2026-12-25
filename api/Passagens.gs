@@ -102,8 +102,19 @@ function handlePassagensPromos_(params) {
   var n = pessoas_(params.pessoas);
   var de = iata3_(params.de) || 'POA';
   var tipo = Object.prototype.hasOwnProperty.call(PASSAGENS_DURACAO_, params.tipo) ? params.tipo : 'semana';
+  // Feriadão: saindo na véspera ou no primeiro dia livre, voltando no último dia ou um antes.
+  var ida = '', volta = '';
+  if (params.tipo === 'feriado') {
+    ida = diaIso_(params.ida); volta = diaIso_(params.volta);
+    var dias = diasEntre_(ida, volta);
+    if (!ida || !volta || dias < 1 || dias > 10 || ida <= Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd')) throw apiError_('BAD_REQUEST', 'Datas do feriadão inválidas.');
+    tipo = 'feriado:' + ida + ':' + volta;
+  }
   return comCachePassagens_('promo:' + de + ':' + tipo + ':' + n, 21600, function () {
-    var j = serpapi_({ engine: 'google_flights_deals', departure_id: de, travel_duration: PASSAGENS_DURACAO_[tipo], adults: String(n) });
+    var q = { engine: 'google_flights_deals', departure_id: de, adults: String(n) };
+    if (ida) { q.outbound_date = somarDias_(ida, -1) + ',' + ida; q.return_date = somarDias_(volta, -1) + ',' + volta; }
+    else q.travel_duration = PASSAGENS_DURACAO_[tipo];
+    var j = serpapi_(q);
     var l = (j.deals || []).map(function (d) {
       return {
         cidade: limpo_(d.name, 60), pais: limpo_(d.country, 60), para: iata3_(d.arrival_airport_code),
@@ -111,9 +122,9 @@ function handlePassagensPromos_(params) {
         ida: diaIso_(d.outbound_date), volta: diaIso_(d.return_date),
         paradas: Number(d.stops) || 0, cia: limpo_(d.airline, 40), cod: limpo_(d.airline_code, 3), link: linkGoogle_(d.flight_link),
       };
-    }).filter(function (d) { return d.preco && d.cidade; });
+    }).filter(function (d) { return d.preco && d.cidade && (!ida || diasEntre_(d.ida, d.volta) >= 2); });
     if (n > 1) {
-      porPessoa_(l, n, precoSomado_('promos', l, function () { return handlePassagensPromos_({ de: de, tipo: tipo }).itens; },
+      porPessoa_(l, n, precoSomado_('promos', l, function () { return handlePassagensPromos_({ de: de, tipo: params.tipo, ida: ida, volta: volta }).itens; },
         function (x) { return [x.para, x.ida, x.volta, x.cod].join(); }));
     }
     l.sort(function (a, b) { return b.desconto - a.desconto || a.preco - b.preco; });

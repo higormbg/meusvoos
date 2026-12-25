@@ -5,11 +5,12 @@
  * Rotinas: monitor (API de voos + lembretes), gmail (e-mails de alteração), reservas (cadastro
  * pelo e-mail), email (aviso por e-mail), push (aviso no celular), agenda (leitura do calendário),
  * relogio (Apple Watch pelo app Atalhos), backup (cópia mensal da planilha), acompanhar
- * (link público de acompanhamento aberto) e precos (aviso de preço de passagem).
+ * (link público de acompanhamento aberto) , precos (aviso de preço de
+ * passagem), cambio (aviso de câmbio) e posicao (avião em tempo real).
  * Guarda só contagens e mensagens de erro, nunca dados de voo nem de e-mail.
  */
 
-var SYNC_ROTINAS_ = ['monitor', 'gmail', 'reservas', 'push', 'email', 'agenda', 'relogio', 'backup', 'acompanhar', 'precos'];
+var SYNC_ROTINAS_ = ['monitor', 'gmail', 'reservas', 'push', 'email', 'agenda', 'relogio', 'backup', 'acompanhar', 'precos', 'cambio', 'posicao'];
 
 function registrarSync_(rotina, ok, msg, relevante) {
   try {

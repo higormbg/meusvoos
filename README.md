@@ -15,11 +15,13 @@ Custo zero: GitHub Pages, Google Apps Script e plano grátis (sem cartão) de um
 | Avião no mapa | No aparelho (`posicaoEstimada` em `dados.js`) | Entre as consultas à API, o avião anda pela rota a cada minuto, no ritmo do pouso previsto (com o atraso da decolagem). Posição nova da API vira o novo ponto de partida. Com a API fora do ar na hora do voo, estima pelo horário previsto e avisa. |
 | Mapa grande | MapLibre GL, carregado só ao abrir (`mapa.js`, `vendor/maplibre/`) | Zoom até a cidade e a pista: satélite Sentinel-2 sem nuvens (EOX), luzes da noite (NASA Black Marble) ou ruas (OpenFreeMap), com a sombra da noite, rotas, aeroportos e o avião ao vivo. Sem chave e sem cadastro. |
 | Logos das companhias | Imagens públicas, carregadas no aparelho (`logos.js`) | Google, Kiwi.com e Aviasales, nessa ordem; se nenhuma tiver, fica o selo na cor da companhia. Nenhum logo fica no repositório. |
+| Avião em tempo real | adsb.lol, sem chave (`AoVivo.gs`) | Posição, altitude e velocidade reais, pelo sinal do próprio avião, a cada minuto com a tela aberta. Não gasta a cota da API de voos. Sem sinal (oceano), o app estima pela rota. |
+| Câmbio da viagem | Frankfurter, sem chave (`Cambio.gs`, `cambio.js`) | Cotação da moeda do destino, faixa de 30 dias e aviso quando chega no valor escolhido. |
 | Clima no destino | Open-Meteo, chamado do aparelho (`clima.js`) | Previsão dia a dia quando faltam até 16 dias; antes disso, o clima típico dos mesmos dias nos 3 anos anteriores. Só a coordenada da cidade e as datas saem do aparelho. |
 | Família acompanhando | Apps Script `GET ?acomp=<token>` + página `acompanhar.html` (`Acompanhar.gs`) | Link por viagem, sem login: número do voo, horários, situação, portão, esteira e o avião no mapa. Sem nomes nem localizador. Vence 2 dias depois da volta; dá para desativar. |
 | Backup | Apps Script, no monitor, uma vez por mês (`Backup.gs`) | Copia as abas Voos e Avisos para a planilha "Meus Voos — backup" no Drive do dono e guarda 12 cópias (um ano). Usa só a permissão de planilhas que o script já tem. |
 | API | Google Apps Script (`api/`) | Login Google, lista de acesso, lê e grava a planilha. |
-| Passagens | SerpApi, plano grátis (`Passagens.gs`) | Busca por rota e data, quem vende cada voo e por quanto, para 1 ou 2 pessoas (e se compensa comprar as 2 separadas), promoções saindo de Porto Alegre e aviso de preço, com preços do Google Flights. Busca quando alguém abre a tela e, sozinho, uma vez por semana para cada aviso de preço (até 5); teto de 240 por mês. Chave em `SERPAPI_KEY`. |
+| Passagens | SerpApi, plano grátis (`Passagens.gs`) | Busca por rota e data, quem vende cada voo e por quanto, por feriadão, para 1 ou 2 pessoas (e se compensa comprar as 2 separadas), promoções saindo de Porto Alegre e aviso de preço, com preços do Google Flights. Busca quando alguém abre a tela e, sozinho, uma vez por semana para cada aviso de preço (até 5); teto de 240 por mês. Chave em `SERPAPI_KEY`. |
 | Alertas de segurança | Apps Script (`Seguranca.gs`) | E-mail quando uma conta sem acesso tenta entrar, ou quando alguém insiste com sessão falsa ou endereço secreto errado. Os últimos aparecem em Mais › Segurança, com um botão de e-mail de teste. |
 | Dados | Google Sheets (privado) | Abas Voos, Avisos e Auditoria. |
 | Monitor | Apps Script, gatilho de hora em hora | Consulta a API de voos no ritmo certo e avisa quando muda algo. |
@@ -64,6 +66,8 @@ web/                 PWA publicada no GitHub Pages
   js/clima.js        Clima no destino (Open-Meteo)
   js/aeronaves.js    Seus aviões: modelos, fabricantes, matrículas e silhuetas desenhadas em SVG
   js/passagens.js    Busca de passagens, aviso de preço e promoções
+  js/feriados.js     Feriadões calculados no aparelho
+  js/cambio.js       Câmbio do destino e aviso de queda
   js/direitos.js     O que pedir quando o voo atrasa ou é cancelado (ANAC e União Europeia, com a data da conferência)
   js/cartao.js       Cartão do trecho (app e página pública)
   js/acompanhar.js   Página pública de acompanhamento (acompanhar.html)

@@ -920,3 +920,63 @@ test('2 pessoas: promoções por pessoa e com total; sem cota para comparar, a b
   const r = ctx.handlePassagensBuscar_({ de: 'POA', para: 'GRU', ida: '2030-05-01', volta: '', pessoas: 2 });
   assert.equal(r.itens[0].total, 1200); assert.equal(r.comparado, undefined);
 });
+
+const aviaoSerp = (x) => ({ code: 200, body: { ac: x ? [{ flight: 'TAM9001 ', r: 'PR-AAA', lat: -27, lon: -49, alt_baro: 30000, gs: 400, track: 45, seen_pos: 2, ...x }] : [] } });
+function comCache(ctx) { const mem = new Map(); ctx.CacheService.getScriptCache = () => ({ get: (k) => mem.get(k) ?? null, put: (k, v) => { mem.set(k, v); } }); return mem; }
+
+test('avião em tempo real: acha pelo código do rádio, converte unidades e usa cache', () => {
+  const { ctx, props } = ambiente([aviaoSerp({})]);
+  comCache(ctx);
+  const urls = [], fetch = ctx.UrlFetchApp.fetch; ctx.UrlFetchApp.fetch = (u) => { if (u.includes('adsb')) urls.push(u); return fetch(u); };
+  const v = { id: 'x', voo: 'LA 9001', data: '2030-05-01', origem: 'POA', destino: 'GRU', partida_utc: '2030-05-01T12:00:00Z', chegada_utc: '2030-05-01T13:40:00Z', partida: '09:00', chegada: '10:40', status: 'programado' };
+  const t = Date.parse('2030-05-01T12:40:00Z');
+  const p = ctx.posicaoAoVivo_(v, t);
+  assert.equal(p.alt, 9144); assert.equal(p.vel, 741); assert.equal(p.fonte, 'adsb'); assert.equal(p.quando, new Date(t - 2000).toISOString());
+  assert.match(urls[0], /callsign\/TAM9001$/);
+  ctx.posicaoAoVivo_(v, t); assert.equal(urls.length, 1);
+  assert.equal(JSON.parse(props.SYNC_posicao).ok, true);
+  assert.equal(ctx.posicaoAoVivo_({ ...v, id: 'y' }, t - 3 * 36e5), null, 'longe da partida nem consulta');
+  assert.equal(ctx.posicaoAoVivo_({ ...v, id: 'z', status: 'cancelado' }, t), null); assert.equal(urls.length, 1);
+  assert.equal(ctx.indicativos_('G3 0123').join(), 'GLO123'); assert.equal(ctx.indicativos_('ZZ 1').length, 0);
+});
+
+test('avião em tempo real: pela matrícula só se for o mesmo voo; no chão e com erro não mostra', () => {
+  const v = { id: 'x', voo: 'G3 1447', matricula: 'PR-AAA', data: '2030-05-01', origem: 'POA', destino: 'GRU', partida_utc: '2030-05-01T12:00:00Z', chegada_utc: '2030-05-01T13:40:00Z', partida: '09:00', chegada: '10:40', status: 'programado' };
+  const t = Date.parse('2030-05-01T12:40:00Z');
+  const com = (fila, vv = v) => { const a = ambiente(fila); comCache(a.ctx); return [a.ctx.posicaoAoVivo_(vv, t), a.props]; };
+  assert.equal(com([aviaoSerp(null), aviaoSerp({ flight: 'GLO1500' })])[0], null, 'avião ainda no voo anterior');
+  assert.ok(com([aviaoSerp(null), aviaoSerp({ flight: 'GLO1447' })])[0]);
+  assert.equal(com([aviaoSerp(null), aviaoSerp({ flight: 'GLO14AB' })])[0], null);
+  assert.ok(com([aviaoSerp(null), aviaoSerp({ flight: 'GLO14AB' })], { ...v, real_partida: '2030-05-01T12:05:00Z' })[0]);
+  assert.equal(com([aviaoSerp({ flight: 'GLO1447', alt_baro: 'ground' }), aviaoSerp(null)])[0], null);
+  const [p, props] = com([{ code: 429, body: {} }]);
+  assert.equal(p, null); assert.equal(JSON.parse(props.SYNC_posicao).ok, false);
+});
+
+test('câmbio: resumo de 30 dias, aviso uma vez por dia só no limite, some depois da viagem', () => {
+  const r = (...v) => ({ code: 200, body: v.map((rate, i) => ({ date: `2030-01-${10 + i}`, base: 'EUR', quote: 'BRL', rate })) });
+  const { ctx, props } = ambiente([r(6.4, 6.1, 6), r(6, 5.9), r(5.9, 5.75), r(5.75, 5.74), r(5.74, 5.5), { code: 500, body: {} }]);
+  const c = ctx.handleCambioVer_({ moeda: 'eur' });
+  assert.equal([c.hoje, c.min, c.max, c.data].join(), '6,6,6.4,2030-01-12');
+  assert.throws(() => ctx.handleCambioVer_({ moeda: 'x&y' }), /inválida/);
+  ctx.handleCambioSalvar_({ moeda: 'EUR', max: 5.8, ate: '2030-06-10' }, 'a@b.com');
+  const D = 864e5, t = Date.parse('2030-01-14T15:00:00Z');
+  assert.equal(ctx.vigiaCambio_(t - 6 * 36e5).length, 0, 'antes das 10h não confere');
+  const a = ctx.vigiaCambio_(t);
+  assert.equal(a.length, 1); assert.match(a[0].mensagem, /EUR chegou a R\$ 5,75 \(seu limite: R\$ 5,80\)/);
+  assert.equal(ctx.vigiaCambio_(t + 36e5).length, 0, 'uma vez por dia');
+  assert.equal(ctx.vigiaCambio_(t + D).length, 0, 'quase igual não repete');
+  assert.equal(ctx.vigiaCambio_(t + 2 * D).length, 1, 'caiu mais');
+  assert.equal(ctx.vigiaCambio_(t + 3 * D).length, 0); assert.equal(JSON.parse(props.SYNC_cambio).ok, false);
+  ctx.vigiaCambio_(Date.parse('2030-06-11T15:00:00Z')); assert.equal(ctx.lerCambio_().length, 0);
+});
+
+test('promoções de feriadão: manda as janelas de datas e recusa data inválida', () => {
+  const { ctx, props } = ambiente([{ code: 200, body: { deals: [{ name: 'A', country: 'Brasil', price: 400, outbound_date: '2030-03-01', return_date: '2030-03-05' }, { name: 'B', country: 'Brasil', price: 300, outbound_date: '2030-03-02', return_date: '2030-03-03' }] } }]);
+  props.SERPAPI_KEY = 'x';
+  let url; const fetch = ctx.UrlFetchApp.fetch; ctx.UrlFetchApp.fetch = (u) => { url = decodeURIComponent(u); return fetch(u); };
+  const r = ctx.handlePassagensPromos_({ tipo: 'feriado', ida: '2030-03-02', volta: '2030-03-05' });
+  assert.match(url, /outbound_date=2030-03-01,2030-03-02&return_date=2030-03-04,2030-03-05/); assert.ok(!url.includes('travel_duration'));
+  assert.equal(r.itens.map((x) => x.cidade).join(), 'A', 'uma noite só não entra');
+  assert.throws(() => ctx.handlePassagensPromos_({ tipo: 'feriado', ida: '2030-03-02', volta: '2030-04-05' }), /inválidas/);
+});

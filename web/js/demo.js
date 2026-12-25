@@ -41,8 +41,12 @@ export function avisosDemo() {
 
 const somar = (r, n) => { if (n > 1) r.itens.forEach((x) => { x.total = x.preco * n; }); return r; };
 
-export function promosDemo(tipo, pessoas) {
-  return somar(promos1(tipo), pessoas);
+export const cambioDemo = (moeda) => ({ moeda, hoje: moeda === 'EUR' ? 6 : 5.2, data: dataDaqui(-1), min: 5.1, max: 6.4 });
+
+export function promosDemo(tipo, pessoas, datas = {}) {
+  const r = promos1(tipo);
+  if (datas.ida) r.itens.forEach((x) => { x.ida = datas.ida; x.volta = datas.volta; });
+  return somar(r, pessoas);
 }
 
 function promos1(tipo) {

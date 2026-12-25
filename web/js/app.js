@@ -1,14 +1,14 @@
 // Casco do app: login, roteador e eventos. As telas ficam em telas.js.
 
-import { CONFIG } from './config.js?v=1.11.0';
-import { api, urlAcomp, versaoPublicada } from './api.js?v=1.11.0';
-import { esc, icon, toast } from './ui.js?v=1.11.0';
-import { carregarAeroportos } from './dados.js?v=1.11.0';
-import { ligarLogos } from './logos.js?v=1.11.0';
-import { telaPassagens, trocarPromo, trocarOnde, excluirAlvo, quemVende, trocarPessoas } from './passagens.js?v=1.11.0';
+import { CONFIG } from './config.js?v=1.12.0';
+import { api, urlAcomp, versaoPublicada } from './api.js?v=1.12.0';
+import { esc, icon, toast } from './ui.js?v=1.12.0';
+import { carregarAeroportos } from './dados.js?v=1.12.0';
+import { ligarLogos } from './logos.js?v=1.12.0';
+import { telaPassagens, trocarPromo, trocarOnde, excluirAlvo, quemVende, trocarPessoas, trocarFeriado, usarDatas } from './passagens.js?v=1.12.0';
 import {
   telaProximos, telaHistorico, telaPassaporte, telaVoo, telaForm, telaMais, conferidoTxt, telaLista, telaRetro, telaMapa, telaAeronaves, icsDaViagem, limparTela, dicaAero, buscarVooNoForm, ligarPush, desligarPush, preencherDoHistorico, dicaNoVoo, aoMudarVoo, ajustarHorarios,
-} from './telas.js?v=1.11.0';
+} from './telas.js?v=1.12.0';
 
 // Não abre dentro de moldura de outro site (proteção contra clickjacking; o GitHub Pages não
 // permite o cabeçalho frame-ancestors).
@@ -169,6 +169,8 @@ const ACOES = {
   'quem-vende': (el) => quemVende($view, el),
   'preco-excluir': (el) => excluirAlvo($view, el),
   'promo-onde': (el) => trocarOnde($view, el),
+  'promo-fer': (el) => trocarFeriado($view, el),
+  'promo-datas': () => usarDatas($view),
   'psg-pessoas': (el) => trocarPessoas($view, el),
   'promo-tipo': (el) => trocarPromo($view, el),
   tema: (el) => {

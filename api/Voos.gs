@@ -225,6 +225,7 @@ function montarListar_() {
     seguranca: infoSeguranca_(),
     acomp: listaAcomp_(),
     precos: lerAlvos_(),
+    cambio: lerCambio_(),
   };
 }
 

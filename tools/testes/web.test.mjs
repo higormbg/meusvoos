@@ -358,3 +358,40 @@ test('Comprar separado: mostra a economia quando compensa e uma linha discreta q
   assert.match(resultadoHtml({ itens: [x], comparado: true }, { pessoas: 2 }), /não compensa/);
   assert.ok(!/separad/.test(resultadoHtml({ itens: [x] }, { pessoas: 1 })));
 });
+
+test('Feriadões: Páscoa certa e datas de 2027', async () => {
+  const { pascoa, feriadoes } = await import(new URL('js/feriados.js', raiz));
+  assert.equal(pascoa(2026), '2026-04-05'); assert.equal(pascoa(2027), '2027-03-28'); assert.equal(pascoa(2030), '2030-04-21');
+  const l = feriadoes('2026-12-25', 20), por = (n) => l.find((x) => x.nome.startsWith(n));
+  assert.deepEqual(por('Carnaval'), { nome: 'Carnaval', ida: '2027-02-06', volta: '2027-02-09', emenda: '' });
+  assert.deepEqual(por('Páscoa'), { nome: 'Páscoa', ida: '2027-03-26', volta: '2027-03-28', emenda: '' });
+  assert.deepEqual(por('Corpus'), { nome: 'Corpus Christi', ida: '2027-05-27', volta: '2027-05-30', emenda: '2027-05-28' });
+  assert.deepEqual(por('Farroupilha'), { nome: 'Farroupilha (RS)', ida: '2027-09-18', volta: '2027-09-20', emenda: '' });
+  assert.ok(!l.some((x) => x.nome === 'Tiradentes' && x.ida.startsWith('2027')), 'quarta-feira não é feriadão');
+});
+
+test('Posição ao vivo: aceita a que está na rota, recusa a de outro lugar e põe o voo no ar', async () => {
+  const { enriquecer, receberPosicao, talvezNoAr } = await import(new URL('js/dados.js', raiz));
+  const dep = Date.parse('2030-05-01T12:00:00Z'), agora = dep + 40 * 6e4;
+  const v0 = { id: '1', voo: 'LA 9001', data: '2030-05-01', origem: 'POA', destino: 'GRU', partida: '09:00', chegada: '10:40', partida_utc: '2030-05-01T12:00:00Z', chegada_utc: '2030-05-01T13:40:00Z', status: 'programado', api_checado: '2030-05-01T12:10:00Z' };
+  const p = { lat: -26.7, lon: -48.9, alt: 9000, vel: 740, dir: 33, quando: new Date(agora - 5000).toISOString(), fonte: 'adsb' };
+  const v = enriquecer(v0, agora);
+  assert.equal(v.voandoPrevisto, false); assert.equal(talvezNoAr(v, agora), true);
+  assert.equal(receberPosicao(v, { ...p, lat: -3, lon: -60 }, agora), false);
+  assert.equal(receberPosicao(v, p, agora), true);
+  assert.equal(v.voandoPrevisto, true); assert.equal(v.pos.fonte, 'adsb'); assert.equal(v.pos.dir, 33); assert.ok(Math.abs(v.pos.lat - p.lat) < 0.05);
+  const fam = enriquecer({ ...v0, api_posicao: JSON.stringify(p) }, agora);
+  assert.equal(fam.visto, true); assert.equal(fam.pos.vel, 740);
+  assert.equal(talvezNoAr(enriquecer({ ...v0, status: 'cancelado' }, agora), agora), false);
+});
+
+test('Câmbio: moeda do destino, moeda fraca ao contrário e aviso existente', async () => {
+  const { moedaViagem, cambioHtml } = await import(new URL('js/cambio.js', raiz));
+  const t = (c, pais) => ({ conta: true, d: { cidade: c, pais } });
+  assert.equal(moedaViagem({ trechos: [t('Lima', 'PE'), t('Roma', 'IT'), t('POA', 'BR')], paradas: ['Roma'] }), 'EUR');
+  assert.equal(moedaViagem({ trechos: [t('Rio', 'BR')], paradas: ['Rio'] }), '');
+  const c = { moeda: 'EUR', hoje: 6.05, data: '2030-01-12', min: 6, max: 6.46 };
+  assert.match(cambioHtml(c, null), /perto do menor/); assert.match(cambioHtml(c, null), /value="5,85"/);
+  assert.match(cambioHtml(c, { max: 5.8 }), /Aviso em <b>R\$\s5,80/);
+  assert.match(cambioHtml({ moeda: 'CLP', hoje: 0.00625, data: '', min: 0, max: 0 }, null), /R\$ 1 = 160 CLP/);
+});

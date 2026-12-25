@@ -2,21 +2,22 @@
 // Cada tela devolve { html, depois(raiz) }: o HTML é montado de uma vez e "depois" liga o que
 // precisa de JavaScript (globo, larguras das barras, campos com sugestão).
 
-import { direitos } from './direitos.js?v=1.11.0';
-import { CONFIG } from './config.js?v=1.11.0';
-import { api, conferidoEm, versaoPublicada } from './api.js?v=1.11.0';
-import { esc, icon, dataCurta, diaSemana, duracao, num, toast } from './ui.js?v=1.11.0';
-import {
+import { direitos } from './direitos.js?v=1.12.0';
+import { CONFIG } from './config.js?v=1.12.0';
+import { api, conferidoEm, versaoPublicada } from './api.js?v=1.12.0';
+import { esc, icon, dataCurta, diaSemana, duracao, num, toast } from './ui.js?v=1.12.0';
+import { talvezNoAr,
   aero, buscarAeroportos, enriquecer, ordenarPorData, viagens, diasAte, estatisticas, paraGlobo, partesVoo,
   nomeAeronave, nomePais, STATUS, utcDe, dicaVoo, conexao, cidadeCasa, agruparViagens, ordenarTrechos,
   fusoTxt, difFuso, continente, offsetMin, pessoasDe, quemTxt, viajantes, CIAS,
-} from './dados.js?v=1.11.0';
-import { criarGlobo } from './globo.js?v=1.11.0';
-import { logoCia } from './logos.js?v=1.11.0';
-import { abrirMapa, MODOS_MAPA } from './mapa.js?v=1.11.0';
-import { pill, badge, horaEm, difTxt, cartaoTrecho, relogioAoVivo, aviaoDe } from './cartao.js?v=1.11.0';
-import { estadias, ligarClima } from './clima.js?v=1.11.0';
-import { silhueta, statsAeronaves, paisMatricula } from './aeronaves.js?v=1.11.0';
+} from './dados.js?v=1.12.0';
+import { criarGlobo } from './globo.js?v=1.12.0';
+import { logoCia } from './logos.js?v=1.12.0';
+import { abrirMapa, MODOS_MAPA } from './mapa.js?v=1.12.0';
+import { pill, badge, horaEm, difTxt, cartaoTrecho, relogioAoVivo, aviaoDe } from './cartao.js?v=1.12.0';
+import { estadias, ligarClima } from './clima.js?v=1.12.0';
+import { moedaViagem, ligarCambio } from './cambio.js?v=1.12.0';
+import { silhueta, statsAeronaves, paisMatricula } from './aeronaves.js?v=1.12.0';
 
 /** As estatísticas agrupam pela companhia (nome); o logo precisa do código IATA. */
 const logoNome = (nome, tam = 'peq') => logoCia(Object.keys(CIAS).find((c) => CIAS[c] === nome) || nome, tam);
@@ -24,6 +25,9 @@ const logoNome = (nome, tam = 'peq') => logoCia(Object.keys(CIAS).find((c) => CI
 const bandeira = (cc) => (/^[A-Z]{2}$/.test(cc || '') ? String.fromCodePoint(...[...cc].map((c) => 0x1f1e6 + c.charCodeAt(0) - 65)) : '');
 
 const blocosClima = (lista) => lista.map((_, i) => `<section class="clima" data-i="${i}" hidden></section>`).join('');
+
+const BLOCO_CAMBIO = '<section class="clima" id="cambio" hidden></section>';
+const buscarPosicao = (id) => api.posicao(id);
 
 let globoAtivo = null;
 let mapaAtivo = null;
@@ -77,6 +81,7 @@ export async function telaMapa() {
         <p class="mapa-aviso" hidden></p>
       </div>`,
     async depois(raiz) {
+      if (ctx.vivos) relogioTela = relogioAoVivo(raiz, ctx.vivos, { buscar: buscarPosicao });
       const caixa = raiz.querySelector('#mapa');
       const aviso = raiz.querySelector('.mapa-aviso');
       const carregandoEl = raiz.querySelector('.mapa-carregando');
@@ -162,6 +167,7 @@ function linhaVoo(v, parte = '', semQuem = false) {
 
 function quando(v) {
   const n = diasAte(v.data);
+  if (v.emVoo || v.voandoPrevisto) return 'no ar';
   if (v.depUtc) {
     const h = (v.depUtc - Date.now()) / 3600e3;
     if (h > 0 && h < 20) return `em ${h < 1 ? `${Math.max(1, Math.round(h * 60))} min` : `${Math.round(h)} h`}`;
@@ -179,14 +185,14 @@ function seletorAno(lista, atual, rota, sufixo = '') {
   return `<nav class="anos scroll" aria-label="Filtrar por ano">${['todos', ...lista].map((a) => `<a class="ano ${a === atual ? 'is-on' : ''}" ${a === atual ? 'aria-current="page"' : ''} href="#/${rota}/${encodeURIComponent(a)}${sufixo}">${a === 'todos' ? 'Todos' : esc(a)}</a>`).join('')}</nav>`;
 }
 
-const ICONE_AVISO = { checkin: 'ticket', saida: 'clock', importado: 'mail', completado: 'mail', email: 'mail', conexao: 'alert', decolou: 'plane', pousou: 'plane', esteira: 'bag', preco: 'ticket' };
-const ORIGEM_AVISO = { email: 'e-mail', lembrete: 'lembrete', api: 'API de voos', vigia: 'vigia de horário', 'google flights': 'Google Flights' };
+const ICONE_AVISO = { checkin: 'ticket', saida: 'clock', importado: 'mail', completado: 'mail', email: 'mail', conexao: 'alert', decolou: 'plane', pousou: 'plane', esteira: 'bag', preco: 'ticket', cambio: 'bell' };
+const ORIGEM_AVISO = { email: 'e-mail', lembrete: 'lembrete', api: 'API de voos', vigia: 'vigia de horário', 'google flights': 'Google Flights', cambio: 'cotação' };
 
 function avisosHtml(avisos) {
   if (!avisos || !avisos.length) return '';
   const fmt = (iso) => { const d = new Date(iso); return Number.isNaN(+d) ? '' : d.toLocaleString('pt-BR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }); };
   return `<section class="bloco"><h2>Avisos recentes</h2><ul class="avisos">${avisos.slice(0, 6).map((a) => `
-    <li class="aviso aviso-${esc(a.tipo)}">${icon(ICONE_AVISO[a.tipo] || (a.fonte === 'email' ? 'mail' : 'alert'))}<div><b>${esc(a.voo || (a.tipo === 'preco' ? 'Passagem' : 'Voo'))}</b> ${esc(a.mensagem)}<span class="muted">${esc(fmt(a.quando))} · ${esc(ORIGEM_AVISO[a.fonte] || 'API de voos')}</span></div></li>`).join('')}</ul></section>`;
+    <li class="aviso aviso-${esc(a.tipo)}">${icon(ICONE_AVISO[a.tipo] || (a.fonte === 'email' ? 'mail' : 'alert'))}<div><b>${esc(a.voo || ({ preco: 'Passagem', cambio: 'Câmbio' }[a.tipo] || 'Voo'))}</b> ${esc(a.mensagem)}<span class="muted">${esc(fmt(a.quando))} · ${esc(ORIGEM_AVISO[a.fonte] || 'API de voos')}</span></div></li>`).join('')}</ul></section>`;
 }
 
 // ---------- Próximos ----------
@@ -238,21 +244,23 @@ export async function telaProximos() {
   const gHome = proxT.length ? {
     rotas: [...outrosT.map((t) => ({ a: t.o, b: t.d, n: 1, futura: true })), ...proxT.map((t) => ({ a: t.o, b: t.d, n: 1, futura: true, destaque: true }))],
     pontos: [...pontosG.values()],
-    aviao: aviaoDe(proxT.find((t) => t.emVoo || t.voandoPrevisto)),
+    aviao: aviaoDe(proxT.find((t) => t.emVoo || t.voandoPrevisto) || proxT.find((t) => talvezNoAr(t))), vivos: proxT,
   } : null;
   const focoHome = gHome ? [...new Map(proxT.flatMap((t) => [t.o, t.d]).map((a) => [a.iata, a])).values()] : null;
-  const estProx = estadias(prox);
+  const estProx = estadias(prox), moedaProx = moedaViagem(prox);
   return {
     depois(raiz) {
       if (gHome) ligarGlobo(raiz, gHome, { titulo: prox.titulo, foco: focoHome });
       ligarClima(raiz, estProx);
-      relogioTela = relogioAoVivo(raiz, futuras.flatMap((vg) => vg.trechos));
+      ligarCambio(raiz, moedaProx, prox.fim);
+      relogioTela = relogioAoVivo(raiz, futuras.flatMap((vg) => vg.trechos), { buscar: buscarPosicao });
     },
     html: `
       ${gHome ? `<div class="globo-caixa globo-home"><canvas id="globo" class="globo" aria-label="Globo com a próxima viagem: ${esc(prox.titulo)}. Toque para abrir o mapa grande"></canvas>${BOTAO_AMPLIAR}</div>` : ''}
       ${temCancelado ? `<div class="alerta">${icon('alert')}<div><b>Há trecho cancelado pela companhia.</b> Confira a reacomodação no app ou site da companhia e atualize o voo aqui.</div></div>` : ''}
       ${viagemHtml(prox, true)}
       ${blocosClima(estProx)}
+      ${moedaProx ? BLOCO_CAMBIO : ''}
       ${resto.length ? `<section class="bloco"><h2>Depois</h2>${resto.map((vg) => viagemHtml(vg, false)).join('')}</section>` : ''}
       ${avisosHtml(d.avisos)}`,
   };
@@ -431,6 +439,20 @@ function direitosHtml(v) {
     <p class="fine muted">${esc(r.dica)} Fonte: <a href="${esc(r.fonte[1])}" target="_blank" rel="noopener noreferrer">${esc(r.fonte[0])}</a>. Resumo informativo.${r.reclamar ? ' Não resolveu no balcão? <a href="https://www.consumidor.gov.br" target="_blank" rel="noopener noreferrer">consumidor.gov.br</a>.' : ''}</p></div></section>`;
 }
 
+/** Posição, velocidade e altitude do avião (só no ar). */
+function posicaoHtml(v) {
+  const pos = v.pos;
+  if (!pos) return '';
+  const h = pos.quandoReal ? new Date(pos.quandoReal).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '';
+  const viva = pos.fonte === 'adsb' && Date.now() - Date.parse(pos.quandoReal) < 5 * 60000;
+  return `<div class="minis">
+        <div class="mini"><span class="muted">Posição</span><b>${viva ? 'Ao vivo' : pos.estimada ? 'Estimada' : 'Da API'}</b><span class="muted">${esc(h ? `${pos.fonte === 'adsb' ? 'sinal' : 'API'} às ${h}` : pos.base === 'horario' ? 'pelo horário (API sem resposta)' : 'desde a decolagem')}</span></div>
+        <div class="mini"><span class="muted">Velocidade</span><b>${num(pos.vel)} km/h</b>${pos.media ? '<span class="muted">média do voo</span>' : ''}</div>
+        ${pos.alt ? `<div class="mini"><span class="muted">Altitude</span><b>${num(pos.alt)} m</b>${viva ? '' : '<span class="muted">última recebida</span>'}</div>` : ''}
+      </div>
+      <p class="fine muted">${viva ? 'Sinal do próprio avião, captado por antenas de voluntários (<a class="fonte" href="https://adsb.lol/" target="_blank" rel="noopener">adsb.lol</a>). Atualiza a cada minuto.' : 'Sem sinal do avião agora (normal sobre o oceano), ele anda pela rota no ritmo do pouso previsto. Quando o sinal volta, o cálculo recomeça dali.'}</p>`;
+}
+
 export async function telaVoo(id) {
   const d = await api.listar();
   const cru = d.voos.find((v) => String(v.id) === String(id));
@@ -445,7 +467,7 @@ export async function telaVoo(id) {
   const vg = agruparViagens(enriquecidos(d)).find((x) => x.trechos.some((t) => t.id === cru.id));
   const parte = vg ? vg.parte[cru.id] : '';
   const fuso = (a, min) => (a && min !== null ? `${a.cidade}: ${fusoTxt(min)}` : '');
-  const g = v.o && v.d ? { rotas: [{ a: v.o, b: v.d, n: 1, futura: !v.passou, destaque: !v.passou }], pontos: [v.o, v.d], aviao: aviaoDe(v) } : null;
+  const g = v.o && v.d ? { rotas: [{ a: v.o, b: v.d, n: 1, futura: !v.passou, destaque: !v.passou }], pontos: [v.o, v.d], aviao: aviaoDe(v), vivos: [v] } : null;
   const monitorado = !v.passou && v.status !== 'cancelado';
   const pos = v.pos;
   return {
@@ -456,12 +478,7 @@ export async function telaVoo(id) {
       ${cartaoTrecho(v, true)}
       ${direitosHtml(v)}
       ${g ? `<div class="globo-caixa globo-mini"><canvas id="globo" class="globo" aria-label="${pos ? 'Mapa com o avião agora' : 'Mapa da rota'}. Toque para abrir o mapa grande"></canvas>${BOTAO_AMPLIAR}</div>` : ''}
-      ${pos ? `<div class="minis">
-        <div class="mini"><span class="muted">Posição</span><b>${pos.estimada ? 'Estimada' : 'Da API'}</b><span class="muted">${esc(pos.quandoReal ? `API às ${new Date(pos.quandoReal).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}` : pos.base === 'horario' ? 'pelo horário (API sem resposta)' : 'desde a decolagem')}</span></div>
-        <div class="mini"><span class="muted">Velocidade</span><b>${num(pos.vel)} km/h</b>${pos.media ? '<span class="muted">média do voo</span>' : ''}</div>
-        ${pos.alt ? `<div class="mini"><span class="muted">Altitude</span><b>${num(pos.alt)} m</b><span class="muted">última da API</span></div>` : ''}
-      </div>
-      <p class="fine muted">Entre as consultas à API, o avião anda pela rota no ritmo do pouso previsto; quando chega posição nova, o cálculo recomeça dali.</p>` : ''}
+      <div id="posicao">${posicaoHtml(v)}</div>
       <section class="bloco campos">
         ${campo('Quem', quemTxt(v.pessoas), v.pessoas.length === 1 ? lista('quem', v.pessoas[0]) : '')}
         ${campo('Companhia', v.ciaNome, v.ciaNome ? lista('cia', v.ciaNome) : '')}
@@ -503,7 +520,7 @@ export async function telaVoo(id) {
       <div id="confirmar" class="confirmar" hidden><p>Excluir ${esc(v.vooTxt)} de ${esc(dataCurta(v.data))}? Não dá para desfazer.</p><div class="acoes"><button class="btn" data-action="excluir-nao">Cancelar</button><button class="btn btn-perigo" data-action="excluir-sim" data-id="${esc(v.id)}" data-volta="${aba}">Excluir</button></div></div>`,
     depois(raiz) {
       ligarGlobo(raiz, g, { titulo: `${v.vooTxt} · ${v.origem} → ${v.destino}`, umVoo: true });
-      relogioTela = relogioAoVivo(raiz, [v]);
+      relogioTela = relogioAoVivo(raiz, [v], { buscar: buscarPosicao, aoMudar: () => { raiz.querySelector('#posicao').innerHTML = posicaoHtml(v); } });
       raiz.querySelectorAll('[data-w]').forEach((el) => { el.style.width = `${Math.max(2, Number(el.dataset.w))}%`; });
     },
   };
@@ -546,13 +563,14 @@ export async function telaLista(tipo, valor, ano = 'todos', pessoa = '') {
   const d = await api.listar();
   const todos = enriquecidos(d);
   const casa = cidadeCasa(todos);
-  let titulo, sub = '', voos, partes = null, volta = '#/passaporte', ests = [];
+  let titulo, sub = '', voos, partes = null, volta = '#/passaporte', ests = [], moeda = '', fim = '';
   if (tipo === 'viagem') {
     const vg = agruparViagens(todos, casa).find((x) => x.id === valor);
     if (!vg) return { html: '<p class="vazio-curto muted">Viagem não encontrada.</p>', volta: '#/historico' };
     titulo = vg.titulo; sub = `${periodoTxt(vg.inicio, vg.fim)}${vg.dias > 1 ? ` · ${vg.dias} dias` : ''}${stopoverTxt(vg)}`;
     voos = vg.trechos; partes = vg.parte;
     ests = estadias(vg);
+    if (vg.trechos.some((t) => t.conta && !t.passou)) { moeda = moedaViagem(vg); fim = vg.fim; }
     volta = vg.trechos.every((t) => t.passou) ? '#/historico' : '#/proximos';
   } else {
     const f = FILTROS[tipo];
@@ -592,10 +610,12 @@ export async function telaLista(tipo, valor, ano = 'todos', pessoa = '') {
         <div class="mini"><span class="muted">No ar</span><b>${esc(duracao(min, feitos.some((v) => v.durAprox)))}</b>${paises.size > 1 ? `<span class="muted">${plural(paises.size, 'país', 'países')}</span>` : ''}</div>
       </div>
       ${blocosClima(ests)}
+      ${moeda ? BLOCO_CAMBIO : ''}
       ${voos.length ? `<section class="bloco">${voos.map((v) => linhaVoo(v, partes ? partes[v.id] : '')).join('')}</section>` : '<p class="vazio-curto muted">Nenhum voo.</p>'}`,
     depois(raiz) {
       if (g.rotas.length) ligarGlobo(raiz, g, { titulo, umVoo: g.rotas.length === 1 });
       ligarClima(raiz, ests);
+      ligarCambio(raiz, moeda, fim);
     },
   };
 }
@@ -1032,7 +1052,7 @@ function sobreHtml() {
         ${api.mode === 'live' ? linha('Dados conferidos', `<span data-conferido>${esc(conferidoTxt())}</span>`) : ''}
       </dl>
     </div>
-    <details class="creditos fine muted"><summary>Créditos das imagens e mapas</summary><p>Imagens da Terra no globo: NASA (Blue Marble e Black Marble). Mapa grande: MapLibre GL; satélite Sentinel-2 cloudless por EOX IT Services (dados Copernicus modificados); ruas e nomes por OpenFreeMap, OpenMapTiles e OpenStreetMap. Logos das companhias: Google, Kiwi.com e Aviasales (as marcas são das próprias companhias). O mapa e os logos baixam só imagens; nenhum dado dos voos é enviado.</p></details>
+    <details class="creditos fine muted"><summary>Créditos das imagens e mapas</summary><p>Posição dos aviões em tempo real: adsb.lol (dados abertos, licença ODbL). Câmbio: Frankfurter.</p><p>Imagens da Terra no globo: NASA (Blue Marble e Black Marble). Mapa grande: MapLibre GL; satélite Sentinel-2 cloudless por EOX IT Services (dados Copernicus modificados); ruas e nomes por OpenFreeMap, OpenMapTiles e OpenStreetMap. Logos das companhias: Google, Kiwi.com e Aviasales (as marcas são das próprias companhias). O mapa e os logos baixam só imagens; nenhum dado dos voos é enviado.</p></details>
   </section>`;
 }
 
@@ -1171,6 +1191,8 @@ const ROTINAS = [
   { id: 'backup', nome: 'Backup mensal da planilha', parado: 32 * 24 },
   { id: 'acompanhar', nome: 'Link da família (aberto)' },
   { id: 'precos', nome: 'Aviso de preço de passagem' },
+  { id: 'cambio', nome: 'Aviso de câmbio' },
+  { id: 'posicao', nome: 'Avião em tempo real' },
 ];
 
 function haQuanto(iso) {

@@ -1,15 +1,16 @@
 // Passagens: busca por rota e data, aviso de preço e promoções saindo de Porto Alegre (preços do Google Flights).
 
-import { api } from './api.js?v=1.11.0';
-import { esc, icon, dataCurta, diaSemana, duracao, num, hojeIso } from './ui.js?v=1.11.0';
-import { aero } from './dados.js?v=1.11.0';
-import { logoCia } from './logos.js?v=1.11.0';
+import { api } from './api.js?v=1.12.0';
+import { esc, icon, dataCurta, diaSemana, duracao, num, hojeIso } from './ui.js?v=1.12.0';
+import { aero } from './dados.js?v=1.12.0';
+import { feriadoes } from './feriados.js?v=1.12.0';
+import { logoCia } from './logos.js?v=1.12.0';
 
-const PERIODOS = [['fds', '2 a 4 dias'], ['semana', '1 semana'], ['quinzena', '2 semanas']];
+const PERIODOS = [['fds', '2 a 4 dias'], ['semana', '1 semana'], ['quinzena', '2 semanas'], ['feriado', 'Feriadão']];
 const PESSOAS_KEY = 'mv_passagens_pessoas';
 const lerPessoas = () => { try { return localStorage.getItem(PESSOAS_KEY) === '1' ? 1 : 2; } catch { return 2; } };
 // Fica na memória enquanto o app está aberto: trocar de tela não perde a busca nem gasta outra.
-const est = { pessoas: lerPessoas(), form: { de: 'POA', para: '', ida: '', volta: '', direto: false, pessoas: 1 }, busca: null, vend: {}, tipo: 'semana', onde: 'br', promos: {} };
+const est = { pessoas: lerPessoas(), form: { de: 'POA', para: '', ida: '', volta: '', direto: false, pessoas: 1 }, busca: null, vend: {}, tipo: 'semana', onde: 'br', fer: 0, promos: {} };
 
 const reais = (n) => `R$\u00a0${num(n)}`; // espaço que não quebra a linha
 const total = (x) => (x.total > x.preco ? `<span class="fine muted">total ${reais(x.total)}</span>` : '');
@@ -151,8 +152,9 @@ export async function telaPassagens() {
       <div id="p-res" aria-live="polite">${est.busca ? resultadoHtml(est.busca, f) + criarAlvoHtml(est.busca) : ''}</div></section>
     <div id="p-alvos">${alvosHtml(precos)}</div>
     <section class="bloco"><h2>Promoções saindo de Porto Alegre</h2>
-      <div class="segmento" role="radiogroup" aria-label="Duração da viagem">${PERIODOS.map(([t, rot]) => `<button type="button" class="segmento-op" role="radio" aria-checked="${t === est.tipo}" data-action="promo-tipo" data-tipo="${t}">${rot}</button>`).join('')}</div>
+      <div class="segmento segmento-4" role="radiogroup" aria-label="Duração da viagem">${PERIODOS.map(([t, rot]) => `<button type="button" class="segmento-op" role="radio" aria-checked="${t === est.tipo}" data-action="promo-tipo" data-tipo="${t}">${rot}</button>`).join('')}</div>
       <div class="segmento segmento-2" role="radiogroup" aria-label="Destino">${[['br', 'Brasil'], ['ext', 'Exterior']].map(([o, rot]) => `<button type="button" class="segmento-op" role="radio" aria-checked="${o === est.onde}" data-action="promo-onde" data-onde="${o}">${rot}</button>`).join('')}</div>
+      <div id="p-fer">${feriadoHtml()}</div>
       <div id="p-promos" aria-live="polite">${carregando}</div></section>`,
     depois(raiz) {
       const form = raiz.querySelector('#form-passagens');
@@ -197,19 +199,46 @@ async function pesquisar(raiz, falha) {
   botao.disabled = false;
 }
 
+/** Escolha do feriadão (só na aba Feriadão). */
+function feriadoHtml() {
+  if (est.tipo !== 'feriado') return '';
+  const l = feriadoes(hojeIso()), f = l[est.fer] || l[0];
+  return `<div class="fer-lista scroll" role="radiogroup" aria-label="Feriadão">${l.map((x, i) => `<button type="button" class="chip-fer" role="radio" aria-checked="${x === f}" data-action="promo-fer" data-i="${i}"><b>${esc(x.nome)}</b><span>${esc(dataCurta(x.ida, false))} a ${esc(dataCurta(x.volta, false))}</span></button>`).join('')}</div>
+    <p class="fine muted">${f.emenda ? `Emendando ${esc(diaSemana(f.emenda))}, ${esc(dataCurta(f.emenda, false))}. ` : ''}<button type="button" class="link-btn" data-action="promo-datas">Usar estas datas na busca</button></p>`;
+}
+
+const chavePromo = () => `${est.tipo}${est.tipo === 'feriado' ? est.fer : ''}|${est.pessoas}`;
+
+export function trocarFeriado(raiz, el) {
+  est.fer = Number(el.dataset.i);
+  const x = el.parentElement.scrollLeft;
+  raiz.querySelector('#p-fer').innerHTML = feriadoHtml();
+  raiz.querySelector('.fer-lista').scrollLeft = x; // não volta para o começo da lista
+  raiz.querySelector('#p-promos').innerHTML = carregando;
+  mostrarPromos(raiz);
+}
+
+export function usarDatas(raiz) {
+  const f = feriadoes(hojeIso())[est.fer], form = raiz.querySelector('#form-passagens');
+  form.ida.value = f.ida; form.volta.value = f.volta;
+  form.ida.dispatchEvent(new Event('change'));
+  form.scrollIntoView({ block: 'center' });
+  form.para.focus({ preventScroll: true });
+}
+
 async function mostrarPromos(raiz) {
-  const tipo = `${est.tipo}${est.pessoas}`, caixa = raiz.querySelector('#p-promos');
+  const tipo = chavePromo(), fer = est.tipo === 'feriado' ? feriadoes(hojeIso())[est.fer] : null, caixa = raiz.querySelector('#p-promos');
   let html;
   try {
     const g = est.promos[tipo];
-    const r = g && Date.now() - g.em < 6 * 3600e3 ? g.r : await api.promocoes(est.tipo, est.pessoas);
+    const r = g && Date.now() - g.em < 6 * 3600e3 ? g.r : await api.promocoes(est.tipo, est.pessoas, fer ? { ida: fer.ida, volta: fer.volta } : {});
     if (!r.semChave) est.promos[tipo] = g && g.r === r ? g : { r, em: Date.now() };
     const lista = r.semChave ? [] : filtrarPromos(r.itens, est.onde);
     html = r.semChave ? semChave()
       : lista.length ? `<div class="ofertas">${lista.map(promoHtml).join('')}</div><p class="fine muted">Preço por pessoa, ida e volta, comparado com o normal da rota no Google Flights. Muda rápido: confira antes de comprar.${r.restam >= 0 ? ` Restam ${r.restam} buscas grátis este mês.` : ''}</p>`
         : '<p class="muted">Nenhuma promoção agora com essa duração e destino.</p>';
   } catch (e) { html = `<p class="muted">${esc(e.message)}</p>`; }
-  if (tipo === `${est.tipo}${est.pessoas}` && caixa.isConnected) caixa.innerHTML = html;
+  if (tipo === chavePromo() && caixa.isConnected) caixa.innerHTML = html;
 }
 
 /** 1 ou 2 pessoas: vale para a busca (refaz a que está na tela) e para as promoções. Lembra a escolha no aparelho. */
@@ -237,6 +266,7 @@ export function trocarOnde(raiz, el) {
 
 export function trocarPromo(raiz, el) {
   est.tipo = el.dataset.tipo;
+  raiz.querySelector('#p-fer').innerHTML = feriadoHtml();
   el.parentElement.querySelectorAll('[data-tipo]').forEach((b) => b.setAttribute('aria-checked', String(b === el)));
   raiz.querySelector('#p-promos').innerHTML = carregando;
   mostrarPromos(raiz);

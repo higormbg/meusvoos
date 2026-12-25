@@ -2,7 +2,7 @@
 // distância, duração, fusos, estatísticas do Passaporte e agrupamento de viagens.
 // Tudo roda no aparelho; a API só guarda e devolve os voos.
 
-import { hojeIso } from './ui.js?v=1.11.0';
+import { hojeIso } from './ui.js?v=1.12.0';
 
 let AEROS = null;
 let carregando = null;
@@ -222,9 +222,13 @@ export function enriquecer(v, agora = Date.now()) {
   // Fuso de cada ponta no dia do voo (horários são sempre locais de cada aeroporto).
   const fusoO = o ? offsetMin(o.tz, depUtc || refFim) : null;
   const fusoD = d ? offsetMin(d.tz, arrUtc || refFim) : null;
+  // Sinal do avião recebido há pouco: está no ar, mesmo que a API de voos ainda não tenha confirmado.
+  const visto = !!posApi && posApi.fonte === 'adsb' && !!o && !!d && !realArr && !passou && status !== 'cancelado'
+    && agora - Date.parse(posApi.quando) < 20 * 60000 && posPlausivel(posApi, { o, d });
+  if (visto && ['programado', 'embarque', 'alterado'].includes(status)) status = 'em voo';
   const out = {
-    ...v, o, d, km, dur, durAprox, depUtc, arrUtc, status, passou, fusoO, fusoD, pessoas: pessoasDe(v.quem),
-    realDep, realArr, emVoo, voandoPrevisto, posApi, espera: Math.round(espera / 60000),
+    ...v, visto, o, d, km, dur, durAprox, depUtc, arrUtc, status, passou, fusoO, fusoD, pessoas: pessoasDe(v.quem),
+    realDep, realArr, emVoo, voandoPrevisto: voandoPrevisto || (visto && !emVoo), posApi, espera: Math.round(espera / 60000),
     atrasoPartida: realDep && depUtc ? Math.round((realDep - depUtc) / 60000) : null,
     atrasoChegada: realArr && arrUtc ? Math.round((realArr - arrUtc) / 60000) : null,
     fusoDif: fusoO !== null && fusoD !== null ? fusoD - fusoO : 0,
@@ -272,7 +276,7 @@ export function posicaoEstimada(v, agora = Date.now()) {
   const pouso = (v.arrUtc || decolou + durMs) + (v.atrasoPartida > 0 ? v.atrasoPartida * 60000 : 0);
   let base = v.o, t0 = decolou, tipo = v.realDep ? 'decolagem' : 'horario', real = null;
   const p = v.posApi;
-  if (p) {
+  if (p && posPlausivel(p, v)) {
     const tp = Date.parse(p.quando);
     if (tp >= decolou - 30 * 60000 && tp <= agora + 5 * 60000) { real = p; base = { lat: Number(p.lat), lon: Number(p.lon) }; t0 = tp; tipo = 'api'; }
   }
@@ -282,11 +286,34 @@ export function posicaoEstimada(v, agora = Date.now()) {
   const media = Math.round(distKm(v.o, v.d) / Math.max(0.25, (pouso - decolou) / 3600e3));
   const fresca = real && agora - t0 < 20 * 60000;
   return {
-    lat: ponto.lat, lon: ponto.lon, dir: distKm(ponto, v.d) > 1 ? rumo(ponto, v.d) : (real ? Number(real.dir) || 0 : 0),
+    lat: ponto.lat, lon: ponto.lon, dir: fresca && real.fonte === 'adsb' ? Number(real.dir) || 0 : distKm(ponto, v.d) > 1 ? rumo(ponto, v.d) : (real ? Number(real.dir) || 0 : 0),
     estimada: !fresca, base: tipo, alt: real ? Number(real.alt) || null : null,
     vel: fresca && Number(real.vel) ? Number(real.vel) : media, media: !(fresca && Number(real.vel)),
-    quandoReal: real ? real.quando : '', quando: new Date(agora).toISOString(),
+    quandoReal: real ? real.quando : '', fonte: real ? real.fonte || 'api' : '', quando: new Date(agora).toISOString(),
   };
+}
+
+/** A posição faz sentido para esta rota? Evita mostrar outro voo do mesmo avião ou com o mesmo código. */
+export function posPlausivel(p, v) {
+  if (p.fonte !== 'adsb') return true;
+  const direto = distKm(v.o, v.d);
+  return distKm(v.o, p) + distKm(p, v.d) <= direto * 1.35 + 250;
+}
+
+/** Pode estar no ar agora? É quando vale perguntar a posição ao vivo. */
+export function talvezNoAr(v, agora = Date.now()) {
+  return !!(v && v.o && v.d && v.depUtc && v.arrUtc && !v.realArr && !v.passou && !['cancelado', 'realizado', 'desviado'].includes(v.status) && agora > v.depUtc - 10 * 60000);
+}
+
+/** Guarda no voo a posição que chegou (se fizer sentido) e recalcula. Devolve true se mudou algo. */
+export function receberPosicao(v, p, agora = Date.now()) {
+  if (!p || !Number.isFinite(p.lat) || !Number.isFinite(p.lon) || !posPlausivel(p, v)) return false;
+  v.posApi = p;
+  v.visto = true;
+  if (!v.emVoo) v.voandoPrevisto = true;
+  if (['programado', 'embarque', 'alterado'].includes(v.status)) v.status = 'em voo';
+  v.pos = posicaoEstimada(v, agora);
+  return true;
 }
 
 export function ordenarPorData(voos, desc = false) {

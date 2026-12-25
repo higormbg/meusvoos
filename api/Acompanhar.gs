@@ -81,6 +81,10 @@ function trechoPublico_(v, agora) {
   var out = {};
   ACOMP_CAMPOS_.forEach(function (c) { out[c] = str_(v[c]); });
   try {
+    var viva = posicaoAoVivo_(v, agora);
+    if (viva) { out.api_posicao = JSON.stringify(viva); return out; }
+  } catch (e) { console.warn('Posição: ' + e.message); }
+  try {
     var pos = v.api_posicao ? JSON.parse(v.api_posicao) : null;
     if (!pos || agora - Date.parse(pos.quando) > 3 * 3600e3) out.api_posicao = '';
   } catch (e) { out.api_posicao = ''; }

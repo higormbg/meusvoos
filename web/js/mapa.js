@@ -7,8 +7,8 @@
 // Nada dos voos sai do aparelho: os servidores de mapa só recebem os pedaços (tiles) que aparecem
 // na tela, como em qualquer mapa.
 
-import { pontoSubsolar } from './sol.js?v=1.11.0';
-import { carregarTerra, texturaNoite } from './globo.js?v=1.11.0';
+import { pontoSubsolar } from './sol.js?v=1.12.0';
+import { carregarTerra, texturaNoite } from './globo.js?v=1.12.0';
 
 const MLV = '5.24.2';
 const BASE = 'vendor/maplibre/';
@@ -371,6 +371,7 @@ export async function abrirMapa(caixa, ctx, { aoErro = () => {}, aoMudarModo = (
     if (src) src.setData(aviaoGeo(ctx.aviao()));
   };
   const relogioAviao = setInterval(moverAviao, 30000);
+  window.addEventListener('mv-posicao', moverAviao);
 
   // A sombra da noite anda com o Sol: repinta a cada 5 minutos.
   const relogio = setInterval(() => { if (!document.hidden) atualizarSombra(); }, 300000);
@@ -403,7 +404,7 @@ export async function abrirMapa(caixa, ctx, { aoErro = () => {}, aoMudarModo = (
     get modo() { return modo; },
     trocarModo,
     enquadrar,
-    destruir() { fechado = true; clearInterval(relogio); clearInterval(relogioAviao); document.removeEventListener('visibilitychange', voltou); if (popup) popup.remove(); map.remove(); },
+    destruir() { fechado = true; clearInterval(relogio); clearInterval(relogioAviao); window.removeEventListener('mv-posicao', moverAviao); document.removeEventListener('visibilitychange', voltou); if (popup) popup.remove(); map.remove(); },
   };
 }
 
