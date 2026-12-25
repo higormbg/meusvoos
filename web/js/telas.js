@@ -2,22 +2,22 @@
 // Cada tela devolve { html, depois(raiz) }: o HTML é montado de uma vez e "depois" liga o que
 // precisa de JavaScript (globo, larguras das barras, campos com sugestão).
 
-import { direitos } from './direitos.js?v=1.12.1';
-import { CONFIG } from './config.js?v=1.12.1';
-import { api, conferidoEm, versaoPublicada } from './api.js?v=1.12.1';
-import { esc, icon, dataCurta, diaSemana, duracao, num, toast } from './ui.js?v=1.12.1';
+import { direitos } from './direitos.js?v=1.13.0';
+import { CONFIG } from './config.js?v=1.13.0';
+import { api, conferidoEm, versaoPublicada } from './api.js?v=1.13.0';
+import { esc, icon, dataCurta, diaSemana, duracao, num, toast } from './ui.js?v=1.13.0';
 import { talvezNoAr,
   aero, buscarAeroportos, enriquecer, ordenarPorData, viagens, diasAte, estatisticas, paraGlobo, partesVoo,
   nomeAeronave, nomePais, STATUS, utcDe, dicaVoo, conexao, cidadeCasa, agruparViagens, ordenarTrechos,
   fusoTxt, difFuso, continente, offsetMin, pessoasDe, quemTxt, viajantes, CIAS,
-} from './dados.js?v=1.12.1';
-import { criarGlobo } from './globo.js?v=1.12.1';
-import { logoCia } from './logos.js?v=1.12.1';
-import { abrirMapa, MODOS_MAPA } from './mapa.js?v=1.12.1';
-import { pill, badge, horaEm, difTxt, cartaoTrecho, relogioAoVivo, aviaoDe } from './cartao.js?v=1.12.1';
-import { estadias, ligarClima } from './clima.js?v=1.12.1';
-import { moedaViagem, ligarCambio } from './cambio.js?v=1.12.1';
-import { silhueta, statsAeronaves, paisMatricula } from './aeronaves.js?v=1.12.1';
+} from './dados.js?v=1.13.0';
+import { criarGlobo } from './globo.js?v=1.13.0';
+import { logoCia } from './logos.js?v=1.13.0';
+import { abrirMapa, MODOS_MAPA } from './mapa.js?v=1.13.0';
+import { pill, badge, horaEm, difTxt, cartaoTrecho, relogioAoVivo, aviaoDe } from './cartao.js?v=1.13.0';
+import { estadias, ligarClima } from './clima.js?v=1.13.0';
+import { moedaViagem, ligarCambio } from './cambio.js?v=1.13.0';
+import { silhueta, statsAeronaves, paisMatricula } from './aeronaves.js?v=1.13.0';
 
 /** As estatísticas agrupam pela companhia (nome); o logo precisa do código IATA. */
 const logoNome = (nome, tam = 'peq') => logoCia(Object.keys(CIAS).find((c) => CIAS[c] === nome) || nome, tam);
@@ -92,6 +92,7 @@ export async function telaMapa() {
         if (!caixa.isConnected) { m.destruir(); return; }
         mapaAtivo = m;
         marcar(m.modo);
+        if (ctx.ceu) api.ceu().then((r) => m.ceu(r)).catch(() => { /* sem aviões agora */ });
         m.mapa.once('idle', () => carregandoEl.remove());
         setTimeout(() => carregandoEl.remove(), 8000);
         raiz.querySelectorAll('.mapa-modo').forEach((b) => b.addEventListener('click', () => m.trocarModo(b.dataset.modo)));
@@ -244,13 +245,17 @@ export async function telaProximos() {
   const gHome = proxT.length ? {
     rotas: [...outrosT.map((t) => ({ a: t.o, b: t.d, n: 1, futura: true })), ...proxT.map((t) => ({ a: t.o, b: t.d, n: 1, futura: true, destaque: true }))],
     pontos: [...pontosG.values()],
-    aviao: aviaoDe(proxT.find((t) => t.emVoo || t.voandoPrevisto) || proxT.find((t) => talvezNoAr(t))), vivos: proxT,
+    aviao: aviaoDe(proxT.find((t) => t.emVoo || t.voandoPrevisto) || proxT.find((t) => talvezNoAr(t))), vivos: proxT, ceu: true,
   } : null;
   const focoHome = gHome ? [...new Map(proxT.flatMap((t) => [t.o, t.d]).map((a) => [a.iata, a])).values()] : null;
   const estProx = estadias(prox), moedaProx = moedaViagem(prox);
   return {
     depois(raiz) {
-      if (gHome) ligarGlobo(raiz, gHome, { titulo: prox.titulo, foco: focoHome });
+      if (gHome) {
+        ligarGlobo(raiz, gHome, { titulo: prox.titulo, foco: focoHome });
+        const meu = globoAtivo;
+        api.ceu().then((r) => { if (meu === globoAtivo) meu.ceu(r); }).catch(() => { /* sem aviões agora: o globo fica como está */ });
+      }
       ligarClima(raiz, estProx);
       ligarCambio(raiz, moedaProx, prox.fim);
       relogioTela = relogioAoVivo(raiz, futuras.flatMap((vg) => vg.trechos), { buscar: buscarPosicao });

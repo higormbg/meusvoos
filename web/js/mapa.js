@@ -7,8 +7,8 @@
 // Nada dos voos sai do aparelho: os servidores de mapa só recebem os pedaços (tiles) que aparecem
 // na tela, como em qualquer mapa.
 
-import { pontoSubsolar } from './sol.js?v=1.12.1';
-import { carregarTerra, texturaNoite } from './globo.js?v=1.12.1';
+import { pontoSubsolar } from './sol.js?v=1.13.0';
+import { carregarTerra, texturaNoite, seguirReto } from './globo.js?v=1.13.0';
 
 const MLV = '5.24.2';
 const BASE = 'vendor/maplibre/';
@@ -73,6 +73,15 @@ export function arcoGeo(a, b, passos = 96) {
 }
 
 const aviaoGeo = (a) => ({ type: 'FeatureCollection', features: a ? [{ type: 'Feature', properties: { dir: Number(a.dir) || 0, estimada: Boolean(a.estimada) }, geometry: { type: 'Point', coordinates: [a.lon, a.lat] } }] : [] });
+
+/** Aviões reais (api.ceu) na posição de agora, andando reto desde o último sinal. */
+export function ceuGeo(r, agora = Date.now()) {
+  const t = Date.parse(r && r.quando), min = (agora - t) / 60000;
+  return { type: 'FeatureCollection', features: t && min < 40 ? r.avioes.map(([lat, lon, dir, vel, voo = '', modelo = '', alt = 0]) => {
+    const p = seguirReto(lat, lon, dir, vel, min);
+    return { type: 'Feature', properties: { dir, voo, modelo, alt, vel }, geometry: { type: 'Point', coordinates: [p.lon, p.lat] } };
+  }) : [] };
+}
 
 /** GeoJSON das rotas, dos aeroportos e do avião (aviao pode ser função: posição estimada). */
 export function dadosGeo({ rotas = [], pontos = [], aviao = null }) {
@@ -273,7 +282,7 @@ export async function abrirMapa(caixa, ctx, { aoErro = () => {}, aoMudarModo = (
     if (src && src.play) { src.play(); src.pause(); map.triggerRepaint(); }
   }
 
-  function iconeAviao() {
+  function iconeAviao(fundo = '#ffd166') {
     const s = 56, c = document.createElement('canvas');
     c.width = s; c.height = s;
     const g = c.getContext('2d');
@@ -284,10 +293,11 @@ export async function abrirMapa(caixa, ctx, { aoErro = () => {}, aoMudarModo = (
     g.lineTo(3, 15); g.lineTo(9, 20); g.lineTo(9, 23); g.lineTo(0, 20.5); g.lineTo(-9, 23); g.lineTo(-9, 20); g.lineTo(-3, 15);
     g.lineTo(-3.5, 5); g.lineTo(-22, 10); g.lineTo(-22, 6); g.lineTo(-3.5, -4); g.lineTo(-3.5, -12); g.quadraticCurveTo(-3.5, -20, 0, -24); g.closePath();
     g.lineWidth = 3; g.strokeStyle = 'rgba(8,20,40,.9)'; g.stroke();
-    g.fillStyle = '#ffd166'; g.fill();
+    g.fillStyle = fundo; g.fill();
     return g.getImageData(0, 0, s, s);
   }
 
+  let ceu = null;
   function adicionarCamadas() {
     const ruas = modo === 'mapa';
     const claro = ruas;
@@ -311,6 +321,12 @@ export async function abrirMapa(caixa, ctx, { aoErro = () => {}, aoMudarModo = (
     map.addSource('aeros', { type: 'geojson', data: geo.aeros });
     map.addSource('aviao', { type: 'geojson', data: geo.aviao });
     const linha = claro ? '#1769c2' : '#ffffff', futura = claro ? '#1769c2' : '#8fd0ff';
+    // Aviões reais, atrás das rotas; o número do voo aparece com zoom.
+    map.addSource('ceu', { type: 'geojson', data: ceuGeo(ceu) });
+    if (!map.hasImage('aviao-ceu')) map.addImage('aviao-ceu', iconeAviao('#ffffff'), { pixelRatio: 2 });
+    map.addLayer({ id: 'ceu', type: 'symbol', source: 'ceu', layout: { 'icon-image': 'aviao-ceu', 'icon-size': ['interpolate', ['linear'], ['zoom'], 1, 0.4, 5, 0.7, 9, 1], 'icon-rotate': ['get', 'dir'], 'icon-rotation-alignment': 'map', 'icon-allow-overlap': true, 'icon-ignore-placement': true,
+      'text-field': ['step', ['zoom'], '', 4, ['get', 'voo']], 'text-font': ['Noto Sans Regular'], 'text-size': 11, 'text-offset': [0, 1.4], 'text-anchor': 'top', 'text-optional': true },
+    paint: { 'icon-opacity': 0.9, 'text-color': claro ? '#0b1220' : '#ffffff', 'text-halo-color': claro ? '#ffffff' : 'rgba(0,0,0,.8)', 'text-halo-width': 1.2 } });
     const largura = ['interpolate', ['linear'], ['zoom'], 1, ['+', 1.2, ['*', 0.35, ['ln', ['get', 'n']]]], 8, ['+', 2.5, ['*', 0.5, ['ln', ['get', 'n']]]]];
     map.addLayer({ id: 'rotas-sombra', type: 'line', source: 'rotas', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': claro ? 'rgba(255,255,255,.8)' : 'rgba(0,0,0,.45)', 'line-width': ['+', largura, 2], 'line-blur': 1.5 } });
     map.addLayer({ id: 'rotas', type: 'line', source: 'rotas', filter: ['all', ['!', ['get', 'futura']], ['!', ['get', 'destaque']]], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': linha, 'line-width': largura, 'line-opacity': 0.95 } });
@@ -343,13 +359,20 @@ export async function abrirMapa(caixa, ctx, { aoErro = () => {}, aoMudarModo = (
   let popup = null;
   // A bolinha tem uns 7 px; o dedo, uns 44: vale o aeroporto mais perto do toque.
   map.on('click', (e) => {
-    if (!map.getLayer('aeros')) return;
+    if (!map.getLayer('aeros') || !map.getLayer('ceu')) return;
     const { x, y } = e.point;
     const perto = map.queryRenderedFeatures([[x - TOQUE, y - TOQUE], [x + TOQUE, y + TOQUE]], { layers: ['aeros', 'aeros-nome'] });
     const f = maisPerto(perto, e.point, (c) => map.project(c));
-    if (!f) return;
+    if (popup) { popup.remove(); popup = null; }
+    if (!f) {
+      const a = maisPerto(map.queryRenderedFeatures([[x - TOQUE, y - TOQUE], [x + TOQUE, y + TOQUE]], { layers: ['ceu'] }), e.point, (c) => map.project(c));
+      if (!a) return;
+      const v = a.properties;
+      popup = new ml.Popup({ closeButton: false, offset: 12, className: 'mapa-popup' }).setLngLat(a.geometry.coordinates)
+        .setHTML(`<b>${escHtml(v.voo || 'Avião')}</b>${v.modelo ? ` · ${escHtml(v.modelo)}` : ''}<br><span>${escHtml([v.alt ? `${Number(v.alt).toLocaleString('pt-BR')} m` : '', `${v.vel} km/h`].filter(Boolean).join(' · '))}</span>`).addTo(map);
+      return;
+    }
     const p = f.properties;
-    if (popup) popup.remove();
     popup = new ml.Popup({ closeButton: false, offset: 12, className: 'mapa-popup' })
       .setLngLat(f.geometry.coordinates)
       .setHTML(`<b>${escHtml(p.iata)}</b> · ${escHtml(p.cidade)}<br><span>${escHtml(p.nome)}</span>${Number(p.n) ? `<br><a href="#/lista/aeroporto/${encodeURIComponent(p.iata)}/todos">${escHtml(`${p.n} ${Number(p.n) === 1 ? 'voo' : 'voos'} · ver`)}</a>` : ''}<br><a href="${appleMaps(f.geometry.coordinates, p.nome || p.iata)}" target="_blank" rel="noopener">Abrir no app Mapas</a>`)
@@ -371,6 +394,13 @@ export async function abrirMapa(caixa, ctx, { aoErro = () => {}, aoMudarModo = (
     if (src) src.setData(aviaoGeo(ctx.aviao()));
   };
   const relogioAviao = setInterval(moverAviao, 30000);
+  // Os aviões reais andam a cada segundo com zoom (dá para ver) e a cada 10 s de longe.
+  let ceuPasso = 0;
+  const moverCeu = () => {
+    const src = ceu && !document.hidden && (map.getZoom() >= 6 || ceuPasso++ % 10 === 0) && map.getSource('ceu');
+    if (src) src.setData(ceuGeo(ceu));
+  };
+  const relogioCeu = setInterval(moverCeu, 1000);
   window.addEventListener('mv-posicao', moverAviao);
 
   // A sombra da noite anda com o Sol: repinta a cada 5 minutos.
@@ -404,7 +434,8 @@ export async function abrirMapa(caixa, ctx, { aoErro = () => {}, aoMudarModo = (
     get modo() { return modo; },
     trocarModo,
     enquadrar,
-    destruir() { fechado = true; clearInterval(relogio); clearInterval(relogioAviao); window.removeEventListener('mv-posicao', moverAviao); document.removeEventListener('visibilitychange', voltou); if (popup) popup.remove(); map.remove(); },
+    ceu(r) { if (fechado) return; ceu = r; ceuPasso = 0; moverCeu(); },
+    destruir() { fechado = true; clearInterval(relogioCeu); clearInterval(relogio); clearInterval(relogioAviao); window.removeEventListener('mv-posicao', moverAviao); document.removeEventListener('visibilitychange', voltou); if (popup) popup.remove(); map.remove(); },
   };
 }
 

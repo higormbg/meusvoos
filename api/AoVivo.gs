@@ -96,3 +96,53 @@ function testarAoVivo_() {
     registrarSync_('posicao', true, 'funcionando: ' + plural_(n, 'avião', 'aviões') + ' perto de Porto Alegre no teste', true);
   } catch (e) { registrarSync_('posicao', false, e.message); }
 }
+
+// ---------- Aviões no globo da tela inicial ----------
+// Uma amostra pequena do que está voando agora em volta de 8 cidades. Vale 15 min para todos e para
+// sozinha em 25 atualizações por dia, para sobrar cota do adsb.lol para o voo de vocês.
+
+var CEU_PONTOS_ = [[-23.4, -46.5], [-15.8, -47.9], [-8.1, -35], [-34.6, -58.5], [4.7, -74], [25.8, -80.3], [38.8, -9.1], [41.8, 12.3]];
+var CEU_POR_PONTO_ = 6;
+var CEU_POR_DIA_ = 25;
+
+/** { quando, avioes: [[lat, lon, direção, km/h, voo, modelo, altitude em m], ...] } */
+function handleCeu_() {
+  var cache = CacheService.getScriptCache(), g = cache.get('ceu');
+  if (g) return JSON.parse(g);
+  var agora = Date.now(), vazio = { quando: '', avioes: [] };
+  var p = propsScript_(), hoje = Utilities.formatDate(new Date(agora), TZ, 'yyyy-MM-dd');
+  var uso = str_(p.getProperty('CEU_USO')).split('|'), n = uso[0] === hoje ? Number(uso[1]) || 0 : 0;
+  // Voo de vocês no ar: a cota fica para ele.
+  if (n >= CEU_POR_DIA_ || lerVoos_().some(function (v) { return podeEstarNoAr_(v, agora); })) { cache.put('ceu', JSON.stringify(vazio), 900); return vazio; }
+  p.setProperty('CEU_USO', hoje + '|' + (n + 1));
+  var r = { quando: new Date(agora).toISOString(), avioes: [] };
+  try {
+    UrlFetchApp.fetchAll(CEU_PONTOS_.map(function (c) {
+      return { url: ADSB_URL_ + 'lat/' + c[0] + '/lon/' + c[1] + '/dist/250', muteHttpExceptions: true };
+    })).forEach(function (res) {
+      if (res.getResponseCode() !== 200) return;
+      try { r.avioes = r.avioes.concat(amostraCeu_(JSON.parse(res.getContentText()).ac || [])); } catch (e) { /* resposta quebrada: segue com as outras */ }
+    });
+  } catch (e) { console.warn('Céu: ' + e.message); }
+  cache.put('ceu', JSON.stringify(r), 900);
+  return r;
+}
+
+/** Código do rádio → número do voo como na passagem: "TAM3410" → "LA 3410". Companhia fora da lista fica como está. */
+function nomeVoo_(sinal) {
+  var s = limpo_(sinal, 10).toUpperCase(), m = /^([A-Z]{3})0*(\d+)$/.exec(s), achou = '';
+  if (m) Object.keys(ICAO_CIA_).some(function (k) { if (ICAO_CIA_[k].indexOf(m[1]) < 0) return false; achou = k + ' ' + m[2]; return true; });
+  return achou || s;
+}
+
+/** Só avião de linha em cruzeiro, com sinal recente e longe um do outro (para não amontoar). */
+function amostraCeu_(ac) {
+  var s = [];
+  ac.forEach(function (a) {
+    var alt = Number(a.alt_baro), vel = Number(a.gs), dir = Number(a.track);
+    if (s.length >= CEU_POR_PONTO_ || !(alt >= 20000) || !(vel >= 330) || isNaN(dir) || typeof a.lat !== 'number' || typeof a.lon !== 'number' || Number(a.seen_pos) > 60) return;
+    if (s.some(function (b) { return Math.abs(b[0] - a.lat) + Math.abs(b[1] - a.lon) < 2; })) return;
+    s.push([Math.round(a.lat * 100) / 100, Math.round(a.lon * 100) / 100, Math.round(dir), Math.round(vel * 1.852), nomeVoo_(a.flight), limpo_(a.t, 6), Math.round(alt * 0.3048)]);
+  });
+  return s;
+}

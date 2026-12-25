@@ -395,3 +395,10 @@ test('Câmbio: moeda do destino, moeda fraca ao contrário e aviso existente', a
   assert.match(cambioHtml(c, { max: 5.8 }), /Aviso em <b>R\$\s5,80/);
   assert.match(cambioHtml({ moeda: 'CLP', hoje: 0.00625, data: '', min: 0, max: 0 }, null), /R\$ 1 = 160 CLP/);
 });
+
+test('Avião que segue reto: anda na direção certa e volta com tempo negativo', async () => {
+  const { seguirReto } = await import(new URL('js/globo.js', raiz));
+  const n = seguirReto(0, 0, 0, 900, 60), l = seguirReto(0, 179.9, 90, 900, 60);
+  assert.ok(Math.abs(n.lat - 8.09) < 0.02 && Math.abs(n.lon) < 1e-9); assert.ok(l.lon < -170 && Math.abs(l.lat) < 1e-9);
+  const v = seguirReto(n.lat, n.lon, 0, 900, -60); assert.ok(Math.abs(v.lat) < 1e-6);
+});

@@ -980,3 +980,19 @@ test('promoções de feriadão: manda as janelas de datas e recusa data inválid
   assert.equal(r.itens.map((x) => x.cidade).join(), 'A', 'uma noite só não entra');
   assert.throws(() => ctx.handlePassagensPromos_({ tipo: 'feriado', ida: '2030-03-02', volta: '2030-04-05' }), /inválidas/);
 });
+
+test('aviões do globo: amostra só de linha em cruzeiro, espaçada, com teto e cota para o voo próprio', () => {
+  const { ctx, props } = ambiente([]);
+  const mem = comCache(ctx); let chamadas = 0;
+  const a = (lat, lon, x = {}) => ({ lat, lon, alt_baro: 35000, gs: 450, track: 90, seen_pos: 1, flight: 'TAM3410 ', t: 'A320', ...x });
+  assert.equal(ctx.nomeVoo_('AEA024'), 'UX 24'); assert.equal(ctx.nomeVoo_('XYZ12'), 'XYZ12');
+  const ac = [a(1, 1), a(1.5, 1.2), a(5, 5, { alt_baro: 'ground' }), a(9, 9, { gs: 200 }), a(20, 20, { track: undefined }), a(30, 30, { seen_pos: 90 }), a(10, 10)];
+  ctx.UrlFetchApp.fetchAll = (l) => { chamadas += l.length; return l.map((_, i) => ({ getResponseCode: () => (i === 1 ? 429 : 200), getContentText: () => JSON.stringify({ ac: i === 0 ? ac : [] }) })); };
+  const r = ctx.handleCeu_();
+  assert.equal(JSON.stringify(r.avioes), '[[1,1,90,833,"LA 3410","A320",10668],[10,10,90,833,"LA 3410","A320",10668]]'); assert.equal(chamadas, 8);
+  ctx.handleCeu_(); assert.equal(chamadas, 8, 'cache');
+  mem.clear(); ctx.podeEstarNoAr_ = () => true; ctx.lerVoos_ = () => [{}];
+  assert.equal(ctx.handleCeu_().avioes.length, 0); assert.equal(chamadas, 8, 'com voo próprio no ar não consulta');
+  mem.clear(); ctx.lerVoos_ = () => []; props.CEU_USO = props.CEU_USO.replace(/\|.*/, '|25');
+  assert.equal(ctx.handleCeu_().avioes.length, 0); assert.equal(chamadas, 8, 'teto do dia');
+});

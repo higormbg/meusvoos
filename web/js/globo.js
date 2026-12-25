@@ -6,7 +6,7 @@
 // Sem aoTocar (ex.: computador com roda do mouse), a pinça e a roda aproximam o próprio globo.
 // Se as imagens não carregarem, usa a máscara simples de terra e mar (data/terra.png).
 
-import { pontoSubsolar } from './sol.js?v=1.12.1';
+import { pontoSubsolar } from './sol.js?v=1.13.0';
 
 const RAD = Math.PI / 180;
 const LUT = 8192; // tabela seno da latitude → linha da imagem (evita um asin por pixel)
@@ -101,6 +101,18 @@ function arco(a, b, passos = 64) {
   }
   return out;
 }
+
+/** Onde estará (ou estava, com min negativo) um avião que segue reto: { lat, lon }. */
+export function seguirReto(lat, lon, dir, kmh, min) {
+  const d = (kmh * min) / 60 / 6371, la = lat * RAD, r = dir * RAD;
+  const la2 = Math.asin(Math.sin(la) * Math.cos(d) + Math.cos(la) * Math.sin(d) * Math.cos(r));
+  const lo2 = lon * RAD + Math.atan2(Math.sin(r) * Math.sin(d) * Math.cos(la), Math.cos(d) - Math.sin(la) * Math.sin(la2));
+  return { lat: la2 / RAD, lon: ((lo2 / RAD + 540) % 360) - 180 };
+}
+
+// Entrada dos aviões reais no globo: os últimos 50 min de voo em 5 s, até a posição de agora. Dali
+// em diante andam no tempo real, que nesta escala é quase parado (1 px a cada 3 min).
+const CEU_MIN = 50, CEU_MS = 5000;
 
 // Estrelas fixas (só no tema escuro), geradas por semente.
 const ESTRELAS = (() => {
@@ -233,6 +245,26 @@ export function criarGlobo(canvas, { rotas = [], pontos = [], rotulos = true, av
     } else {
       ctx.fillStyle = cor.real ? '#0b1d33' : `rgb(${cor.mar.join(',')})`;
       ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.fill();
+    }
+
+    // Aviões reais voando agora, discretos e atrás das rotas de vocês.
+    if (st.ceu) {
+      const t = Math.min(1, (performance.now() - st.ceuT0) / CEU_MS), falta = CEU_MIN * (1 - t) ** 2;
+      const idade = (Date.now() - st.ceu.t) / 60000;
+      ctx.fillStyle = cor.real || cor.escuro ? '#ffffff' : '#0b1220';
+      ctx.globalAlpha = 0.8 * Math.min(1, t * 5);
+      st.ceu.avioes.forEach(([la, lo, dir, vel]) => {
+        const p = seguirReto(la, lo, dir, vel, idade - falta), f = seguirReto(la, lo, dir, vel, idade - falta + 8);
+        const q = projetar(p.lat, p.lon), g = projetar(f.lat, f.lon);
+        if (q.z <= 0.12) return;
+        ctx.save();
+        ctx.translate(cx + q.x * R, cy - q.y * R);
+        ctx.rotate(Math.atan2(g.x - q.x, g.y - q.y));
+        ctx.beginPath(); ctx.moveTo(0, -4); ctx.lineTo(3, 3.4); ctx.lineTo(0, 1.7); ctx.lineTo(-3, 3.4); ctx.closePath(); ctx.fill();
+        ctx.restore();
+      });
+      ctx.globalAlpha = 1;
+      if (t < 1 && canvas.isConnected) pedir();
     }
 
     // Rotas
@@ -393,6 +425,14 @@ export function criarGlobo(canvas, { rotas = [], pontos = [], rotulos = true, av
   medir();
 
   return {
+    /** Mostra aviões reais: { quando, avioes: [[lat, lon, dir, km/h]] }. Com mais de 40 min, não mostra. */
+    ceu(r) {
+      const t = Date.parse(r && r.quando);
+      if (!t || !r.avioes.length || Date.now() - t > 40 * 60000) return;
+      st.ceu = { t, avioes: r.avioes };
+      st.ceuT0 = performance.now() - (matchMedia('(prefers-reduced-motion: reduce)').matches ? CEU_MS : 0);
+      pedir();
+    },
     destruir() { clearInterval(relogio); ro.disconnect(); mq.removeEventListener('change', trocouTema); window.removeEventListener('mv-tema', trocouTema); window.removeEventListener('mv-posicao', pedir); st.buf = null; st.img = null; },
   };
 }
