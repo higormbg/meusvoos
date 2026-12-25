@@ -2,22 +2,22 @@
 // Cada tela devolve { html, depois(raiz) }: o HTML é montado de uma vez e "depois" liga o que
 // precisa de JavaScript (globo, larguras das barras, campos com sugestão).
 
-import { direitos } from './direitos.js?v=1.14.1';
-import { CONFIG } from './config.js?v=1.14.1';
-import { api, conferidoEm, versaoPublicada } from './api.js?v=1.14.1';
-import { esc, icon, dataCurta, diaSemana, duracao, num, toast } from './ui.js?v=1.14.1';
+import { direitos } from './direitos.js?v=1.15.0';
+import { CONFIG } from './config.js?v=1.15.0';
+import { api, conferidoEm, versaoPublicada } from './api.js?v=1.15.0';
+import { esc, icon, dataCurta, diaSemana, duracao, num, toast } from './ui.js?v=1.15.0';
 import { talvezNoAr,
   aero, buscarAeroportos, enriquecer, ordenarPorData, viagens, diasAte, estatisticas, paraGlobo, partesVoo,
   nomeAeronave, nomePais, STATUS, utcDe, dicaVoo, conexao, cidadeCasa, agruparViagens, ordenarTrechos,
   fusoTxt, difFuso, continente, offsetMin, pessoasDe, quemTxt, viajantes, CIAS,
-} from './dados.js?v=1.14.1';
-import { criarGlobo, juntarCeu } from './globo.js?v=1.14.1';
-import { logoCia } from './logos.js?v=1.14.1';
-import { abrirMapa, MODOS_MAPA } from './mapa.js?v=1.14.1';
-import { pill, badge, horaEm, difTxt, cartaoTrecho, relogioAoVivo, aviaoDe } from './cartao.js?v=1.14.1';
-import { estadias, ligarClima } from './clima.js?v=1.14.1';
-import { moedaViagem, ligarCambio } from './cambio.js?v=1.14.1';
-import { silhueta, statsAeronaves, paisMatricula } from './aeronaves.js?v=1.14.1';
+} from './dados.js?v=1.15.0';
+import { criarGlobo, juntarCeu } from './globo.js?v=1.15.0';
+import { logoCia } from './logos.js?v=1.15.0';
+import { abrirMapa, MODOS_MAPA } from './mapa.js?v=1.15.0';
+import { pill, badge, horaEm, difTxt, cartaoTrecho, relogioAoVivo, aviaoDe } from './cartao.js?v=1.15.0';
+import { estadias, ligarClima } from './clima.js?v=1.15.0';
+import { moedaViagem, ligarCambio } from './cambio.js?v=1.15.0';
+import { silhueta, statsAeronaves, paisMatricula } from './aeronaves.js?v=1.15.0';
 
 /** As estatísticas agrupam pela companhia (nome); o logo precisa do código IATA. */
 const logoNome = (nome, tam = 'peq') => logoCia(Object.keys(CIAS).find((c) => CIAS[c] === nome) || nome, tam);
@@ -69,6 +69,25 @@ function ligarGlobo(raiz, g, { titulo = '', volta = location.hash || '#/passapor
   if (b) b.addEventListener('click', () => abrir(null));
 }
 
+/** Botão "minha localização" do mapa. O aparelho pergunta antes; o ponto fica só na tela, não é guardado. */
+function ligarLocalizacao(b, m, mostrar) {
+  let buscando = false;
+  b.addEventListener('click', () => {
+    if (buscando) return;
+    if (!navigator.geolocation) { mostrar('Este aparelho não informa a localização.'); return; }
+    buscando = true; b.classList.add('is-buscando');
+    const fim = () => { buscando = false; b.classList.remove('is-buscando'); };
+    navigator.geolocation.getCurrentPosition((p) => {
+      fim();
+      m.localizar({ lat: p.coords.latitude, lon: p.coords.longitude }, (txt) => mostrar(txt, 10000));
+    }, (e) => {
+      fim();
+      const ios = /iPhone|iPad/.test(navigator.userAgent);
+      mostrar(e.code !== 1 ? 'Não deu para achar sua localização agora. Tente de novo.' : ios ? 'Localização bloqueada. Libere em Ajustes › Privacidade e Segurança › Serviços de Localização › Sites do Safari.' : 'Localização bloqueada. Libere nas permissões do navegador para este site.', 9000);
+    }, { enableHighAccuracy: false, timeout: 12000, maximumAge: 60000 });
+  });
+}
+
 export async function telaMapa() {
   let ctx = contextoMapa;
   if (!ctx) {
@@ -88,6 +107,7 @@ export async function telaMapa() {
           <div class="mapa-modos" role="radiogroup" aria-label="Tipo de mapa">${MODOS_MAPA.map(([m, rot]) => `<button type="button" class="mapa-modo ${m === modoSalvo ? 'is-on' : ''}" role="radio" aria-checked="${m === modoSalvo}" data-modo="${m}">${esc(rot)}</button>`).join('')}</div>
           <button class="mapa-btn" type="button" data-mapa="enquadrar" aria-label="Mostrar todas as rotas">${icon('focus')}</button>
         </div>
+        <button class="mapa-btn mapa-local" type="button" data-mapa="local" aria-label="Ir para a minha localização">${icon('local')}</button>
         ${ctx.titulo ? `<p class="mapa-titulo">${esc(ctx.titulo)}</p>` : ''}
         <div class="mapa-carregando" role="status"><span class="spinner"></span><span>Carregando o mapa…</span></div>
         <p class="mapa-aviso" hidden></p>
@@ -97,7 +117,7 @@ export async function telaMapa() {
       const caixa = raiz.querySelector('#mapa');
       const aviso = raiz.querySelector('.mapa-aviso');
       const carregandoEl = raiz.querySelector('.mapa-carregando');
-      const mostrar = (msg) => { aviso.textContent = msg; aviso.hidden = false; clearTimeout(mostrar.t); mostrar.t = setTimeout(() => { aviso.hidden = true; }, 6000); };
+      const mostrar = (msg, ms = 6000) => { aviso.textContent = msg; aviso.hidden = false; clearTimeout(mostrar.t); mostrar.t = setTimeout(() => { aviso.hidden = true; }, ms); };
       const marcar = (modo) => raiz.querySelectorAll('.mapa-modo').forEach((b) => { const on = b.dataset.modo === modo; b.classList.toggle('is-on', on); b.setAttribute('aria-checked', String(on)); });
       try {
         const m = await abrirMapa(caixa, ctx, { aoErro: mostrar, aoMudarModo: marcar, buscarRegiao: (q) => api.ceuRegiao(q), buscarRota: (s) => api.rota(s) });
@@ -109,6 +129,7 @@ export async function telaMapa() {
         setTimeout(() => carregandoEl.remove(), 8000);
         raiz.querySelectorAll('.mapa-modo').forEach((b) => b.addEventListener('click', () => m.trocarModo(b.dataset.modo)));
         raiz.querySelector('[data-mapa="enquadrar"]').addEventListener('click', () => m.enquadrar(true));
+        ligarLocalizacao(raiz.querySelector('[data-mapa="local"]'), m, mostrar);
       } catch {
         carregandoEl.remove();
         aviso.textContent = navigator.onLine === false ? 'Sem internet: o mapa grande precisa de conexão na primeira vez.' : 'Não deu para abrir o mapa neste aparelho.';
@@ -1243,7 +1264,7 @@ function syncHtml(d) {
     <ul class="syncs">${linhas}</ul>
     ${hist.length ? `<details class="sync-hist"><summary>Histórico: ${hist.length} ${hist.length === 1 ? 'registro' : 'registros'}${erros ? `, ${erros} com erro` : ''}</summary><ul>${hist.map((h) => `
       <li class="${h.ok ? '' : 'is-erro'}"><span class="muted">${esc(quando(h.q))}</span> <b>${esc(nomes[h.r] || h.r)}</b> ${h.ok ? '' : '<span class="sync-rotulo">erro</span> '}${esc(h.m)}</li>`).join('')}</ul></details>` : ''}
-    <p class="fine muted">O monitor roda de hora em hora; o Gmail, a cada 6 h. O histórico guarda o que aconteceu (consultas, avisos, cadastros) e todo erro.</p>
+    <p class="fine muted">O monitor roda de hora em hora; o Gmail, a cada 6 h. O histórico guarda o que aconteceu (consultas, avisos, cadastros) e os erros.</p>
   </section>`;
 }
 

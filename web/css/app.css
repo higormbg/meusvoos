@@ -284,6 +284,8 @@ body.is-mapa .topbar, body.is-mapa .tabbar { display: none; }
 .mapa-topo > * { pointer-events: auto; }
 .mapa-btn { display: grid; place-items: center; width: 44px; height: 44px; flex: none; border-radius: 50%; border: 1px solid rgba(255,255,255,.16); background: rgba(10,14,22,.58); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); color: #fff; cursor: pointer; padding: 0; }
 .mapa-btn:active { transform: scale(.94); }
+.mapa-local { position: absolute; z-index: 2; top: calc(var(--safe-t) + 64px); right: 12px; }
+.mapa-local.is-buscando { opacity: .55; }
 .mapa-modos { display: flex; gap: 2px; padding: 4px; border-radius: var(--r-pill); border: 1px solid rgba(255,255,255,.16); background: rgba(10,14,22,.58); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
 .mapa-modo { min-height: 36px; padding: 0 12px; border: 0; border-radius: var(--r-pill); background: transparent; color: rgba(255,255,255,.78); font: inherit; font-size: var(--t-footnote); font-weight: 650; cursor: pointer; }
 .mapa-modo.is-on { background: rgba(255,255,255,.92); color: #0b1220; }

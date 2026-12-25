@@ -11,6 +11,7 @@ const ICONS = {
   back: '<path d="M15 18l-6-6 6-6"/>',
   expand: '<path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>',
   close: '<path d="M18 6L6 18M6 6l12 12"/>',
+  local: '<path d="M3 11 21.500 2.500 13 21l-2-8z"/>',
   focus: '<path d="M4 9V5a1 1 0 0 1 1-1h4M15 4h4a1 1 0 0 1 1 1v4M20 15v4a1 1 0 0 1-1 1h-4M9 20H5a1 1 0 0 1-1-1v-4"/><circle cx="12" cy="12" r="2.5"/>',
   chevron: '<path d="M9 6l6 6-6 6"/>',
   calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',

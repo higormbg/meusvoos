@@ -7,9 +7,9 @@
 // Nada dos voos sai do aparelho: os servidores de mapa só recebem os pedaços (tiles) que aparecem
 // na tela, como em qualquer mapa.
 
-import { pontoSubsolar } from './sol.js?v=1.14.1';
-import { fichaAviao, trechoDoAviao } from './aviao.js?v=1.14.1';
-import { carregarTerra, texturaNoite, seguirReto } from './globo.js?v=1.14.1';
+import { pontoSubsolar } from './sol.js?v=1.15.0';
+import { fichaAviao, trechoDoAviao, pertoDeMim } from './aviao.js?v=1.15.0';
+import { carregarTerra, texturaNoite, seguirReto } from './globo.js?v=1.15.0';
 
 const MLV = '5.24.2';
 const BASE = 'vendor/maplibre/';
@@ -309,6 +309,9 @@ export async function abrirMapa(caixa, ctx, { aoErro = () => {}, aoMudarModo = (
     return g.getImageData(0, 0, s, s);
   }
 
+  // Onde a pessoa está: só depois de tocar no botão, e só enquanto o mapa está aberto.
+  let eu = null;
+  const euGeo = () => ({ type: 'FeatureCollection', features: eu ? [{ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: [eu.lon, eu.lat] } }] : [] });
   let ceu = null, regiao = null;
   const ceuDados = () => juntarRegiao(ceuGeo(ceu), regiao && map.getZoom() >= ZOOM_REGIAO ? ceuGeo(regiao) : null);
   function adicionarCamadas() {
@@ -347,6 +350,9 @@ export async function abrirMapa(caixa, ctx, { aoErro = () => {}, aoMudarModo = (
     map.addLayer({ id: 'rotas-destaque', type: 'line', source: 'rotas', filter: ['get', 'destaque'], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': claro ? '#1769c2' : '#62b4ff', 'line-width': ['interpolate', ['linear'], ['zoom'], 1, 2.6, 8, 4.5] } });
     map.addLayer({ id: 'aeros', type: 'circle', source: 'aeros', paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 1, 3.5, 10, 7], 'circle-color': claro ? '#0b1220' : '#ffffff', 'circle-stroke-color': claro ? '#ffffff' : 'rgba(8,20,40,.9)', 'circle-stroke-width': 1.6 } });
     map.addLayer({ id: 'aeros-nome', type: 'symbol', source: 'aeros', layout: { 'text-field': ['get', 'iata'], 'text-font': ['Noto Sans Bold'], 'text-size': 12, 'text-variable-anchor': ['bottom-left', 'top-left', 'bottom-right', 'top-right', 'left', 'right'], 'text-radial-offset': 0.55, 'text-justify': 'auto', 'symbol-sort-key': ['-', 0, ['get', 'n']] }, paint: { 'text-color': claro ? '#0b1220' : '#ffffff', 'text-halo-color': claro ? '#ffffff' : 'rgba(0,0,0,.8)', 'text-halo-width': 1.4 } });
+    map.addSource('eu', { type: 'geojson', data: euGeo() });
+    map.addLayer({ id: 'eu-halo', type: 'circle', source: 'eu', paint: { 'circle-radius': 18, 'circle-color': '#0a84ff', 'circle-opacity': 0.22 } });
+    map.addLayer({ id: 'eu', type: 'circle', source: 'eu', paint: { 'circle-radius': 7, 'circle-color': '#0a84ff', 'circle-stroke-color': '#ffffff', 'circle-stroke-width': 2.5 } });
     if (!map.hasImage('aviao')) map.addImage('aviao', iconeAviao(), { pixelRatio: 2 });
     map.addLayer({ id: 'aviao', type: 'symbol', source: 'aviao', layout: { 'icon-image': 'aviao', 'icon-rotate': ['get', 'dir'], 'icon-rotation-alignment': 'map', 'icon-allow-overlap': true, 'icon-ignore-placement': true }, paint: { 'icon-opacity': ['case', ['get', 'estimada'], 0.85, 1] } });
   }
@@ -435,22 +441,39 @@ export async function abrirMapa(caixa, ctx, { aoErro = () => {}, aoMudarModo = (
   const relogioCeu = setInterval(moverCeu, 1000);
 
   // Com zoom, busca os aviões da região na tela: ao parar de mexer e a cada minuto.
-  let regiaoEm = 0, regiaoOnde = null, regiaoVez = 0;
+  let regiaoEm = 0, regiaoOnde = null, regiaoVez = 0, regiaoBoa = false;
   async function verRegiao() {
     if (!buscarRegiao || document.hidden || map.getZoom() < ZOOM_REGIAO) return;
     const c = map.getCenter().wrap(), b = map.getBounds(), canto = b.getNorthEast();
     const raio = Math.min(250, Math.ceil(Math.hypot(canto.lat - c.lat, (canto.lng - map.getCenter().lng) * Math.cos(c.lat * RAD)) * 60));
     const longe = !regiaoOnde || Math.hypot(c.lat - regiaoOnde.lat, c.lng - regiaoOnde.lon) * 60 > regiaoOnde.raio * 0.4 || raio > regiaoOnde.raio * 1.3;
     if (!longe && Date.now() - regiaoEm < 55000) return;
-    regiaoEm = Date.now(); regiaoOnde = { lat: c.lat, lon: c.lng, raio };
+    regiaoBoa = false; regiaoEm = Date.now(); regiaoOnde = { lat: c.lat, lon: c.lng, raio };
     const vez = ++regiaoVez;
     let r = null;
     try { r = await buscarRegiao({ lat: c.lat, lon: c.lng, raio }); } catch { return; }
     if (fechado || vez !== regiaoVez || !r || !r.quando) return;
-    regiao = r; ceuPasso = 0; moverCeu();
+    regiao = r; regiaoBoa = true; ceuPasso = 0; moverCeu();
   }
-  let esperaRegiao = 0;
-  map.on('moveend', () => { clearTimeout(esperaRegiao); esperaRegiao = setTimeout(verRegiao, 700); });
+  let esperaRegiao = 0, contar = null;
+  map.on('moveend', () => {
+    clearTimeout(esperaRegiao);
+    esperaRegiao = setTimeout(async () => {
+      const c = contar; contar = null;
+      await verRegiao();
+      if (c && !fechado && eu) c(regiaoBoa ? pertoDeMim(ceuGeo(regiao).features.map((f) => ({ ...f.properties, lon: f.geometry.coordinates[0], lat: f.geometry.coordinates[1] })), eu) : 'Não deu para buscar os aviões agora. Tente de novo em instantes.');
+    }, 700);
+  });
+  /** Vai até onde a pessoa está e conta os aviões em volta. aoContar recebe a frase pronta. */
+  function localizar(p, aoContar) {
+    if (fechado) return;
+    eu = { lat: p.lat, lon: p.lon };
+    const src = map.getSource('eu');
+    if (src) src.setData(euGeo());
+    if (popup) { popup.remove(); popup = null; }
+    contar = aoContar;
+    map.flyTo({ center: [p.lon, p.lat], zoom: 8.5, duration: 1600 });
+  }
   const relogioRegiao = setInterval(verRegiao, 15000);
   window.addEventListener('mv-posicao', moverAviao);
 
@@ -485,6 +508,7 @@ export async function abrirMapa(caixa, ctx, { aoErro = () => {}, aoMudarModo = (
     get modo() { return modo; },
     trocarModo,
     enquadrar,
+    localizar,
     ceu(r) { if (fechado) return; ceu = r; ceuPasso = 0; moverCeu(); },
     destruir() { fechado = true; clearInterval(relogioCeu); clearInterval(relogioRegiao); clearTimeout(esperaRegiao); clearInterval(relogio); clearInterval(relogioAviao); window.removeEventListener('mv-posicao', moverAviao); document.removeEventListener('visibilitychange', voltou); if (popup) popup.remove(); map.remove(); },
   };

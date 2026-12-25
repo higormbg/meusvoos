@@ -24,20 +24,27 @@ function indicativos_(voo) {
   return m && ICAO_CIA_[m[1]] ? ICAO_CIA_[m[1]].map(function (c) { return c + m[2]; }) : [];
 }
 
-var adsbUltima_ = 0;
+/** O serviço aceita 1 consulta por segundo. O globo, o mapa e o celular do outro pedem ao mesmo tempo: a fila vale para todos. */
+function vezAdsb_() {
+  var cache = CacheService.getScriptCache(), agora = Date.now(), vez = Math.max(agora, Number(cache.get('adsb:vez')) || 0);
+  cache.put('adsb:vez', String(vez + 1200), 30);
+  if (vez > agora) Utilities.sleep(Math.min(vez - agora, 6000));
+}
 
 /** Consulta { callsign/X | registration/X | lat/A/lon/B/dist/N } e devolve a lista de aviões. */
 function adsb_(caminho) {
-  var espera = 1100 - (Date.now() - adsbUltima_);
-  if (adsbUltima_ && espera > 0) Utilities.sleep(espera);
-  var urls = ['https://opendata.adsb.fi/api/' + (/^lat/.test(caminho) ? 'v3/' : 'v2/') + caminho, 'https://api.adsb.lol/v2/' + caminho], erro = '';
+  var fi = 'https://opendata.adsb.fi/api/' + (/^lat/.test(caminho) ? 'v3/' : 'v2/') + caminho;
+  var urls = [fi, fi, 'https://api.adsb.lol/v2/' + caminho], erro = '', limite = false; // a segunda vez, só se foi o limite por segundo
   for (var i = 0; i < urls.length; i++) {
+    if (i === 1 && !limite) continue;
     try {
+      if (i === 1) Utilities.sleep(800);
+      if (i < 2) vezAdsb_();
       var res = UrlFetchApp.fetch(urls[i], { muteHttpExceptions: true, headers: { 'User-Agent': 'MeusVoos (+https://github.com/higormbg/meusvoos)' } });
-      adsbUltima_ = Date.now();
       var c = res.getResponseCode();
       if (c === 200) return JSON.parse(res.getContentText()).ac || [];
       if (c === 404) return [];
+      limite = c === 429;
       erro = erro || (c === 429 ? 'limite do serviço por agora' : 'o serviço respondeu ' + c);
     } catch (e) { erro = erro || e.message; }
   }
@@ -137,7 +144,11 @@ function handleCeu_(params) {
     try { r.avioes = r.avioes.concat(amostraCeu_(adsb_('lat/' + c[0] + '/lon/' + c[1] + '/dist/250'))); } catch (e) { erro = e.message; }
   });
   if (r.avioes.length) r.quando = new Date().toISOString();
-  registrarSync_('posicao', !erro, erro ? 'aviões do globo: ' + erro : 'funcionando: aviões do globo atualizados', false);
+  // É enfeite e se refaz sozinho: só vira erro no histórico na terceira falha seguida.
+  var falhas = erro ? (Number(cache.get('ceu:falhas')) || 0) + 1 : 0;
+  cache.put('ceu:falhas', String(falhas), 21600);
+  if (!erro) registrarSync_('posicao', true, 'funcionando: aviões do globo atualizados', false);
+  else if (falhas === 3) registrarSync_('posicao', false, 'aviões do globo, 3 falhas seguidas: ' + erro);
   cache.put(k, JSON.stringify(r), erro ? 300 : 900);
   return r;
 }

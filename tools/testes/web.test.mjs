@@ -430,3 +430,12 @@ test('ficha do avião tocado no mapa: só mostra a rota que combina com a posiç
   assert.ok(!/Origem|PS-OLV|<b><\/span>/.test(jato)); assert.match(jato, /&lt;b&gt;/); assert.match(jato, /Parado no chão/);
   assert.equal(tempoQueFalta(9000, 900), 'umas 10h10'); assert.equal(tempoQueFalta(20, 400), 'uns 10 min');
 });
+
+test('aviões perto de mim: conta só quem está no ar, com distância e direção', async () => {
+  const { pertoDeMim } = await import(new URL('js/aviao.js', raiz));
+  const eu = { lat: -10, lon: -40 }, a = (voo, lat, lon, alt = 5000) => ({ voo, lat, lon, alt });
+  assert.equal(pertoDeMim([a('LA 1', -9.8, -40), a('LA 2', -10, -39.5), a('LA 3', -10.01, -40, 0), a('LA 4', -20, -40)], eu), '2 aviões no ar a até 80 km de você. O mais perto é o LA 1, a 22 km, para o norte.');
+  assert.match(pertoDeMim([a('LA 2', -10.3, -40.3)], eu), /^1 avião no ar .* É o LA 2, a 47 km, para o sudoeste\.$/);
+  assert.match(pertoDeMim([a('LA 5', -10.005, -40)], eu), /bem em cima de você/);
+  assert.match(pertoDeMim([], eu), /^Nenhum avião/);
+});

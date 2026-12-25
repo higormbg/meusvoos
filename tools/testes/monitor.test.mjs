@@ -995,7 +995,8 @@ test('aviões do globo: amostra só de linha em cruzeiro, espaçada, com teto, r
   assert.equal(urls.length, 2); assert.match(urls[0], /adsb\.fi\/api\/v3\/lat\/-23\.4\/lon/);
   ctx.handleCeu_({ g: 0 }); assert.equal(urls.length, 2, 'cache');
   fi = 429; lol = 200; ctx.handleCeu_({ g: 1 }); assert.ok(urls.some((u) => u.includes('adsb.lol')), 'usa o reserva');
-  lol = 429; const x = ctx.handleCeu_({ g: 2 }); assert.equal(x.avioes.length, 0); assert.equal(JSON.parse(props.SYNC_posicao).ok, false);
+  lol = 429; const x = ctx.handleCeu_({ g: 2 }); assert.equal(x.avioes.length, 0); assert.equal(JSON.parse(props.SYNC_posicao).ok, true, 'falha solta não vira erro');
+  ctx.handleCeu_({ g: 3 }); mem.delete('ceu:2'); ctx.handleCeu_({ g: 2 }); assert.equal(JSON.parse(props.SYNC_posicao).ok, false, 'três seguidas, sim');
   mem.clear(); urls = []; const pode = ctx.podeEstarNoAr_; ctx.podeEstarNoAr_ = () => true; ctx.lerVoos_ = () => [{}];
   ctx.handleCeu_({ g: 0 }); assert.equal(urls.length, 0, 'com voo próprio no ar não consulta');
   mem.clear(); ctx.podeEstarNoAr_ = pode; ctx.lerVoos_ = () => []; props.CEU_USO = props.CEU_USO.replace(/\|.*/, '|100');
@@ -1007,6 +1008,17 @@ test('aviões do globo: amostra só de linha em cruzeiro, espaçada, com teto, r
   assert.equal(z.avioes.length, 7, 'baixos e no chão entram; carro de pista e sinal velho, não');
   ctx.handleCeu_({ lat: -30.05, lon: -51.2, raio: 50 }); assert.equal(urls.length, 1, 'mesma região vem do cache');
   assert.throws(() => ctx.handleCeu_({ lat: 'x', lon: 0, raio: 50 }), /inválida/);
+});
+
+test('serviço dos aviões: fila de 1 por segundo entre pedidos e nova tentativa no limite', () => {
+  const { ctx } = ambiente([]); comCache(ctx);
+  const dormiu = [], urls = [], codigos = [200, 200, 429, 200, 500, 200];
+  ctx.Utilities.sleep = (ms) => dormiu.push(ms);
+  ctx.UrlFetchApp.fetch = (u) => { urls.push(u); const c = codigos.shift(); return { getResponseCode: () => c, getContentText: () => '{"ac":[{}]}' }; };
+  ctx.adsb_('callsign/A'); assert.equal(dormiu.length, 0);
+  ctx.adsb_('callsign/B'); assert.ok(dormiu[0] > 1000 && dormiu[0] <= 1200, 'o segundo pedido espera a vez');
+  assert.equal(ctx.adsb_('callsign/C').length, 1); assert.equal(urls.filter((u) => u.endsWith('/C')).length, 2); assert.ok(!urls.some((u) => u.includes('adsb.lol')));
+  ctx.adsb_('callsign/D'); assert.equal(urls.filter((u) => u.endsWith('/D')).length, 2); assert.match(urls.at(-1), /adsb\.lol/, 'outro erro vai direto para o reserva');
 });
 
 test('rota de um avião do mapa: junta as duas bases sem repetir, usa cache e tem teto por dia', () => {

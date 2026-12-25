@@ -2,8 +2,8 @@
 // matrícula, altitude, velocidade e quanto falta. A rota vem de bases abertas pelo número do voo;
 // como às vezes estão velhas, só aparece se combinar com onde o avião está e para onde aponta.
 
-import { aero, distKm, rumo, nomeCia, nomeAeronave, CIAS } from './dados.js?v=1.14.1';
-import { esc } from './ui.js?v=1.14.1';
+import { aero, distKm, rumo, nomeCia, nomeAeronave, CIAS } from './dados.js?v=1.15.0';
+import { esc } from './ui.js?v=1.15.0';
 
 const difAngulo = (a, b) => Math.abs(((a - b + 540) % 360) - 180);
 
@@ -44,4 +44,13 @@ export function fichaAviao(v, trecho, { buscando = false } = {}) {
   linhas.push(`<span>${v.alt ? `${Number(v.alt).toLocaleString('pt-BR')} m${sub > 0 ? ', subindo' : sub < 0 ? ', descendo' : ''} · ${Number(v.vel)} km/h` : Number(v.vel) > 5 ? `No chão · ${Number(v.vel)} km/h` : 'Parado no chão'}</span>`);
   if (trecho && v.alt && trecho.falta > 15) linhas.push(`<span>Faltam ${Math.round(trecho.falta).toLocaleString('pt-BR')} km, ${tempoQueFalta(trecho.falta, v.vel)}</span>`);
   return linhas.join('<br>');
+}
+
+const LADOS = ['o norte', 'o nordeste', 'o leste', 'o sudeste', 'o sul', 'o sudoeste', 'o oeste', 'o noroeste'];
+/** Resumo de quem está no ar em volta de um ponto. avioes: [{ voo, lat, lon, alt }]; eu: { lat, lon }. */
+export function pertoDeMim(avioes, eu, raio = 80) {
+  const xs = avioes.filter((a) => a.alt > 0).map((a) => ({ ...a, km: distKm(eu, a) })).filter((a) => a.km <= raio).sort((a, b) => a.km - b.km);
+  if (!xs.length) return `Nenhum avião no ar a até ${raio} km de você agora.`;
+  const p = xs[0], onde = p.km < 2 ? 'bem em cima de você' : `a ${Math.round(p.km)} km, para ${LADOS[Math.round(rumo(eu, p) / 45) % 8]}`;
+  return `${xs.length === 1 ? '1 avião' : `${xs.length} aviões`} no ar a até ${raio} km de você. ${xs.length === 1 ? 'É o' : 'O mais perto é o'} ${p.voo || 'sem número'}, ${onde}.`;
 }
