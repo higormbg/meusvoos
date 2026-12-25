@@ -294,6 +294,7 @@ body.is-mapa .topbar, body.is-mapa .tabbar { display: none; }
 .mapa .maplibregl-ctrl-attrib { font-size: 11px; }
 .mapa-popup .maplibregl-popup-content { padding: 10px 12px; border-radius: 12px; background: var(--surface); color: var(--ink); font: 13px/1.45 Inter, system-ui, sans-serif; box-shadow: var(--shadow-float); }
 .mapa-popup .maplibregl-popup-content span { color: var(--muted); }
+.mapa-popup .ficha-rota { font-weight: 650; }
 .mapa-popup .maplibregl-popup-content a { color: var(--accent); font-weight: 650; }
 .mapa-popup.maplibregl-popup-anchor-bottom .maplibregl-popup-tip { border-top-color: var(--surface); }
 .mapa-popup.maplibregl-popup-anchor-top .maplibregl-popup-tip { border-bottom-color: var(--surface); }

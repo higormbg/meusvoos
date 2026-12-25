@@ -119,7 +119,7 @@ var CEU_GRUPOS_ = [[[-23.4, -46.5], [-15.8, -47.9]], [[-8.1, -35], [-34.6, -58.5
 var CEU_POR_PONTO_ = 6;
 var CEU_POR_DIA_ = 100;
 
-/** { g: 0 a 3 } → { quando, avioes: [[lat, lon, direção, km/h, voo, modelo, altitude em m], ...] } */
+/** { g: 0 a 3 } → { quando, avioes: [[lat, lon, direção, km/h, voo, modelo, altitude em m, código do rádio, matrícula, 1 subindo / -1 descendo], ...] } */
 function handleCeu_(params) {
   if (params && params.raio) return ceuRegiao_(params);
   var grupo = Math.floor(Number(params && params.g) || 0), pontos = CEU_GRUPOS_[grupo];
@@ -162,11 +162,60 @@ function ceuRegiao_(params) {
       if (r.avioes.length >= 80 || typeof a.lat !== 'number' || typeof a.lon !== 'number' || Number(a.seen_pos) > 60 || /^C/.test(str_(a.category))) return; // C = carro da pista
       var chao = a.alt_baro === 'ground', dir = Number(a.track);
       if (isNaN(dir)) dir = Number(a.true_heading) || 0;
-      r.avioes.push([Math.round(a.lat * 1e4) / 1e4, Math.round(a.lon * 1e4) / 1e4, Math.round(dir), Math.round((Number(a.gs) || 0) * 1.852), nomeVoo_(a.flight || a.r), limpo_(a.t, 6), chao ? 0 : Math.round((Number(a.alt_baro) || 0) * 0.3048)]);
+      r.avioes.push([Math.round(a.lat * 1e4) / 1e4, Math.round(a.lon * 1e4) / 1e4, Math.round(dir), Math.round((Number(a.gs) || 0) * 1.852), nomeVoo_(a.flight || a.r), limpo_(a.t, 6), chao ? 0 : Math.round((Number(a.alt_baro) || 0) * 0.3048)].concat(extrasCeu_(a)));
     });
     r.quando = new Date().toISOString();
     cache.put(k, JSON.stringify(r), 50);
   } catch (e) { cache.put(k, JSON.stringify(r), 120); }
+  return r;
+}
+
+function extrasCeu_(a) {
+  var v = Number(a.baro_rate) || Number(a.geom_rate) || 0;
+  return [limpo_(a.flight, 10), limpo_(a.r, 10), v > 400 ? 1 : v < -400 ? -1 : 0];
+}
+
+// ---------- De onde vem e para onde vai ----------
+// O avião não transmite a rota. Duas bases abertas dizem por onde cada número de voo costuma passar:
+// Virtual Radar Server (domínio público, publicada pelo adsb.lol) e adsbdb. Às vezes estão velhas,
+// então as duas respostas vão para o app, que só mostra a que combina com a posição do avião.
+
+var ROTAS_POR_DIA_ = 300;
+
+function rotaVrs_(s) {
+  var r = jsonAberto_('https://vrs-standing-data.adsb.lol/routes/' + s.slice(0, 2) + '/' + s + '.json');
+  return r ? str_(r._airport_codes_iata).split('-') : [];
+}
+function rotaAdsbdb_(s) {
+  var r = jsonAberto_('https://api.adsbdb.com/v0/callsign/' + s), f = r && r.response && r.response.flightroute;
+  return f ? [f.origin, f.midpoint, f.destination].filter(Boolean).map(function (x) { return x.iata_code; }) : [];
+}
+/** JSON da página, ou null se não existe (404). Outro erro vira exceção. */
+function jsonAberto_(url) {
+  var res = UrlFetchApp.fetch(url, { muteHttpExceptions: true, headers: { 'User-Agent': 'MeusVoos (+https://github.com/higormbg/meusvoos)' } }), c = res.getResponseCode();
+  if (c === 404) return null;
+  if (c !== 200) throw new Error('rotas: ' + url.split('/')[2] + ' respondeu ' + c);
+  return JSON.parse(res.getContentText());
+}
+
+/** { sinal: 'TAM9001' } → { rotas: [['POA', 'GRU'], ...] }, a mais confiável primeiro. Vale 6 h; com erro, 10 min. */
+function handleRota_(params) {
+  var s = str_(params.sinal).trim().toUpperCase();
+  if (!/^[A-Z]{3}\d[A-Z0-9]{0,4}$/.test(s)) throw apiError_('BAD_REQUEST', 'Voo inválido.');
+  var cache = CacheService.getScriptCache(), g = cache.get('rota:' + s);
+  if (g) return JSON.parse(g);
+  var p = propsScript_(), hoje = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
+  var uso = str_(p.getProperty('ROTAS_USO')).split('|'), n = uso[0] === hoje ? Number(uso[1]) || 0 : 0, r = { rotas: [] }, erro = '';
+  if (n >= ROTAS_POR_DIA_) return r;
+  p.setProperty('ROTAS_USO', hoje + '|' + (n + 1));
+  [rotaVrs_, rotaAdsbdb_].forEach(function (f) {
+    try {
+      var a = f(s).map(function (x) { return str_(x).toUpperCase(); }).filter(function (x) { return /^[A-Z]{3}$/.test(x); });
+      if (a.length > 1 && !r.rotas.some(function (b) { return b.join() === a.join(); })) r.rotas.push(a);
+    } catch (e) { erro = e.message; }
+  });
+  if (erro) registrarSync_('posicao', false, erro);
+  cache.put('rota:' + s, JSON.stringify(r), erro ? 600 : 21600);
   return r;
 }
 
@@ -184,7 +233,7 @@ function amostraCeu_(ac) {
     var alt = Number(a.alt_baro), vel = Number(a.gs), dir = Number(a.track);
     if (s.length >= CEU_POR_PONTO_ || !(alt >= 20000) || !(vel >= 330) || isNaN(dir) || typeof a.lat !== 'number' || typeof a.lon !== 'number' || Number(a.seen_pos) > 60) return;
     if (s.some(function (b) { return Math.abs(b[0] - a.lat) + Math.abs(b[1] - a.lon) < 3.5; })) return;
-    s.push([Math.round(a.lat * 100) / 100, Math.round(a.lon * 100) / 100, Math.round(dir), Math.round(vel * 1.852), nomeVoo_(a.flight), limpo_(a.t, 6), Math.round(alt * 0.3048)]);
+    s.push([Math.round(a.lat * 100) / 100, Math.round(a.lon * 100) / 100, Math.round(dir), Math.round(vel * 1.852), nomeVoo_(a.flight), limpo_(a.t, 6), Math.round(alt * 0.3048)].concat(extrasCeu_(a)));
   });
   return s;
 }

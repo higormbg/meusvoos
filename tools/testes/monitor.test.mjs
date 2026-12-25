@@ -991,7 +991,7 @@ test('aviões do globo: amostra só de linha em cruzeiro, espaçada, com teto, r
   ctx.Utilities.sleep = () => {}; ctx.lerVoos_ = () => [];
   ctx.UrlFetchApp.fetch = (u) => { urls.push(u); const c = u.includes('adsb.fi') ? fi : lol; return { getResponseCode: () => c, getContentText: () => JSON.stringify({ ac }) }; };
   const r = ctx.handleCeu_({ g: 0 });
-  assert.equal(JSON.stringify(r.avioes.slice(0, 2)), '[[1,1,90,833,"LA 3410","A320",10668],[10,10,90,833,"LA 3410","A320",10668]]');
+  assert.equal(JSON.stringify(r.avioes.slice(0, 2)), '[[1,1,90,833,"LA 3410","A320",10668,"TAM3410","",0],[10,10,90,833,"LA 3410","A320",10668,"TAM3410","",0]]');
   assert.equal(urls.length, 2); assert.match(urls[0], /adsb\.fi\/api\/v3\/lat\/-23\.4\/lon/);
   ctx.handleCeu_({ g: 0 }); assert.equal(urls.length, 2, 'cache');
   fi = 429; lol = 200; ctx.handleCeu_({ g: 1 }); assert.ok(urls.some((u) => u.includes('adsb.lol')), 'usa o reserva');
@@ -1003,8 +1003,24 @@ test('aviões do globo: amostra só de linha em cruzeiro, espaçada, com teto, r
   assert.throws(() => ctx.handleCeu_({ g: 9 }), /inválido/);
   fi = 200; urls = []; ac.push(a(-30, -51, { category: 'C1' }), a(-30, -51.2, { alt_baro: 'ground', gs: 0, track: undefined, true_heading: 110, flight: '', r: 'PR-AAA' }));
   const z = ctx.handleCeu_({ lat: -29.99, lon: -51.17, raio: 40 });
-  assert.match(urls[0], /v3\/lat\/-30\/lon\/-51\.25\/dist\/60$/); assert.equal(JSON.stringify(z.avioes.at(-1)), '[-30,-51.2,110,0,"PR-AAA","A320",0]');
+  assert.match(urls[0], /v3\/lat\/-30\/lon\/-51\.25\/dist\/60$/); assert.equal(JSON.stringify(z.avioes.at(-1)), '[-30,-51.2,110,0,"PR-AAA","A320",0,"","PR-AAA",0]');
   assert.equal(z.avioes.length, 7, 'baixos e no chão entram; carro de pista e sinal velho, não');
   ctx.handleCeu_({ lat: -30.05, lon: -51.2, raio: 50 }); assert.equal(urls.length, 1, 'mesma região vem do cache');
   assert.throws(() => ctx.handleCeu_({ lat: 'x', lon: 0, raio: 50 }), /inválida/);
+});
+
+test('rota de um avião do mapa: junta as duas bases sem repetir, usa cache e tem teto por dia', () => {
+  const { ctx, props } = ambiente([]); comCache(ctx);
+  const urls = [], resp = { vrs: { _airport_codes_iata: 'POA-GRU' }, adsbdb: { response: { flightroute: { origin: { iata_code: 'VIX' }, destination: { iata_code: 'CGH' } } } } };
+  ctx.UrlFetchApp.fetch = (u) => { urls.push(u); const b = u.includes('vrs') ? resp.vrs : resp.adsbdb; return { getResponseCode: () => (b === 500 ? 500 : b ? 200 : 404), getContentText: () => JSON.stringify(b) }; };
+  const rota = (s) => JSON.stringify(ctx.handleRota_({ sinal: s }).rotas);
+  assert.equal(rota('tam9001 '), '[["POA","GRU"],["VIX","CGH"]]');
+  assert.match(urls[0], /\/routes\/TA\/TAM9001\.json$/);
+  rota('TAM9001'); assert.equal(urls.length, 2);
+  resp.vrs = null; resp.adsbdb.response.flightroute.midpoint = { iata_code: 'GRU' };
+  assert.equal(rota('GLO9002'), '[["VIX","GRU","CGH"]]');
+  resp.vrs = 500; resp.adsbdb = null; assert.equal(rota('AZU9003'), '[]');
+  assert.equal(JSON.parse(props.SYNC_posicao).ok, false);
+  ['PRAAA', '', 'TAM9001/../x', 'TAM 1'].forEach((s) => assert.throws(() => ctx.handleRota_({ sinal: s }), /inválido/));
+  props.ROTAS_USO = props.ROTAS_USO.split('|')[0] + '|300'; const n = urls.length; assert.equal(rota('AZU9004'), '[]'); assert.equal(urls.length, n);
 });

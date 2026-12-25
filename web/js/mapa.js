@@ -7,8 +7,9 @@
 // Nada dos voos sai do aparelho: os servidores de mapa só recebem os pedaços (tiles) que aparecem
 // na tela, como em qualquer mapa.
 
-import { pontoSubsolar } from './sol.js?v=1.13.2';
-import { carregarTerra, texturaNoite, seguirReto } from './globo.js?v=1.13.2';
+import { pontoSubsolar } from './sol.js?v=1.14.0';
+import { fichaAviao, trechoDoAviao } from './aviao.js?v=1.14.0';
+import { carregarTerra, texturaNoite, seguirReto } from './globo.js?v=1.14.0';
 
 const MLV = '5.24.2';
 const BASE = 'vendor/maplibre/';
@@ -77,10 +78,10 @@ const aviaoGeo = (a) => ({ type: 'FeatureCollection', features: a ? [{ type: 'Fe
 /** Aviões reais (api.ceu) na posição de agora, andando reto desde o último sinal. */
 export function ceuGeo(r, agora = Date.now()) {
   const t = Date.parse(r && r.quando), min = (agora - t) / 60000;
-  return { type: 'FeatureCollection', features: t && min < 40 ? r.avioes.map(([lat, lon, dir, vel, voo = '', modelo = '', alt = 0]) => {
+  return { type: 'FeatureCollection', features: t && min < 40 ? r.avioes.map(([lat, lon, dir, vel, voo = '', modelo = '', alt = 0, sinal = '', reg = '', sobe = 0]) => {
     // Pousando ou taxiando, seguir reto erra logo (passaria da pista): anda no máximo 20 s.
     const p = seguirReto(lat, lon, dir, vel, alt < 900 && modelo ? Math.min(min, 0.33) : min);
-    return { type: 'Feature', properties: { dir, voo, modelo, alt, vel }, geometry: { type: 'Point', coordinates: [p.lon, p.lat] } };
+    return { type: 'Feature', properties: { dir, voo, modelo, alt, vel, sinal, reg, sobe }, geometry: { type: 'Point', coordinates: [p.lon, p.lat] } };
   }) : [] };
 }
 
@@ -248,7 +249,7 @@ export function maisPerto(feats, ponto, projetar) {
  * Abre o mapa dentro de `caixa`. ctx: { rotas, pontos, aviao, foco: [[lon,lat],...], visao: {lon,lat,zoom} }.
  * Devolve { destruir() }.
  */
-export async function abrirMapa(caixa, ctx, { aoErro = () => {}, aoMudarModo = () => {}, buscarRegiao = null } = {}) {
+export async function abrirMapa(caixa, ctx, { aoErro = () => {}, aoMudarModo = () => {}, buscarRegiao = null, buscarRota = null } = {}) {
   const [ml] = await Promise.all([carregarMapLibre(), carregarTerra().catch(() => {})]);
   if (!caixa.isConnected) return { destruir() {} };
   let modo = 'satelite';
@@ -369,6 +370,24 @@ export async function abrirMapa(caixa, ctx, { aoErro = () => {}, aoMudarModo = (
 
   // Toque num aeroporto: nome, cidade e quantas vezes voou dali.
   let popup = null;
+  // Toque num avião real: o balão anda junto com ele e completa com a rota quando ela chega.
+  let seguido = null; // { voo, rotas: null enquanto busca }
+  const pintarAviao = (f) => {
+    const [lon, lat] = f.geometry.coordinates, html = fichaAviao(f.properties, seguido.rotas && trechoDoAviao(seguido.rotas, { lat, lon, dir: f.properties.dir, alt: f.properties.alt }), { lat, lon, buscando: !seguido.rotas });
+    popup.setLngLat([lon, lat]);
+    if (html !== seguido.html) { seguido.html = html; popup.setHTML(html); }
+  };
+  async function abrirAviao(f) {
+    const v = f.properties, meu = { voo: v.voo, rotas: buscarRota && /^[A-Z]{3}\d/.test(v.sinal || '') ? null : [], html: '' };
+    const caixaPopup = new ml.Popup({ closeButton: false, offset: 12, maxWidth: '290px', className: 'mapa-popup' }).setLngLat(f.geometry.coordinates);
+    seguido = meu; popup = caixaPopup;
+    pintarAviao(f);
+    popup.addTo(map);
+    popup.on('close', () => { if (seguido === meu) seguido = null; });
+    if (meu.rotas) return;
+    try { meu.rotas = await buscarRota(v.sinal); } catch { meu.rotas = []; }
+    if (seguido === meu && !fechado) pintarAviao(ceuDados().features.find((x) => x.properties.voo === meu.voo) || f);
+  }
   // A bolinha tem uns 7 px; o dedo, uns 44: vale o aeroporto mais perto do toque.
   map.on('click', (e) => {
     if (!map.getLayer('aeros') || !map.getLayer('ceu')) return;
@@ -379,9 +398,7 @@ export async function abrirMapa(caixa, ctx, { aoErro = () => {}, aoMudarModo = (
     if (!f) {
       const a = maisPerto(map.queryRenderedFeatures([[x - TOQUE, y - TOQUE], [x + TOQUE, y + TOQUE]], { layers: ['ceu'] }), e.point, (c) => map.project(c));
       if (!a) return;
-      const v = a.properties;
-      popup = new ml.Popup({ closeButton: false, offset: 12, className: 'mapa-popup' }).setLngLat(a.geometry.coordinates)
-        .setHTML(`<b>${escHtml(v.voo || 'Avião')}</b>${v.modelo ? ` · ${escHtml(v.modelo)}` : ''}<br><span>${escHtml(v.alt ? `${Number(v.alt).toLocaleString('pt-BR')} m · ${v.vel} km/h` : v.vel > 5 ? `no chão · ${v.vel} km/h` : 'parado no chão')}</span>`).addTo(map);
+      abrirAviao(a);
       return;
     }
     const p = f.properties;
@@ -410,7 +427,10 @@ export async function abrirMapa(caixa, ctx, { aoErro = () => {}, aoMudarModo = (
   let ceuPasso = 0;
   const moverCeu = () => {
     const src = (ceu || regiao) && !document.hidden && (map.getZoom() >= 6 || ceuPasso++ % 10 === 0) && map.getSource('ceu');
-    if (src) src.setData(ceuDados());
+    if (!src) return;
+    const dados = ceuDados(), f = seguido && popup && dados.features.find((x) => x.properties.voo === seguido.voo);
+    src.setData(dados);
+    if (f) pintarAviao(f);
   };
   const relogioCeu = setInterval(moverCeu, 1000);
 

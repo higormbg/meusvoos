@@ -402,3 +402,28 @@ test('Avião que segue reto: anda na direção certa e volta com tempo negativo'
   assert.ok(Math.abs(n.lat - 8.09) < 0.02 && Math.abs(n.lon) < 1e-9); assert.ok(l.lon < -170 && Math.abs(l.lat) < 1e-9);
   const v = seguirReto(n.lat, n.lon, 0, 900, -60); assert.ok(Math.abs(v.lat) < 1e-6);
 });
+
+test('ficha do avião tocado no mapa: só mostra a rota que combina com a posição', async () => {
+  const dados = await import(new URL('js/dados.js', raiz).href + `?v=${/VERSION: '([^']+)'/.exec(readFileSync(new URL('js/config.js', raiz), 'utf8'))[1]}`);
+  const antes = globalThis.fetch;
+  globalThis.fetch = async () => ({ ok: true, json: async () => JSON.parse(readFileSync(new URL('data/aeroportos.json', raiz), 'utf8')) });
+  await dados.carregarAeroportos(); globalThis.fetch = antes;
+  const { trechoDoAviao, fichaAviao, tempoQueFalta } = await import(new URL('js/aviao.js', raiz));
+  const t = (rotas, lat, lon, dir, alt = 10000) => { const r = trechoDoAviao(rotas, { lat, lon, dir, alt }); return r ? `${r.o.iata}-${r.d.iata}` : null; };
+  // Subindo de Porto Alegre para o norte: a base velha (Vitória → Congonhas) não combina.
+  assert.equal(t([['VIX', 'CGH'], ['POA', 'GRU']], -28.2, -50.3, 30), 'POA-GRU');
+  assert.equal(t([['VIX', 'CGH']], -28.2, -50.3, 30), null);
+  assert.equal(t([['GRU', 'POA']], -28.2, -50.3, 30), null, 'indo para o lado contrário');
+  assert.equal(t([['GRU', 'POA', 'GRU']], -28.2, -50.3, 30), 'POA-GRU', 'ida e volta com o mesmo número');
+  assert.equal(t([['EZE', 'GIG', 'SCL']], -28.5, -49.9, 58), 'EZE-GIG', 'voo com escala: o trecho certo');
+  assert.equal(t([['POA', 'GRU']], -29.99, -51.17, 200, 0), 'POA-GRU', 'no chão a direção não conta');
+  assert.equal(t([['ZZZ', 'GRU']], -28.2, -50.3, 30), null); assert.equal(trechoDoAviao([], { lat: 0, lon: 0 }), null);
+  const v = { voo: 'LA 9001', modelo: 'A20N', reg: 'PR-XXX', alt: 6500, vel: 720, sobe: 1 }, tr = trechoDoAviao([['POA', 'GRU']], { lat: -28.2, lon: -50.3, dir: 30, alt: 6500 });
+  const h = fichaAviao(v, tr);
+  assert.match(h, /LA 9001<\/b> · LATAM/); assert.match(h, /Porto Alegre \(POA\) → São Paulo \(GRU\)/); assert.match(h, /Airbus A320neo · PR-XXX/);
+  assert.match(h, /6\.500 m, subindo · 720 km\/h/); assert.match(h, /Faltam 6\d\d km, (uns \d+ min|cerca de 1h)/);
+  assert.match(fichaAviao(v, null), /Origem e destino não encontrados/); assert.match(fichaAviao(v, null, { buscando: true }), /Buscando/);
+  const jato = fichaAviao({ voo: 'PSOLV', reg: 'PS-OLV', modelo: '<b>', alt: 0, vel: 0 }, null);
+  assert.ok(!/Origem|PS-OLV|<b><\/span>/.test(jato)); assert.match(jato, /&lt;b&gt;/); assert.match(jato, /Parado no chão/);
+  assert.equal(tempoQueFalta(9000, 900), 'umas 10h10'); assert.equal(tempoQueFalta(20, 400), 'uns 10 min');
+});
