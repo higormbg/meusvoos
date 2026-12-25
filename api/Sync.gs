@@ -4,12 +4,12 @@
  * (consultou, cadastrou, avisou) ou deu erro, uma linha no histórico (SYNC_LOG, últimas ~60).
  * Rotinas: monitor (API de voos + lembretes), gmail (e-mails de alteração), reservas (cadastro
  * pelo e-mail), email (aviso por e-mail), push (aviso no celular), agenda (leitura do calendário),
- * relogio (Apple Watch pelo app Atalhos), backup (cópia mensal da planilha) e acompanhar
- * (link público de acompanhamento aberto).
+ * relogio (Apple Watch pelo app Atalhos), backup (cópia mensal da planilha), acompanhar
+ * (link público de acompanhamento aberto) e precos (aviso de preço de passagem).
  * Guarda só contagens e mensagens de erro, nunca dados de voo nem de e-mail.
  */
 
-var SYNC_ROTINAS_ = ['monitor', 'gmail', 'reservas', 'push', 'email', 'agenda', 'relogio', 'backup', 'acompanhar'];
+var SYNC_ROTINAS_ = ['monitor', 'gmail', 'reservas', 'push', 'email', 'agenda', 'relogio', 'backup', 'acompanhar', 'precos'];
 
 function registrarSync_(rotina, ok, msg, relevante) {
   try {

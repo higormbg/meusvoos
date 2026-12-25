@@ -299,3 +299,43 @@ test('Promoções: separa Brasil e exterior, da mais barata para a mais cara', a
   assert.equal(filtrarPromos(l, 'br').map((x) => x.cidade).join(), 'Cuiabá,Foz');
   assert.equal(filtrarPromos(l, 'ext').map((x) => x.cidade).join(), 'Caracas');
 });
+
+test('Direitos: só aparece com cancelamento ou atraso, e muda com a espera e o país', async () => {
+  const { direitos } = await import(new URL('js/direitos.js', raiz));
+  const agora = Date.parse('2030-05-01T12:00:00Z');
+  const v = (x) => ({ status: 'programado', o: { pais: 'BR' }, d: { pais: 'BR' }, km: 850, depUtc: agora, partida: '09:00', api_partida: '', atrasoPartida: null, atrasoChegada: null, ...x });
+  const vale = (x, min = 0) => direitos(v(x), agora + min * 6e4).itens.map((i) => (i.vale ? 1 : 0)).join('');
+  assert.equal(direitos(v({}), agora), null);
+  assert.equal(direitos(v({ api_partida: '09:40' }), agora), null);
+  assert.equal(vale({ api_partida: '10:30' }), '000');
+  assert.equal(vale({ api_partida: '11:30' }, 60), '000', 'só esperou 1 hora até agora');
+  assert.equal(vale({ api_partida: '11:30' }, 125), '100');
+  assert.equal(vale({ api_partida: '13:30' }), '001', 'atraso de 4 h já conhecido: escolhe na hora');
+  assert.equal(vale({ api_partida: '13:30' }, 250), '111');
+  assert.equal(vale({ partida: '23:00', api_partida: '01:30' }, 130), '100', 'passou da meia-noite');
+  assert.equal(vale({ status: 'cancelado' }), '001');
+  assert.equal(direitos(v({ api_partida: '13:30', depUtc: agora + 9 * 864e5 }), agora), null, 'atraso só perto do dia');
+  assert.equal(direitos(v({ status: 'cancelado', depUtc: agora - 60 * 864e5 }), agora), null, 'histórico antigo não mostra');
+  const it = { o: { pais: 'IT' }, d: { pais: 'BR' }, km: 9000, realDep: agora - 12 * 36e5, realArr: agora - 1000, depUtc: agora - 15 * 36e5, atrasoPartida: 200, atrasoChegada: 190 };
+  const r = direitos(v(it), agora);
+  assert.match(r.itens.at(-1).txt, /€ 600/); assert.equal(r.itens.at(-1).vale, true);
+  assert.match(direitos(v({ ...it, d: { pais: 'FR' }, km: 1100 }), agora).itens.at(-1).txt, /€ 250/);
+  assert.equal(direitos(v({ o: { pais: 'US' }, status: 'cancelado' }), agora), null);
+});
+
+test('Aviso de preço: sugestão de limite e lista', async () => {
+  const { limiteSugerido, alvosHtml } = await import(new URL('js/passagens.js', raiz));
+  assert.equal(limiteSugerido(1082), 970);
+  assert.equal(alvosHtml([]), '');
+  const h = alvosHtml([{ id: '"><x', de: 'POA', para: 'GRU', ida: '2030-05-01', volta: '', max: 500, preco: null, quando: '' }]);
+  assert.match(h, /R\$ 500/); assert.ok(!h.includes('"><x'));
+});
+
+test('Voo com atraso longo não vira realizado nem aparece no ar antes de sair', async () => {
+  const { enriquecer } = await import(new URL('js/dados.js', raiz));
+  const dep = Date.parse('2030-05-01T12:00:00Z');
+  const v = { id: '1', voo: 'LA 9001', data: '2030-05-01', origem: 'POA', destino: 'GRU', partida: '09:00', chegada: '10:40', partida_utc: '2030-05-01T12:00:00Z', chegada_utc: '2030-05-01T13:40:00Z', api_partida: '14:30', status: 'atrasado' };
+  const as = (h) => enriquecer(v, dep + h * 36e5);
+  assert.equal(as(3).passou, false); assert.equal(as(3).voandoPrevisto, false); assert.equal(as(3).status, 'atrasado');
+  assert.equal(as(8).passou, true);
+});

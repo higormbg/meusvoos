@@ -516,6 +516,12 @@ body.publica .trecho { cursor: default; }
 .ofertas, #p-res:not(:empty) { margin-top: var(--s3); }
 .nivel-baixo b { color: var(--ok); }
 .nivel-alto b { color: var(--warn); }
+#form-preco { margin-top: var(--s3); }
+.btn-ico { display: grid; place-items: center; width: var(--tap); height: var(--tap); margin-right: -8px; border: 0; background: none; color: var(--muted); cursor: pointer; }
+.direitos { list-style: none; margin: 0 0 var(--s3); padding: 0; display: grid; gap: var(--s3); }
+.direitos li { display: flex; gap: var(--s2); align-items: flex-start; }
+.direitos .ico { flex: none; margin-top: 3px; color: var(--muted); }
+.direitos .vale .ico, .direitos .vale b { color: var(--ok); }
 .so-direto { display: flex; align-items: center; gap: 10px; min-height: var(--tap); font-size: var(--t-callout); }
 .so-direto input { width: 20px; height: 20px; accent-color: var(--accent); }
 .segmento-2 { margin-top: var(--s2); }

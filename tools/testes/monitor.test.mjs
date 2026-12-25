@@ -812,3 +812,40 @@ test('passagens: promoções e busca pelo Google Flights, com cache, teto e sem 
   props.LIMITE_PASSAGENS = '1'; mem.clear();
   assert.throws(() => ctx.handlePassagensPromos_({}), /acabaram/);
 });
+
+test('aviso de preço: confere uma vez por semana, avisa só no limite e só de novo se cair mais', () => {
+  const r = (preco) => ({ code: 200, body: { best_flights: [{ price: preco, total_duration: 100, flights: [{ departure_airport: { id: 'POA', time: '2030-05-01 06:10' }, arrival_airport: { id: 'GRU', time: '2030-05-01 07:50' }, airline: 'GOL', flight_number: 'G3 3' }] }] } });
+  const { ctx, props } = ambiente([r(700), r(480), r(478), r(420), { code: 500, body: {} }]);
+  props.SERPAPI_KEY = 'x';
+  const f = { de: 'POA', para: 'GRU', ida: '2030-05-01', volta: '2030-05-05', max: 500, atual: 640 };
+  const l = ctx.handlePrecoSalvar_(f, 'a@b.com').precos;
+  assert.equal(l.length, 1); assert.equal(l[0].preco, 640); assert.equal(l[0].avisado, 0);
+  assert.equal(ctx.handlePrecoSalvar_({ ...f, max: 510 }, 'a@b.com').precos.length, 1, 'mesma busca troca o limite');
+  const S = 7 * 864e5, base = new Date(); base.setUTCHours(18, 0, 0, 0);
+  const t0 = base.getTime() + 864e5;
+  assert.equal(ctx.vigiaPrecos_(t0).length, 0, 'ainda não fez uma semana');
+  assert.equal(props['PASSAGENS_USO_' + ctx.chaveUsoPassagens_().slice(14)], undefined, 'não gastou busca');
+  assert.equal(ctx.vigiaPrecos_(t0 + S).length, 0, '700 está acima do limite');
+  assert.equal(ctx.lerAlvos_()[0].preco, 700);
+  assert.equal(ctx.vigiaPrecos_(t0 + 2 * S + 10 * 3600e3).length, 0, 'de madrugada não confere');
+  const a = ctx.vigiaPrecos_(t0 + 2 * S);
+  assert.equal(a.length, 1); assert.equal(a[0].tipo, 'preco');
+  assert.match(a[0].mensagem, /POA → GRU.*R\$ 480 por pessoa \(seu limite: R\$ 510\)/);
+  assert.equal(ctx.vigiaPrecos_(t0 + 3 * S).length, 0, 'quase igual: não repete');
+  assert.equal(ctx.vigiaPrecos_(t0 + 4 * S).length, 1, 'caiu mais: avisa');
+  assert.equal(ctx.vigiaPrecos_(t0 + 5 * S).length, 0, 'erro da busca não derruba o monitor');
+  assert.equal(JSON.parse(props.SYNC_precos).ok, false);
+  for (let i = 1; i <= 4; i++) ctx.handlePrecoSalvar_({ ...f, ida: `2030-04-0${i}` }, 'a@b.com');
+  assert.throws(() => ctx.handlePrecoSalvar_({ ...f, ida: '2030-04-09' }, 'a@b.com'), /Já são 5/);
+  assert.throws(() => ctx.handlePrecoSalvar_({ ...f, max: 'x' }, 'a@b.com'), /valor máximo/);
+  assert.equal(ctx.handlePrecoExcluir_({ id: ctx.lerAlvos_()[0].id }, 'a@b.com').precos.length, 4);
+  ctx.vigiaPrecos_(Date.parse('2030-06-01T18:00:00Z'));
+  assert.equal(ctx.lerAlvos_().length, 0, 'viagem que já passou sai da lista');
+});
+
+test('monitor não fecha voo com atraso longo antes de ele sair', () => {
+  const { ctx } = ambiente([]);
+  const v = { data: '2030-05-01', partida: '09:00', chegada: '10:40', origem: 'POA', destino: 'GRU', partida_utc: '2030-05-01T12:00:00Z', chegada_utc: '2030-05-01T13:40:00Z', api_partida: '14:30' };
+  assert.equal((ctx.chegadaPrevistaMs_(v) - ctx.chegadaMs_(v)) / 6e4, 330);
+  assert.equal(ctx.chegadaPrevistaMs_({ ...v, api_partida: '' }), ctx.chegadaMs_(v));
+});

@@ -1,9 +1,9 @@
-// Passagens: busca por rota e data, e promoções saindo de Porto Alegre (preços do Google Flights).
+// Passagens: busca por rota e data, aviso de preço e promoções saindo de Porto Alegre (preços do Google Flights).
 
-import { api } from './api.js?v=1.8.1';
-import { esc, icon, dataCurta, diaSemana, duracao, num, hojeIso } from './ui.js?v=1.8.1';
-import { aero } from './dados.js?v=1.8.1';
-import { logoCia } from './logos.js?v=1.8.1';
+import { api } from './api.js?v=1.9.0';
+import { esc, icon, dataCurta, diaSemana, duracao, num, hojeIso } from './ui.js?v=1.9.0';
+import { aero } from './dados.js?v=1.9.0';
+import { logoCia } from './logos.js?v=1.9.0';
 
 const PERIODOS = [['fds', '2 a 4 dias'], ['semana', '1 semana'], ['quinzena', '2 semanas']];
 // Fica na memória enquanto o app está aberto: trocar de tela não perde a busca nem gasta outra.
@@ -44,9 +44,51 @@ export function resultadoHtml(r, f) {
     ${externo(r.link) ? `<a class="btn btn-sec" ${externo(r.link)}>${icon('ticket')} Ver e comprar no Google Flights</a>` : ''}`;
 }
 
+// ---------- Aviso de preço ----------
+
+/** Sugestão de limite: 10% abaixo do menor preço de agora, em dezena redonda. */
+export const limiteSugerido = (preco) => Math.max(50, Math.floor((preco * 0.9) / 10) * 10);
+
+function criarAlvoHtml(r) {
+  if (r.semChave || !r.itens.length) return '';
+  return `<form id="form-preco" class="form" novalidate><label class="f"><span>Avisar quando chegar a (R$ por pessoa)</span><input name="max" type="number" inputmode="numeric" min="50" max="100000" step="1" value="${limiteSugerido(r.itens[0].preco)}"></label>
+    <p class="erro" id="preco-erro" role="alert" hidden></p>
+    <button class="btn" type="submit">${icon('bell')} Avisar se baixar</button></form>`;
+}
+
+export function alvosHtml(l) {
+  if (!l || !l.length) return '';
+  const hoje = hojeIso();
+  return `<section class="bloco"><h2>Avisos de preço</h2><div class="ofertas">${l.filter((x) => x.ida >= hoje).map((x) => `<div class="oferta">
+      <span class="oferta-txt"><b>${esc(x.de)} → ${esc(x.para)}</b><span class="fine muted">${esc(periodo(x.ida, x.volta))}${x.direto ? ' · direto' : ''}</span><span class="fine muted">${x.preco ? `${reais(x.preco)} em ${esc(new Date(x.quando).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }))}` : 'ainda sem preço'}</span></span>
+      <span class="oferta-preco"><span class="fine muted">avisar em</span><b>${reais(x.max)}</b></span>
+      <button class="btn-ico" type="button" data-action="preco-excluir" data-id="${esc(x.id)}" aria-label="Apagar aviso ${esc(x.de)} para ${esc(x.para)}">${icon('trash')}</button></div>`).join('')}</div>
+    <p class="fine muted">Confere uma vez por semana e avisa no celular e por e-mail.</p></section>`;
+}
+
+const mostrarAlvos = (raiz, l) => { raiz.querySelector('#p-alvos').innerHTML = alvosHtml(l); };
+
+async function criarAlvo(raiz, form) {
+  const erro = form.querySelector('#preco-erro'), botao = form.querySelector('[type=submit]'), max = Number(form.max.value);
+  erro.hidden = true;
+  if (!(max >= 50)) { erro.textContent = 'Informe um valor a partir de R$ 50.'; erro.hidden = false; return; }
+  botao.disabled = true;
+  try {
+    const atual = est.busca.itens[0].preco;
+    mostrarAlvos(raiz, await api.precos('salvar', { ...est.form, max, atual }));
+    form.outerHTML = `<p class="fine" role="status">Aviso criado.${atual <= max ? ` Hoje já está em ${reais(atual)}, abaixo do seu limite: o próximo aviso é se cair mais.` : ''}</p>`;
+  } catch (e) { erro.textContent = e.message; erro.hidden = false; botao.disabled = false; }
+}
+
+export async function excluirAlvo(raiz, el) {
+  el.disabled = true;
+  try { mostrarAlvos(raiz, await api.precos('excluir', { id: el.dataset.id })); } catch { el.disabled = false; }
+}
+
 const carregando = '<div class="carregando carregando-p" role="status"><span class="spinner"></span></div>';
 
 export async function telaPassagens() {
+  const { precos } = await api.listar();
   const f = est.form, hoje = hojeIso();
   const campo = (k, rot) => `<label class="f f-aero"><span>${rot}</span><input id="f-${k}" name="${k}" value="${esc(f[k])}" placeholder="${k === 'de' ? 'POA' : 'Cidade ou código'}" autocapitalize="characters" autocomplete="off" maxlength="40" data-action="aero"><span class="f-dica" id="d-${k}"></span><span class="sugestoes" id="s-${k}"></span></label>`;
   return {
@@ -61,7 +103,8 @@ export async function telaPassagens() {
         <p class="erro" id="p-erro" role="alert" hidden></p>
         <button class="btn btn-pri" type="submit">${icon('search')} Buscar</button>
       </form>
-      <div id="p-res" aria-live="polite">${est.busca ? resultadoHtml(est.busca, f) : ''}</div></section>
+      <div id="p-res" aria-live="polite">${est.busca ? resultadoHtml(est.busca, f) + criarAlvoHtml(est.busca) : ''}</div></section>
+    <div id="p-alvos">${alvosHtml(precos)}</div>
     <section class="bloco"><h2>Promoções saindo de Porto Alegre</h2>
       <div class="segmento" role="radiogroup" aria-label="Duração da viagem">${PERIODOS.map(([t, rot]) => `<button type="button" class="segmento-op" role="radio" aria-checked="${t === est.tipo}" data-action="promo-tipo" data-tipo="${t}">${rot}</button>`).join('')}</div>
       <div class="segmento segmento-2" role="radiogroup" aria-label="Destino">${[['br', 'Brasil'], ['ext', 'Exterior']].map(([o, rot]) => `<button type="button" class="segmento-op" role="radio" aria-checked="${o === est.onde}" data-action="promo-onde" data-onde="${o}">${rot}</button>`).join('')}</div>
@@ -69,6 +112,7 @@ export async function telaPassagens() {
     depois(raiz) {
       const form = raiz.querySelector('#form-passagens');
       form.addEventListener('submit', (ev) => { ev.preventDefault(); buscar(raiz, form); });
+      raiz.querySelector('#p-res').addEventListener('submit', (ev) => { ev.preventDefault(); criarAlvo(raiz, ev.target); });
       form.ida.addEventListener('change', () => { form.volta.min = form.ida.value || hoje; if (form.volta.value && form.volta.value < form.ida.value) form.volta.value = ''; marcar(); });
       const marcar = () => [form.ida, form.volta].forEach((i) => i.classList.toggle('sem-data', !i.value));
       form.volta.addEventListener('change', marcar);
@@ -94,7 +138,7 @@ async function buscar(raiz, form) {
   res.innerHTML = carregando;
   try {
     est.busca = await api.passagens(est.form);
-    res.innerHTML = resultadoHtml(est.busca, est.form);
+    res.innerHTML = resultadoHtml(est.busca, est.form) + criarAlvoHtml(est.busca);
   } catch (e) { res.innerHTML = ''; falha(e.message); }
   botao.disabled = false;
   return null;

@@ -5,7 +5,7 @@
 export const CONFIG = Object.freeze({
   APP_NAME: 'Meus Voos',
   // A cada publicação: suba VERSION aqui e em sw.js.
-  VERSION: '1.8.1',
+  VERSION: '1.9.0',
   RELEASE_DATE: '2026-12-20',
   // Data e hora da publicação (horário de Brasília). O deploy preenche sozinho.
   BUILD: '',

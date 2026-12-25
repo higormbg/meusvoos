@@ -2,7 +2,7 @@
 // distância, duração, fusos, estatísticas do Passaporte e agrupamento de viagens.
 // Tudo roda no aparelho; a API só guarda e devolve os voos.
 
-import { hojeIso } from './ui.js?v=1.8.1';
+import { hojeIso } from './ui.js?v=1.9.0';
 
 let AEROS = null;
 let carregando = null;
@@ -199,7 +199,9 @@ export function enriquecer(v, agora = Date.now()) {
   if (!dur && km) { dur = Math.round(km / 780 * 60 + 28); durAprox = true; }
   if (!arrUtc && depUtc && dur) arrUtc = depUtc + dur * 60000;
   // Sem horário: usa o fim do dia da partida para decidir se já passou.
-  const refFim = arrUtc || (utcDe(v.data, '23:59', o && o.tz) ?? 0);
+  // Atraso já informado pela API conta: voo que sai 5 h depois não "passou" nem está no ar.
+  const espera = depUtc ? Math.max(0, previsto(depUtc, v.partida, v.api_partida) - depUtc) : 0;
+  const refFim = (arrUtc || (utcDe(v.data, '23:59', o && o.tz) ?? 0)) + espera;
   let status = String(v.status || '').toLowerCase() || 'programado';
   // Ao vivo (0.9): decolagem e pouso reais em UTC, posição do avião.
   const realDep = v.real_partida ? Date.parse(v.real_partida) || null : null;
@@ -213,7 +215,7 @@ export function enriquecer(v, agora = Date.now()) {
   // estimado pelo horário previsto, marcado como tal.
   const checado = Date.parse(v.api_checado) || 0;
   const voandoPrevisto = !realDep && !realArr && !['cancelado', 'realizado', 'desviado'].includes(status) && !!depUtc && !!arrUtc
-    && agora > depUtc + 15 * 60000 && agora < arrUtc + 30 * 60000 && checado < depUtc && agora - checado > 75 * 60000;
+    && agora > depUtc + espera + 15 * 60000 && agora < arrUtc + espera + 30 * 60000 && checado < depUtc && agora - checado > 75 * 60000;
   const passou = emVoo || voandoPrevisto ? false : realArr ? realArr < agora : refFim < agora;
   if (emVoo && ['programado', 'embarque'].includes(status)) status = 'em voo';
   if (passou && ['programado', 'atrasado', 'alterado', 'verificar', 'embarque', 'em voo'].includes(status)) status = 'realizado';
@@ -222,7 +224,7 @@ export function enriquecer(v, agora = Date.now()) {
   const fusoD = d ? offsetMin(d.tz, arrUtc || refFim) : null;
   const out = {
     ...v, o, d, km, dur, durAprox, depUtc, arrUtc, status, passou, fusoO, fusoD, pessoas: pessoasDe(v.quem),
-    realDep, realArr, emVoo, voandoPrevisto, posApi,
+    realDep, realArr, emVoo, voandoPrevisto, posApi, espera: Math.round(espera / 60000),
     atrasoPartida: realDep && depUtc ? Math.round((realDep - depUtc) / 60000) : null,
     atrasoChegada: realArr && arrUtc ? Math.round((realArr - arrUtc) / 60000) : null,
     fusoDif: fusoO !== null && fusoD !== null ? fusoD - fusoO : 0,

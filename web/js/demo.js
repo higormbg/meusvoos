@@ -28,6 +28,10 @@ export function vooDemo() {
   ];
 }
 
+export function precosDemo() {
+  return [{ id: 'p1', de: 'POA', para: 'GIG', ida: dataDaqui(60), volta: dataDaqui(64), direto: true, max: 500, preco: 640, quando: new Date(Date.now() - 2 * 864e5).toISOString(), avisado: 0 }];
+}
+
 export function avisosDemo() {
   return [
     { quando: new Date(Date.now() - 3 * 3600e3).toISOString(), voo: 'LA 3101', tipo: 'cancelado', mensagem: 'A companhia cancelou o voo LA 3101 (GRU → POA). Confira a reacomodação.', fonte: 'api' },

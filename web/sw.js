@@ -2,7 +2,7 @@
 // Nunca guarda respostas da API.
 
 // Mantenha igual a CONFIG.VERSION (js/config.js). Mudar este valor publica uma versão nova.
-const VERSION = 'mv-1.8.1';
+const VERSION = 'mv-1.9.0';
 // Sessão do aparelho (o app grava aqui) para buscar o texto do aviso quando chega um push.
 const SESSAO = 'mv-sessao';
 // Arquivos grandes que mudam pouco (biblioteca do mapa e imagens da Terra): ficam guardados entre
@@ -12,7 +12,7 @@ const EH_PESADO = /\/(vendor\/maplibre\/|data\/terra-(dia|noite)\.jpg)/;
 const SHELL = [
   './', './index.html', './manifest.webmanifest', './css/app.css', './fonts/inter.woff2',
   './js/tema.js', './js/app.js', './js/telas.js', './js/dados.js', './js/globo.js', './js/api.js', './js/ui.js', './js/config.js', './js/demo.js',
-  './js/sol.js', './js/mapa.js', './js/logos.js', './js/cartao.js', './js/clima.js', './js/aeronaves.js', './js/passagens.js',
+  './js/sol.js', './js/mapa.js', './js/logos.js', './js/cartao.js', './js/clima.js', './js/aeronaves.js', './js/passagens.js', './js/direitos.js',
   './data/aeroportos.json', './data/terra.png', './assets/icons/icon-192.png', './assets/icons/apple-touch-icon.png',
 ];
 
@@ -61,7 +61,7 @@ const TITULOS = {
   cancelado: 'Voo cancelado', horario: 'Horário mudou', atraso: 'Voo atrasado', portao: 'Portão do voo', desviado: 'Voo desviado',
   sumiu: 'Confira seu voo', email: 'E-mail da companhia', conexao: 'Conexão em risco', checkin: 'Check-in aberto',
   saida: 'Hora de ir para o aeroporto', importado: 'Voo novo pelo e-mail', completado: 'Histórico completado',
-  decolou: 'Decolou', pousou: 'Pousou', esteira: 'Bagagem na esteira',
+  decolou: 'Decolou', pousou: 'Pousou', esteira: 'Bagagem na esteira', preco: 'Passagem no seu preço',
 };
 
 async function avisosRecentes() {
@@ -101,7 +101,7 @@ self.addEventListener('push', (event) => {
       icon: './assets/icons/icon-192.png',
       badge: './assets/icons/icon-192.png',
       tag: a ? `${a.tipo}-${a.id || a.voo}` : 'voo',
-      data: { url: a && a.id ? `./#/voo/${encodeURIComponent(a.id)}` : './#/proximos' },
+      data: { url: a && a.id ? `./#/voo/${encodeURIComponent(a.id)}` : a && a.tipo === 'preco' ? './#/passagens' : './#/proximos' },
     });
   })());
 });

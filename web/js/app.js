@@ -1,14 +1,14 @@
 // Casco do app: login, roteador e eventos. As telas ficam em telas.js.
 
-import { CONFIG } from './config.js?v=1.8.1';
-import { api, urlAcomp, versaoPublicada } from './api.js?v=1.8.1';
-import { esc, icon, toast } from './ui.js?v=1.8.1';
-import { carregarAeroportos } from './dados.js?v=1.8.1';
-import { ligarLogos } from './logos.js?v=1.8.1';
-import { telaPassagens, trocarPromo, trocarOnde } from './passagens.js?v=1.8.1';
+import { CONFIG } from './config.js?v=1.9.0';
+import { api, urlAcomp, versaoPublicada } from './api.js?v=1.9.0';
+import { esc, icon, toast } from './ui.js?v=1.9.0';
+import { carregarAeroportos } from './dados.js?v=1.9.0';
+import { ligarLogos } from './logos.js?v=1.9.0';
+import { telaPassagens, trocarPromo, trocarOnde, excluirAlvo } from './passagens.js?v=1.9.0';
 import {
   telaProximos, telaHistorico, telaPassaporte, telaVoo, telaForm, telaMais, conferidoTxt, telaLista, telaRetro, telaMapa, telaAeronaves, icsDaViagem, limparTela, dicaAero, buscarVooNoForm, ligarPush, desligarPush, preencherDoHistorico, dicaNoVoo, aoMudarVoo, ajustarHorarios,
-} from './telas.js?v=1.8.1';
+} from './telas.js?v=1.9.0';
 
 // Não abre dentro de moldura de outro site (proteção contra clickjacking; o GitHub Pages não
 // permite o cabeçalho frame-ancestors).
@@ -166,6 +166,7 @@ const ACOES = {
   recarregar: async () => { await api.listar({ forcar: true }).catch(() => {}); render(); },
   rolar: (el) => { const a = document.getElementById(el.dataset.alvo); if (a) a.scrollIntoView({ behavior: 'smooth', block: 'start' }); },
   voltar: (el, ev) => { if (history.length > 1) { ev.preventDefault(); history.back(); } },
+  'preco-excluir': (el) => excluirAlvo($view, el),
   'promo-onde': (el) => trocarOnde($view, el),
   'promo-tipo': (el) => trocarPromo($view, el),
   tema: (el) => {

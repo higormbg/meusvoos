@@ -166,3 +166,8 @@ flowchart LR
 ## Sincronização
 
 Cada rotina grava o resultado da última execução (`SYNC_<rotina>`) e, quando algo aconteceu ou deu erro, uma linha no histórico (`SYNC_LOG`). O app mostra em Mais › Sincronização: verde (ok), vermelho (erro), amarelo (monitor parado há mais de 2 h 30 ou Gmail há mais de 7 h; rode `configurar` no Apps Script) e cinza (ainda não rodou).
+
+## Aviso de preço e direitos do passageiro
+
+- **Aviso de preço** (`Passagens.gs`): cada aviso guarda rota, datas e valor máximo em `PRECO_ALVOS`. O monitor confere cada um a cada 7 dias, entre 8h e 21h, no máximo um por hora, e gasta 1 busca da SerpApi por vez. Avisa quando o preço chega no limite e de novo só se cair mais 3%. O aviso some sozinho no dia da ida.
+- **O que pedir** (`js/direitos.js`): painel na tela do voo, só com o voo cancelado ou com 1 hora ou mais de atraso. As regras ficam no código, com fonte e data da conferência no topo do arquivo. **Rever em outubro de 2027**, quando passa a valer a reforma europeia (Regulamento 2026/2202).

@@ -381,6 +381,11 @@ function chegadaMs_(v) {
   return Date.parse(v.chegada_utc) || (Number(v.duracao) ? dep + Number(v.duracao) * 60000 : 0)
     || (local > dep && local - dep < 30 * 3600e3 ? local : 0) || dep + 240 * 60000;
 }
+/** Chegada já com o atraso que a API informou: sem isso, um atraso longo fechava o voo antes de ele sair. */
+function chegadaPrevistaMs_(v) {
+  var c = chegadaMs_(v);
+  return Math.max(c, previstoMs_(c, v.partida, v.api_partida) || 0, previstoMs_(c, v.chegada, v.api_chegada) || 0);
+}
 function minutos_(hhmm) { var m = /^(\d{2}):(\d{2})$/.exec(str_(hhmm)); return m ? Number(m[1]) * 60 + Number(m[2]) : null; }
 function dataBr_(iso) { return iso ? iso.slice(8, 10) + '/' + iso.slice(5, 7) : ''; }
 
@@ -540,7 +545,7 @@ function monitorar() {
     lista = lerVoos_();
     lista.forEach(function (v) {
       if (v.status === 'cancelado' || v.status === 'realizado') return;
-      if (agora > chegadaMs_(v) + 3 * 3600e3) { v.status = 'realizado'; gravarVoo_(v); return; }
+      if (agora > chegadaPrevistaMs_(v) + 3 * 3600e3) { v.status = 'realizado'; gravarVoo_(v); return; }
       // Foto pelo AeroDataBox: com ele ativo, voo marcado para muito depois (regra do Aviationstack) é visto já.
       if (fornecedor_() === 'aerodatabox' && v.api_proxima && Date.parse(v.api_proxima) - agora > 8 * 864e5 && !v.api_checado) v.api_proxima = '';
       if (v.api_proxima && agora < Date.parse(v.api_proxima)) return;
@@ -580,6 +585,8 @@ function monitorar() {
       + (vigiados.length ? ', vigia: ' + plural_(vigiados.length, 'aviso', 'avisos') : '')
       + (erros.length ? '. Erro: ' + erros[0] : '');
   registrarSync_('monitor', !parou && !erros.length, msg, consultados > 0 || avisos.length > 0);
+  // Aviso de preço (Passagens.gs): uma busca por semana para cada aviso criado.
+  try { avisos = avisos.concat(vigiaPrecos_(agora)); } catch (e) { console.warn('Preços: ' + e.message); }
   if (avisos.length) notificar_(avisos);
   // Uma vez por mês, cópia da planilha (Backup.gs). Erro aqui não atrapalha o monitor.
   try { backupMensal_(false); } catch (e) { console.warn('Backup: ' + e.message); }
@@ -592,10 +599,10 @@ function notificar_(avisos) {
     var p = propsScript_();
     var para = p.getProperty('ALERT_EMAIL') || allowedEmails_()[0];
     var assunto = avisos.length === 1
-      ? 'Meus Voos: ' + avisos[0].voo + ' · ' + ({ cancelado: 'cancelado', horario: 'horário mudou', atraso: 'atrasado', portao: 'portão', desviado: 'desviado', sumiu: 'conferir', email: 'e-mail da companhia', conexao: 'conexão em risco', decolou: 'decolou', pousou: 'pousou', esteira: 'esteira da bagagem', checkin: 'check-in aberto', saida: 'hora de ir para o aeroporto', importado: 'voo novo do e-mail', completado: 'histórico completado' }[avisos[0].tipo] || 'aviso')
+      ? 'Meus Voos: ' + (avisos[0].voo ? avisos[0].voo + ' · ' : '') + ({ cancelado: 'cancelado', horario: 'horário mudou', atraso: 'atrasado', portao: 'portão', desviado: 'desviado', sumiu: 'conferir', email: 'e-mail da companhia', conexao: 'conexão em risco', decolou: 'decolou', pousou: 'pousou', esteira: 'esteira da bagagem', checkin: 'check-in aberto', saida: 'hora de ir para o aeroporto', importado: 'voo novo do e-mail', completado: 'histórico completado', preco: 'passagem no preço que você queria' }[avisos[0].tipo] || 'aviso')
       : 'Meus Voos: ' + avisos.length + ' avisos';
     var corpo = avisos.map(function (a) { return (a.voo ? a.voo + ' · ' : '') + a.mensagem; }).join('\n\n')
-      + '\n\nAbrir o app: ' + APP_URL + '#/proximos';
+      + '\n\nAbrir o app: ' + APP_URL + (avisos.every(function (a) { return a.tipo === 'preco'; }) ? '#/passagens' : '#/proximos');
     MailApp.sendEmail({ to: para, subject: assunto, body: corpo, name: 'Meus Voos' });
     registrarSync_('email', true, 'enviado: ' + assunto.replace(/^Meus Voos: /, ''), true);
   } catch (e) {
