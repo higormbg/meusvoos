@@ -130,7 +130,7 @@ body.is-login .tabbar, body.is-login .topbar { display: none; }
 .alerta { display: flex; gap: var(--s3); align-items: flex-start; padding: 14px var(--s4); border-radius: var(--r-lg); background: color-mix(in srgb, var(--bad) 14%, var(--surface)); border: 1px solid color-mix(in srgb, var(--bad) 40%, transparent); margin-bottom: 14px; font-size: var(--t-callout); }
 .alerta .ico { color: var(--bad); margin-top: 1px; }
 .viagem { margin-bottom: 18px; }
-.viagem h3 { display: flex; flex-wrap: wrap; gap: 0 6px; align-items: baseline; font-size: var(--t-callout); font-weight: 700; margin: 6px var(--s1) 10px; }
+.viagem h3 { display: flex; flex-wrap: wrap; gap: 8px 6px; align-items: baseline; font-size: var(--t-callout); font-weight: 700; margin: 6px var(--s1) 10px; }
 .viagem h3 .muted { font-weight: 600; }
 .contagem { margin: var(--s1) var(--s1) var(--s3); font-size: var(--t-callout); color: var(--muted); }
 .contagem b { font-size: var(--t-display); font-weight: 800; letter-spacing: -0.03em; color: var(--ink); display: block; line-height: 1.05; }
