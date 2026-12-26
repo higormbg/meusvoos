@@ -439,3 +439,15 @@ test('aviões perto de mim: conta só quem está no ar, com distância e direç�
   assert.match(pertoDeMim([a('LA 5', -10.005, -40)], eu), /bem em cima de você/);
   assert.match(pertoDeMim([], eu), /^Nenhum avião/);
 });
+
+test('contagem em meses ao lado dos dias', async () => {
+  const { mesesAte } = await import(new URL('js/ui.js', raiz));
+  assert.equal(mesesAte('2030-06-12', '2029-12-25'), '5 meses e 18 dias');
+  assert.equal(mesesAte('2030-06-12', '2030-01-12'), '5 meses');
+  assert.equal(mesesAte('2030-04-01', '2030-01-31'), '2 meses e 1 dia', 'mês mais curto');
+  assert.equal(mesesAte('2031-03-01', '2030-01-10'), '1 ano e 1 mês');
+  assert.equal(mesesAte('2032-01-10', '2030-01-10'), '2 anos');
+  assert.equal(mesesAte('2030-03-02', '2030-01-01'), '2 meses e 1 dia'); // 60 dias
+  assert.equal(mesesAte('2030-03-01', '2030-01-01'), '', 'a menos de 60 dias, só os dias');
+  assert.equal(mesesAte('2029-01-01', '2030-01-01'), ''); assert.equal(mesesAte('', '2030-01-01'), '');
+});

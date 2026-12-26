@@ -67,6 +67,19 @@ const MESES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'o
 const SEMANA = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
 
 /** "12 jun 2027" a partir de AAAA-MM-DD (sem passar por UTC). */
+/** "5 meses e 18 dias" de hoje até a data; "1 ano e 2 meses" se for longe. A menos de 60 dias, vazio: aí os dias bastam. */
+export function mesesAte(iso, hoje = hojeIso()) {
+  const [y, m, d] = hoje.split('-').map(Number), alvo = Date.parse(`${iso}T00:00:00Z`);
+  if (!(alvo - Date.parse(`${hoje}T00:00:00Z`) >= 60 * 864e5)) return '';
+  // Mesmo dia, n meses depois (31 de janeiro + 1 mês = último dia de fevereiro).
+  const mais = (n) => Date.UTC(y, m - 1 + n, Math.min(d, new Date(Date.UTC(y, m + n, 0)).getUTCDate()));
+  let n = 1;
+  while (mais(n + 1) <= alvo) n += 1;
+  const q = (k, um, varios) => (k ? `${k} ${k === 1 ? um : varios}` : '');
+  const partes = n >= 12 ? [q(Math.floor(n / 12), 'ano', 'anos'), q(n % 12, 'mês', 'meses')] : [q(n, 'mês', 'meses'), q(Math.round((alvo - mais(n)) / 864e5), 'dia', 'dias')];
+  return partes.filter(Boolean).join(' e ');
+}
+
 export function dataCurta(iso, comAno = true) {
   const [y, m, d] = String(iso || '').split('-').map(Number);
   if (!y) return '';

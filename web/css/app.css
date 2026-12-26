@@ -134,6 +134,7 @@ body.is-login .tabbar, body.is-login .topbar { display: none; }
 .viagem h3 .muted { font-weight: 600; }
 .contagem { margin: var(--s1) var(--s1) var(--s3); font-size: var(--t-callout); color: var(--muted); }
 .contagem b { font-size: var(--t-display); font-weight: 800; letter-spacing: -0.03em; color: var(--ink); display: block; line-height: 1.05; }
+.contagem b small { display: inline-block; vertical-align: middle; margin: -4px 0 0 4px; font-size: var(--t-footnote); line-height: 1.3; font-weight: 600; letter-spacing: 0; color: var(--muted); white-space: nowrap; }
 .trecho { display: block; border-radius: var(--r-lg); padding: 14px var(--s4); margin-bottom: var(--s2); }
 .trecho-cab { display: flex; align-items: center; gap: 10px; font-size: 14px; }
 .trecho-cab > span:nth-child(2) { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
