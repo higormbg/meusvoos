@@ -599,6 +599,35 @@ function monitorar() {
   try { backupMensal_(false); } catch (e) { console.warn('Backup: ' + e.message); }
 }
 
+// Página de check-in (abertas e conferidas em 27/12/2026; a Azul bloqueia robô, então vai a página inicial).
+var CHECKIN_LINK_ = {
+  LA: 'https://www.latamairlines.com/br/pt/check-in', JJ: 'https://www.latamairlines.com/br/pt/check-in',
+  G3: 'https://b2c.voegol.com.br/check-in', AD: 'https://www.voeazul.com.br',
+};
+
+/**
+ * Texto do e-mail: a mesma mensagem do app, com o nome das cidades ("Porto Alegre (POA)") e, no aviso
+ * de check-in, o link da companhia. Na planilha e no app a mensagem segue curta, só com os códigos.
+ */
+function textoEmail_(avisos) {
+  var base = {};
+  if (avisos.some(function (a) { return /[A-Z]{3} → [A-Z]{3}/.test(a.mensagem); })) {
+    try {
+      var r = UrlFetchApp.fetch(APP_URL + 'data/aeroportos.json', { muteHttpExceptions: true });
+      if (r.getResponseCode() === 200) base = JSON.parse(r.getContentText()) || {};
+    } catch (e) { console.warn('Cidades do e-mail: ' + e); } // sem os nomes, vai com os códigos
+  }
+  var nome = function (cod) { return base[cod] && base[cod][1] ? base[cod][1] + ' (' + cod + ')' : cod; };
+  return avisos.map(function (a) {
+    var rota = {};
+    var txt = str_(a.mensagem).replace(/\b([A-Z]{3}) → ([A-Z]{3})\b/g, function (t, x, y) { rota[x] = rota[y] = 1; return nome(x) + ' → ' + nome(y); })
+      // "sai de POA", "pousou em GRU": só os aeroportos da rota, para não trocar outra sigla.
+      .replace(/\b(de|em) ([A-Z]{3})\b/g, function (t, p, cod) { return rota[cod] ? p + ' ' + nome(cod) : t; });
+    var cia = str_(a.voo).slice(0, 2), link = a.tipo === 'checkin' && CHECKIN_LINK_[cia];
+    return (a.voo ? a.voo + ' · ' : '') + txt + (link ? '\nFazer o check-in na ' + NOMES_CIA_[cia] + ': ' + link : '');
+  }).join('\n\n');
+}
+
 /** Grava os avisos, manda um e-mail com todos e uma notificação (sem conteúdo) aos aparelhos. */
 function notificar_(avisos) {
   registrarAvisos_(avisos);
@@ -608,7 +637,7 @@ function notificar_(avisos) {
     var assunto = avisos.length === 1
       ? 'Meus Voos: ' + (avisos[0].voo ? avisos[0].voo + ' · ' : '') + ({ cancelado: 'cancelado', horario: 'horário mudou', atraso: 'atrasado', portao: 'portão', desviado: 'desviado', sumiu: 'conferir', email: 'e-mail da companhia', conexao: 'conexão em risco', decolou: 'decolou', pousou: 'pousou', esteira: 'esteira da bagagem', checkin: 'check-in aberto', saida: 'hora de ir para o aeroporto', importado: 'voo novo do e-mail', completado: 'histórico completado', preco: 'passagem no preço que você queria', cambio: 'câmbio no valor que você queria' }[avisos[0].tipo] || 'aviso')
       : 'Meus Voos: ' + avisos.length + ' avisos';
-    var corpo = avisos.map(function (a) { return (a.voo ? a.voo + ' · ' : '') + a.mensagem; }).join('\n\n')
+    var corpo = textoEmail_(avisos)
       + '\n\nAbrir o app: ' + APP_URL + (avisos.every(function (a) { return a.tipo === 'preco'; }) ? '#/passagens' : '#/proximos');
     MailApp.sendEmail({ to: para, subject: assunto, body: corpo, name: 'Meus Voos' });
     registrarSync_('email', true, 'enviado: ' + assunto.replace(/^Meus Voos: /, ''), true);

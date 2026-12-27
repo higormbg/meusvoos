@@ -1052,3 +1052,18 @@ test('fim do teste do AeroDataBox (400): troca sozinho para o Aviationstack, sem
   assert.throws(() => ctx.consultarApi_('LA 9001', '2030-03-10'), /respondeu 500/);
   assert.equal(ctx.fornecedor_(), 'aerodatabox');
 });
+
+test('e-mail do aviso: nome das cidades e link do check-in; no app a mensagem segue com os códigos', () => {
+  const { ctx, enviados, abas } = ambiente([]);
+  const base = Date.parse('2030-03-10T16:00:00Z');
+  const av = ctx.lembretes_([{ ...voo(), voo: 'LA 9001', partida_utc: new Date(base).toISOString() }], base - 40 * 3600e3);
+  ctx.notificar_(av);
+  const corpo = enviados[0].body;
+  assert.match(corpo, /^LA 9001 · Porto Alegre \(POA\) → São Paulo \(GRU\), 10\/03: check-in aberto/);
+  assert.match(corpo, /às 13:00 de Porto Alegre \(POA\)\./);
+  assert.match(corpo, /Fazer o check-in na LATAM: https:\/\/www\.latamairlines\.com\/br\/pt\/check-in\n/);
+  assert.match(JSON.stringify(abas.Avisos.linhas), /POA → GRU/);
+  // Outros tipos não levam link; sigla fora da rota e aeroporto desconhecido ficam como estão.
+  const t = ctx.textoEmail_([{ voo: 'G3 9002', tipo: 'pousou', mensagem: 'POA → XQX, 10/03: pousou em XQX; saiu de POA, em CGH não.' }]);
+  assert.equal(t, 'G3 9002 · Porto Alegre (POA) → XQX, 10/03: pousou em XQX; saiu de Porto Alegre (POA), em CGH não.');
+});
