@@ -10,7 +10,7 @@ Tempo estimado: 15 minutos. Tudo grátis e sem cartão.
 
 O plano grátis enxerga o voo a partir da véspera. No cadastro de um voo futuro, o app usa a rota e o horário de costume daquele número e confirma no dia. Cancelamentos com antecedência chegam pelos e-mails da companhia (leitura do Gmail).
 
-**AeroDataBox (opcional, teste de 7 dias)**: no API.market o plano grátis é um teste de 7 dias com 400 unidades. Se colocar a chave (`ADB_KEY`), o app usa enquanto o teste valer e passa sozinho para o Aviationstack quando ele acabar.
+**AeroDataBox (opcional, teste de 7 dias)**: no API.market o plano grátis é um teste de 7 dias com 400 unidades. Se colocar a chave (`ADB_KEY`), o app usa enquanto o teste valer e passa sozinho para o Aviationstack quando ele acabar. Se um dia puser uma chave nova, apague a propriedade `BLOQ_aerodatabox`.
 
 ## 2. Planilha
 

@@ -2,8 +2,8 @@
 // matrícula, altitude, velocidade e quanto falta. A rota vem de bases abertas pelo número do voo;
 // como às vezes estão velhas, só aparece se combinar com onde o avião está e para onde aponta.
 
-import { aero, distKm, rumo, nomeCia, nomeAeronave, CIAS } from './dados.js?v=1.15.4';
-import { esc } from './ui.js?v=1.15.4';
+import { aero, distKm, rumo, nomeCia, nomeAeronave, CIAS } from './dados.js?v=1.15.5';
+import { esc } from './ui.js?v=1.15.5';
 
 const difAngulo = (a, b) => Math.abs(((a - b + 540) % 360) - 180);
 

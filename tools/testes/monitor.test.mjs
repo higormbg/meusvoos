@@ -1045,6 +1045,7 @@ test('fim do teste do AeroDataBox (400): troca sozinho para o Aviationstack, sem
     assert.equal(r.encontrado, true, `resposta ${code}`);
     assert.equal(ctx.fornecedor_(), 'aviationstack');
     assert.equal(ctx.usoApi_().unidades, 1);
+    assert.ok(Number(props.BLOQ_aerodatabox) > Date.now() + 300 * 86400e3, 'não volta sozinho em um mês');
   });
   // Erro do serviço (500) não é fim do teste: não troca.
   const { ctx, props } = ambiente([{ code: 500 }]); props.AVS_KEY = 'k';

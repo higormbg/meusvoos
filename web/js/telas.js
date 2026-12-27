@@ -2,22 +2,22 @@
 // Cada tela devolve { html, depois(raiz) }: o HTML é montado de uma vez e "depois" liga o que
 // precisa de JavaScript (globo, larguras das barras, campos com sugestão).
 
-import { direitos } from './direitos.js?v=1.15.4';
-import { CONFIG } from './config.js?v=1.15.4';
-import { api, conferidoEm, versaoPublicada } from './api.js?v=1.15.4';
-import { esc, icon, dataCurta, mesesAte, diaSemana, duracao, num, toast } from './ui.js?v=1.15.4';
+import { direitos } from './direitos.js?v=1.15.5';
+import { CONFIG } from './config.js?v=1.15.5';
+import { api, conferidoEm, versaoPublicada } from './api.js?v=1.15.5';
+import { esc, icon, dataCurta, mesesAte, diaSemana, duracao, num, toast } from './ui.js?v=1.15.5';
 import { talvezNoAr,
   aero, buscarAeroportos, enriquecer, ordenarPorData, viagens, diasAte, estatisticas, paraGlobo, partesVoo,
   nomeAeronave, nomePais, STATUS, utcDe, dicaVoo, conexao, cidadeCasa, agruparViagens, ordenarTrechos,
   fusoTxt, difFuso, continente, offsetMin, pessoasDe, quemTxt, viajantes, CIAS,
-} from './dados.js?v=1.15.4';
-import { criarGlobo, juntarCeu } from './globo.js?v=1.15.4';
-import { logoCia } from './logos.js?v=1.15.4';
-import { abrirMapa, MODOS_MAPA } from './mapa.js?v=1.15.4';
-import { pill, badge, horaEm, difTxt, cartaoTrecho, relogioAoVivo, aviaoDe } from './cartao.js?v=1.15.4';
-import { estadias, ligarClima } from './clima.js?v=1.15.4';
-import { moedaViagem, ligarCambio } from './cambio.js?v=1.15.4';
-import { silhueta, statsAeronaves, paisMatricula } from './aeronaves.js?v=1.15.4';
+} from './dados.js?v=1.15.5';
+import { criarGlobo, juntarCeu } from './globo.js?v=1.15.5';
+import { logoCia } from './logos.js?v=1.15.5';
+import { abrirMapa, MODOS_MAPA } from './mapa.js?v=1.15.5';
+import { pill, badge, horaEm, difTxt, cartaoTrecho, relogioAoVivo, aviaoDe } from './cartao.js?v=1.15.5';
+import { estadias, ligarClima } from './clima.js?v=1.15.5';
+import { moedaViagem, ligarCambio } from './cambio.js?v=1.15.5';
+import { silhueta, statsAeronaves, paisMatricula } from './aeronaves.js?v=1.15.5';
 
 /** As estatísticas agrupam pela companhia (nome); o logo precisa do código IATA. */
 const logoNome = (nome, tam = 'peq') => logoCia(Object.keys(CIAS).find((c) => CIAS[c] === nome) || nome, tam);

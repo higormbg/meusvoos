@@ -133,7 +133,10 @@ function consultarApi_(voo, data, opcoes) {
     } catch (e) {
       // Chave vencida (fim do teste) ou cota esgotada: passa para o próximo fornecedor.
       if ((e.code === 'MISCONFIGURED' || e.code === 'RATE_LIMITED') && i < lista.length - 1) {
-        bloquearFornecedor_(lista[i], e.code === 'MISCONFIGURED' ? 30 : 3, e.message);
+        // Teste do AeroDataBox é único: vencido, sai por um ano. Se voltasse antes, ele viraria o preferido
+        // sem ninguém consultar, e a vigia (que só roda com o Aviationstack) ficaria parada.
+        // Chave nova no lugar: apagar a propriedade BLOQ_aerodatabox.
+        bloquearFornecedor_(lista[i], e.code !== 'MISCONFIGURED' ? 3 : lista[i] === 'aerodatabox' ? 365 : 30, e.message);
         continue;
       }
       throw e;
