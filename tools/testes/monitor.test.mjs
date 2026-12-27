@@ -1036,3 +1036,18 @@ test('rota de um avião do mapa: junta as duas bases sem repetir, usa cache e te
   ['PRAAA', '', 'TAM9001/../x', 'TAM 1'].forEach((s) => assert.throws(() => ctx.handleRota_({ sinal: s }), /inválido/));
   props.ROTAS_USO = props.ROTAS_USO.split('|')[0] + '|300'; const n = urls.length; assert.equal(rota('AZU9004'), '[]'); assert.equal(urls.length, n);
 });
+
+test('fim do teste do AeroDataBox (400): troca sozinho para o Aviationstack, sem erro na tela', () => {
+  [400, 401, 402, 403].forEach((code) => {
+    const { ctx, props } = ambiente([{ code, body: { message: 'x' } }, { code: 200, body: avs() }]);
+    props.AVS_KEY = 'k';
+    const r = ctx.consultarApi_('LA 9001', '2030-03-10');
+    assert.equal(r.encontrado, true, `resposta ${code}`);
+    assert.equal(ctx.fornecedor_(), 'aviationstack');
+    assert.equal(ctx.usoApi_().unidades, 1);
+  });
+  // Erro do serviço (500) não é fim do teste: não troca.
+  const { ctx, props } = ambiente([{ code: 500 }]); props.AVS_KEY = 'k';
+  assert.throws(() => ctx.consultarApi_('LA 9001', '2030-03-10'), /respondeu 500/);
+  assert.equal(ctx.fornecedor_(), 'aerodatabox');
+});

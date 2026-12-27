@@ -48,7 +48,7 @@ Custo zero: GitHub Pages, Google Apps Script e plano grátis (sem cartão) de um
 
 Cada consulta aproveita tudo o que a API devolve: decolagem e pouso reais (avisos "Decolou" e "Pousou"), portão e terminal de chegada, esteira da bagagem e a posição do avião no ar. A cota que sobra no mês vai para a **vigia de horário** (`Vigia.gs`): uma consulta por semana (de 2 em 2 dias na última semana) do horário de costume dos voos de 30 h a 45 dias à frente, avisando se o horário ou a rota mudaram, sem encostar na reserva dos dias de voo. A previsão por mês aparece em Mais.
 
-Com as duas chaves, usa o AeroDataBox enquanto o teste valer e passa sozinho para o Aviationstack quando a chave é recusada. Com 70% da cota gasta, só consulta voos das próximas 24 h. O app para sozinho antes do limite. Cancelamentos com antecedência chegam pelos e-mails da companhia.
+Com as duas chaves, usa o AeroDataBox enquanto o teste valer e passa sozinho para o Aviationstack quando a chave é recusada (400 a 403; o fim do teste responde 400). Com 70% da cota gasta, só consulta voos das próximas 24 h. O app para sozinho antes do limite. Cancelamentos com antecedência chegam pelos e-mails da companhia.
 
 Diagramas e fluxos: [docs/arquitetura.md](docs/arquitetura.md).
 

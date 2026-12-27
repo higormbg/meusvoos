@@ -180,7 +180,9 @@ function consultarAdb_(voo, data) {
   var c = res.getResponseCode();
   if (c === 200 || c === 204 || c === 404) somarUso_(2, 'aerodatabox');
   if (c === 204 || c === 404) return { encontrado: false, voos: [] };
-  if (c === 401 || c === 402 || c === 403) throw apiError_('MISCONFIGURED', 'Chave do AeroDataBox recusada (' + c + '), talvez o teste grátis tenha acabado.');
+  // 400 também: quando o teste de 7 dias acabou (27/12/2026), voos que respondiam 200 passaram a dar 400.
+  // O número e a data já chegam aqui conferidos pelo app, então 400 não é erro de digitação.
+  if (c >= 400 && c <= 403) throw apiError_('MISCONFIGURED', 'Chave do AeroDataBox recusada (' + c + '), talvez o teste grátis tenha acabado.');
   if (c === 429) throw apiError_('RATE_LIMITED', 'Cota da API de voos esgotada.');
   if (c !== 200) throw apiError_('UPSTREAM', 'API de voos respondeu ' + c + '.');
   var lista = JSON.parse(res.getContentText() || '[]');
