@@ -1,14 +1,14 @@
 // Casco do app: login, roteador e eventos. As telas ficam em telas.js.
 
-import { CONFIG } from './config.js?v=1.17.6';
-import { api, urlAcomp, versaoPublicada } from './api.js?v=1.17.6';
-import { esc, icon, toast } from './ui.js?v=1.17.6';
-import { carregarAeroportos } from './dados.js?v=1.17.6';
-import { ligarLogos } from './logos.js?v=1.17.6';
-import { telaPassagens, trocarVista, verMonitorado, trocarPromo, trocarOnde, excluirAlvo, quemVende, trocarPessoas, trocarFeriado, usarDatas } from './passagens.js?v=1.17.6';
+import { CONFIG } from './config.js?v=1.17.7';
+import { api, urlAcomp, versaoPublicada } from './api.js?v=1.17.7';
+import { esc, icon, toast } from './ui.js?v=1.17.7';
+import { carregarAeroportos } from './dados.js?v=1.17.7';
+import { ligarLogos } from './logos.js?v=1.17.7';
+import { telaPassagens, trocarVista, verMonitorado, trocarPromo, trocarOnde, excluirAlvo, quemVende, trocarPessoas, trocarFeriado, usarDatas } from './passagens.js?v=1.17.7';
 import {
   telaProximos, telaHistorico, telaPassaporte, telaVoo, telaForm, telaMais, conferidoTxt, telaLista, telaRetro, telaMapa, telaAeronaves, icsDaViagem, limparTela, dicaAero, buscarVooNoForm, ligarPush, desligarPush, preencherDoHistorico, dicaNoVoo, aoMudarVoo, ajustarHorarios,
-} from './telas.js?v=1.17.6';
+} from './telas.js?v=1.17.7';
 
 // Não abre dentro de moldura de outro site (proteção contra clickjacking; o GitHub Pages não
 // permite o cabeçalho frame-ancestors).

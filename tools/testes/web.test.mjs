@@ -533,3 +533,8 @@ test('modo Mapa: o relevo baixa com nova tentativa; os desenhos ficam como estã
   const st = fotosFirmes({ sources: { ne2: { type: 'raster', tiles: ['https://t.x/{z}.png'] }, omt: { type: 'vector', url: 'https://t.x/planet' } } });
   assert.equal(st.sources.ne2.tiles[0], 'firme://t.x/{z}.png'); assert.equal(st.sources.omt.url, 'https://t.x/planet');
 });
+
+test('globo adianta os pedaços da outra metade do dia, só depois dos que estão na tela', () => {
+  const g = readFileSync(new URL('js/globo.js', raiz), 'utf8');
+  assert.match(g, /quantasPecas\(\) === plano\.nx \* plano\.ny\) adiantar\(camadas\[0\] === 'dia' \? 'noite' : 'dia'/);
+});

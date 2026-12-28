@@ -8,7 +8,7 @@
 // pedaços nítidos da região na tela (mesmas imagens da NASA, servidas pela EOX, como no mapa grande).
 // Se as imagens não carregarem, usa a máscara simples de terra e mar (data/terra.png).
 
-import { pontoSubsolar } from './sol.js?v=1.17.6';
+import { pontoSubsolar } from './sol.js?v=1.17.7';
 
 const RAD = Math.PI / 180;
 let MASCARA = null; // { w, h, bits: Uint8Array }
@@ -122,6 +122,22 @@ function montarCamada(camada, { z, x0, y0, nx, ny }, chegou, vivo, desistiu) {
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) ordem.push([i, j, Math.hypot(i - (nx - 1) / 2, j - (ny - 1) / 2)]);
   ordem.sort((p, q) => p[2] - q[2]).forEach(([i, j]) => pedir(i, j, 1));
   return m;
+}
+
+const adiantados = new Set();
+/**
+ * Deixa guardados os pedaços da outra metade do dia (de noite, os do dia; de dia, os da noite), um por
+ * vez e só depois que os da tela chegaram. Assim o mapa já amanhece e anoitece nítido.
+ */
+async function adiantar(camada, plano, vivo) {
+  const { z, x0, y0, nx, ny } = plano, n = 2 ** z, chave = [camada, z, x0, y0, nx, ny].join('/');
+  if (adiantados.has(chave)) return;
+  adiantados.add(chave);
+  for (let k = 0; k < nx * ny; k++) {
+    await new Promise((ok) => { setTimeout(ok, 150); });
+    if (!vivo()) { adiantados.delete(chave); return; } // fechou a tela: continua na próxima
+    await peca(camada, z, (((x0 + (k % nx)) % n) + n) % n, y0 + Math.floor(k / nx)).catch(() => { adiantados.delete(chave); });
+  }
 }
 
 /** Cor num ponto entre pixels (mistura os 4 vizinhos). volta: a imagem emenda na horizontal. */
@@ -270,7 +286,9 @@ export function criarGlobo(canvas, { rotas = [], pontos = [], rotulos = true, av
     let espera = 0;
     const chegou = () => { // junta os que chegam colados, para não repintar um por um
       if (espera) return;
-      espera = setTimeout(() => { espera = 0; if (st.detChave !== chave) return; det.v += 1; st.det = det; pedir(); }, det.v ? 500 : 150);
+      espera = setTimeout(() => { espera = 0; if (st.detChave !== chave) return; det.v += 1; st.det = det; pedir();
+        if (camadas.length === 1 && quantasPecas() === plano.nx * plano.ny) adiantar(camadas[0] === 'dia' ? 'noite' : 'dia', plano, () => st.detChave === chave && canvas.isConnected);
+      }, det.v ? 500 : 150);
     };
     camadas.forEach((c) => { det[c] = montarCamada(c, plano, chegou, () => st.detChave === chave && canvas.isConnected, () => { st.faltou = true; }); });
   }
