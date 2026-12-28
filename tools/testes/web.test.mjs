@@ -451,3 +451,8 @@ test('contagem em meses ao lado dos dias', async () => {
   assert.equal(mesesAte('2030-03-01', '2030-01-01'), '', 'a menos de 60 dias, só os dias');
   assert.equal(mesesAte('2029-01-01', '2030-01-01'), ''); assert.equal(mesesAte('', '2030-01-01'), '');
 });
+
+test('formulário: o quadradinho de "Quem voa" não herda o tamanho dos campos de texto', () => {
+  const css = readFileSync(new URL('../../web/css/app.css', import.meta.url), 'utf8');
+  assert.match(css, /\.f \.quem-op input \{[^}]*width: 20px; height: 20px; min-height: 0; padding: 0;/);
+});

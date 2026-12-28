@@ -195,7 +195,8 @@ body.is-login .tabbar, body.is-login .topbar { display: none; }
 .quem-campo legend { padding: 0; margin-bottom: 5px; font-size: 13.5px; font-weight: 600; color: var(--muted); }
 .quem-opcoes { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; }
 .quem-op { display: inline-flex; align-items: center; gap: var(--s2); min-height: var(--tap); padding: 0 14px; border-radius: var(--r-pill); border: 1px solid var(--border); background: var(--surface); font-size: var(--t-body); font-weight: 600; color: var(--ink); cursor: pointer; }
-.quem-op input { width: 18px; height: 18px; accent-color: var(--accent); margin: 0; }
+/* .f na frente: o quadradinho não pode herdar o tamanho dos campos de texto (.f input). */
+.f .quem-op input { flex: none; width: 20px; height: 20px; min-height: 0; padding: 0; margin: 0; accent-color: var(--accent); }
 .quem-op:has(input:checked) { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--surface)); }
 .quem-outro { flex: 1 1 140px; min-height: var(--tap); border-radius: var(--r-pill); border: 1px dashed var(--border); background: transparent; padding: 0 14px; font-size: var(--t-body); color: var(--ink); }
 
@@ -348,6 +349,8 @@ a.barra { min-height: 36px; margin: -4px -8px; padding: 4px 8px; border-radius: 
 .f-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .f { display: flex; flex-direction: column; gap: 5px; font-size: 13.5px; font-weight: 600; color: var(--muted); position: relative; }
 .f input, .f select, .f textarea { font-size: var(--t-body); font-weight: 500; color: var(--ink); border-radius: var(--s3); padding: 11px var(--s3); min-height: 48px; width: 100%; }
+/* iPhone: a caixa de seleção ignora o min-height e ficava mais baixa que as vizinhas. */
+.f select { height: 48px; }
 .f input:focus, .f select:focus, .f textarea:focus { border-color: var(--accent); }
 /* iPhone: campos de data e hora têm largura própria e vazavam da coluna */
 .f input[type=date], .f input[type=time] { -webkit-appearance: none; appearance: none; display: block; min-width: 0; max-width: 100%; text-align: left; line-height: 1.5; }
