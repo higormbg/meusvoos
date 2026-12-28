@@ -7,9 +7,9 @@
 // Nada dos voos sai do aparelho: os servidores de mapa só recebem os pedaços (tiles) que aparecem
 // na tela, como em qualquer mapa.
 
-import { pontoSubsolar } from './sol.js?v=1.17.5';
-import { fichaAviao, trechoDoAviao, pertoDeMim } from './aviao.js?v=1.17.5';
-import { carregarTerra, texturaNoite, seguirReto } from './globo.js?v=1.17.5';
+import { pontoSubsolar } from './sol.js?v=1.17.6';
+import { fichaAviao, trechoDoAviao, pertoDeMim } from './aviao.js?v=1.17.6';
+import { carregarTerra, texturaNoite, seguirReto } from './globo.js?v=1.17.6';
 
 const MLV = '5.24.2';
 const BASE = 'vendor/maplibre/';
@@ -227,7 +227,13 @@ async function estiloRuas() {
   const st = await res.json();
   st.projection = { type: 'globe' };
   st.sky = CEU;
-  return emPortugues(st);
+  return emPortugues(fotosFirmes(st));
+}
+
+/** As camadas de foto do estilo (o relevo) também baixam com nova tentativa. */
+export function fotosFirmes(st) {
+  for (const f of Object.values(st.sources || {})) if (f.type === 'raster' && Array.isArray(f.tiles)) f.tiles = f.tiles.map((t) => t.replace(/^https:/, 'firme:'));
+  return st;
 }
 
 /** Nomes do mapa em português quando o OpenStreetMap tem (name:pt); senão, o nome original. */
@@ -444,7 +450,8 @@ export async function abrirMapa(caixa, ctx, { aoErro = () => {}, aoMudarModo = (
     const c = ev.tile && ev.tile.tileID && ev.tile.tileID.canonical, k = c ? `${ev.sourceId}/${c.z}/${c.x}/${c.y}` : msg.slice(0, 80);
     const n = (falhas.get(k) || 0) + 1;
     falhas.set(k, n);
-    if (c && ev.sourceId === 'omt' && n < 3 && navigator.onLine !== false) {
+    const fonte = map.getSource(ev.sourceId);
+    if (c && fonte && fonte.type === 'vector' && n < 3 && navigator.onLine !== false) {
       setTimeout(() => { try { if (map.getSource(ev.sourceId)) map.refreshTiles(ev.sourceId, [{ z: c.z, x: c.x, y: c.y }]); } catch { /* mapa fechado ou trocado */ } }, n * 1500);
       return;
     }

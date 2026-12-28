@@ -527,3 +527,9 @@ test('foto do mapa grande: tenta 3 vezes no download, desiste se o mapa cancelou
     falhaAte(9); const c = new AbortController(); c.abort(); await assert.rejects(baixarFirme({ url: 'firme://x.y/1.jpg' }, c, 1)); assert.equal(n, 1);
   } finally { globalThis.fetch = antes; }
 });
+
+test('modo Mapa: o relevo baixa com nova tentativa; os desenhos ficam como estão', async () => {
+  const { fotosFirmes } = await import(new URL('js/mapa.js', raiz));
+  const st = fotosFirmes({ sources: { ne2: { type: 'raster', tiles: ['https://t.x/{z}.png'] }, omt: { type: 'vector', url: 'https://t.x/planet' } } });
+  assert.equal(st.sources.ne2.tiles[0], 'firme://t.x/{z}.png'); assert.equal(st.sources.omt.url, 'https://t.x/planet');
+});
