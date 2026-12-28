@@ -135,6 +135,7 @@ function handlePassagensPromos_(params) {
 /** Confere e normaliza a busca: { de, para, ida, volta, direto, pessoas }. */
 function rotaValida_(params) {
   var f = { de: iata3_(params.de), para: iata3_(params.para), ida: diaIso_(params.ida), volta: diaIso_(params.volta), direto: params.direto === true, pessoas: pessoas_(params.pessoas) };
+  if (params.cidade === true) f.cidade = true; // vindo de Monitorar: todos os aeroportos da cidade
   if (!f.de || !f.para || f.de === f.para) throw apiError_('BAD_REQUEST', 'Escolha a origem e o destino.');
   if (!f.ida || f.ida < Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd')) throw apiError_('BAD_REQUEST', 'Escolha uma data de ida a partir de hoje.');
   if (params.volta && (!f.volta || f.volta < f.ida)) throw apiError_('BAD_REQUEST', 'A volta precisa ser depois da ida.');
@@ -168,7 +169,7 @@ function voosSomados_(l, f) {
 
 /** Passagens de uma rota e data, da mais barata para a mais cara (gasta 1 busca). */
 function buscarRota_(f) {
-  var q = { engine: 'google_flights', departure_id: f.de, arrival_id: f.para, outbound_date: f.ida, type: f.volta ? '1' : '2', sort_by: '2', adults: String(pessoas_(f.pessoas)) };
+  var q = { engine: 'google_flights', departure_id: f.de, arrival_id: f.cidade ? destinoFlex_(f.para) : f.para, outbound_date: f.ida, type: f.volta ? '1' : '2', sort_by: '2', adults: String(pessoas_(f.pessoas)) };
   if (f.volta) q.return_date = f.volta;
   if (f.direto) q.stops = '1';
   var j = serpapi_(q);
@@ -183,7 +184,7 @@ function buscarRota_(f) {
 
 function handlePassagensBuscar_(params) {
   var f = rotaValida_(params);
-  return comCachePassagens_(['busca', f.de, f.para, f.ida, f.volta, f.direto, f.pessoas].join(':'), 3600, function () {
+  return comCachePassagens_(['busca', f.de, f.para + (f.cidade ? '+' : ''), f.ida, f.volta, f.direto, f.pessoas].join(':'), 3600, function () {
     var r = buscarRota_(f);
     if (f.pessoas > 1) compararSeparado_(r, f);
     return r;
@@ -208,7 +209,10 @@ function compararSeparado_(r, f) {
   });
 }
 function chaveVoo_(x) { return '_' + x.voos.join('+') + ',' + x.sai; }
-function itensPara1_(f) { return handlePassagensBuscar_({ de: f.de, para: f.para, ida: f.ida, volta: f.volta, direto: f.direto }).itens; }
+function itensPara1_(f) {
+  var g = { de: f.de, para: f.para, ida: f.ida, volta: f.volta, direto: f.direto === true, pessoas: 1, cidade: f.cidade };
+  return comCachePassagens_(['busca', g.de, g.para + (g.cidade ? '+' : ''), g.ida, g.volta, g.direto, 1].join(':'), 3600, function () { return buscarRota_(g); }).itens;
+}
 
 /**
  * Quem vende um voo da busca e por quanto (companhia, Zupper, Decolar...). Gasta 1 busca na só ida e
@@ -217,10 +221,10 @@ function itensPara1_(f) { return handlePassagensBuscar_({ de: f.de, para: f.para
 function handlePassagensVendedores_(params) {
   var f = rotaValida_(params), tok = tokenOk_(params.tok);
   if (!tok) throw apiError_('BAD_REQUEST', 'Faça a busca de novo e toque no voo.');
-  var chave = 'vend:' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, [f.de, f.para, f.ida, f.volta, f.direto, f.pessoas, tok].join(':')));
+  var chave = 'vend:' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, [f.de, f.para, f.cidade, f.ida, f.volta, f.direto, f.pessoas, tok].join(':')));
   return comCachePassagens_(chave, 3600, function () {
     var pedir = function (campo, valor) {
-      var q = { engine: 'google_flights', departure_id: f.de, arrival_id: f.para, outbound_date: f.ida, type: f.volta ? '1' : '2', adults: String(f.pessoas) };
+      var q = { engine: 'google_flights', departure_id: f.de, arrival_id: f.cidade ? destinoFlex_(f.para) : f.para, outbound_date: f.ida, type: f.volta ? '1' : '2', adults: String(f.pessoas) };
       if (f.volta) q.return_date = f.volta;
       if (campo === 'departure_token') { q.sort_by = '2'; if (f.direto) q.stops = '1'; }
       q[campo] = valor;
@@ -269,14 +273,15 @@ function mudarAlvos_(fn) {
 }
 
 function handlePrecoSalvar_(params, email) {
+  if (params.flex) return salvarFlex_(params, email);
   var f = rotaValida_(params), max = Math.round(Number(params.max));
   if (!(max >= 50 && max <= 100000)) throw apiError_('BAD_REQUEST', 'Informe o valor máximo por pessoa.');
   var l = mudarAlvos_(function (l) {
-    var igual = function (x) { return x.de === f.de && x.para === f.para && x.ida === f.ida && x.volta === f.volta && x.direto === f.direto && pessoas_(x.pessoas) === f.pessoas; };
+    var igual = function (x) { return !x.flex && x.de === f.de && x.para === f.para && x.ida === f.ida && x.volta === f.volta && x.direto === f.direto && pessoas_(x.pessoas) === f.pessoas; };
     l = l.filter(function (x) { return !igual(x); });
     if (l.length >= PRECO_MAX_) throw apiError_('BAD_REQUEST', 'Já são ' + PRECO_MAX_ + ' avisos de preço. Apague um para criar outro.');
     var atual = preco_(params.atual);
-    l.push({ id: Utilities.getUuid().slice(0, 8), de: f.de, para: f.para, ida: f.ida, volta: f.volta, direto: f.direto, pessoas: f.pessoas, max: max,
+    l.push({ id: Utilities.getUuid().slice(0, 8), de: f.de, para: f.para, ida: f.ida, volta: f.volta, direto: f.direto, pessoas: f.pessoas, cidade: f.cidade, max: max,
       preco: atual, quando: atual ? agoraIso_() : '', avisado: atual && atual <= max ? atual : 0 });
     return l;
   });
@@ -298,14 +303,30 @@ function vigiaPrecos_(agora) {
   var hoje = Utilities.formatDate(new Date(agora), TZ, 'yyyy-MM-dd');
   var l = lerAlvos_();
   if (!l.length || !propsScript_().getProperty('SERPAPI_KEY')) return [];
-  if (l.some(function (x) { return x.ida <= hoje; })) l = mudarAlvos_(function (t) { return t.filter(function (x) { return x.ida > hoje; }); });
+  // Monitoramento sem data (ida vazia) não vence.
+  if (l.some(function (x) { return x.ida && x.ida <= hoje; })) l = mudarAlvos_(function (t) { return t.filter(function (x) { return !x.ida || x.ida > hoje; }); });
   var hora = Number(Utilities.formatDate(new Date(agora), TZ, 'HH:mm').slice(0, 2));
   if (hora < 8 || hora > 21) return []; // ninguém quer aviso de preço de madrugada
-  var x = l.filter(function (y) { return !y.quando || agora - Date.parse(y.quando) >= PRECO_DIAS_ * 864e5 - 1800e3; })[0];
+  var cota = usoPassagens_(), livres = cota.limite - cota.usadas, cada = diasFlex_(l);
+  var x = l.filter(function (y) {
+    if (y.flex && (!janelaFlex_(y, hoje) || livres - duracoesFlex_(y).length < FLEX_.folga)) return false;
+    return !y.quando || agora - Date.parse(y.quando) >= (y.flex ? cada : PRECO_DIAS_) * 864e5 - 1800e3;
+  })[0];
   if (!x) return [];
   var r, avisos = [], atualiza = function (campos) {
     mudarAlvos_(function (t) { t.forEach(function (y) { if (y.id === x.id) Object.keys(campos).forEach(function (k) { y[k] = campos[k]; }); }); return t; });
   };
+  if (x.flex) {
+    try { r = conferirFlex_(x, hoje); } catch (e) {
+      atualiza({ quando: new Date(agora - (cada - 1) * 864e5).toISOString() }); // tenta de novo amanhã
+      registrarSync_('precos', false, e.message);
+      return [];
+    }
+    r.campos.quando = new Date(agora).toISOString();
+    atualiza(r.campos);
+    registrarSync_('precos', true, 'monitorou ' + x.de + '-' + x.para + (r.avisos.length ? ', 1 aviso' : ''), true);
+    return r.avisos;
+  }
   try { r = buscarRota_(x); } catch (e) {
     atualiza({ quando: new Date(agora - (PRECO_DIAS_ - 1) * 864e5).toISOString() }); // tenta de novo amanhã
     registrarSync_('precos', false, e.message);
@@ -320,4 +341,106 @@ function vigiaPrecos_(agora) {
   atualiza({ quando: new Date(agora).toISOString(), preco: menor, avisado: avisado });
   registrarSync_('precos', true, 'conferiu 1 preço' + (avisos.length ? ', 1 aviso' : ''), true);
   return avisos;
+}
+
+// ---------- Monitorar um destino (datas flexíveis) ----------
+// Destino, quantos dias e, se quiser, a janela de saída. Uma busca do calendário de preços traz a
+// janela inteira para uma duração; então cada conferência gasta uma busca por duração (de 5 a 7 dias,
+// mais as 2 extras = 5). Achou preço bom, confirma com uma busca normal antes de avisar.
+// Mora na mesma lista dos avisos de preço (PRECO_ALVOS), com flex: 1. Sem valor máximo, "barato" é
+// 20% abaixo do que o app viu como menor preço nas últimas conferências.
+
+var FLEX_ = {
+  extra: 2,        // olha até 2 dias além do máximo: só aparece se for bem mais barato
+  janela: 180,     // sem datas: saídas dos próximos 6 meses (o calendário aceita até 200 dias)
+  inicio: 15,      // ... a partir de 15 dias à frente
+  horizonte: 330,  // as companhias vendem até uns 11 meses à frente
+  verba: 110,      // buscas por mês para os monitoramentos, somados
+  folga: 40,       // buscas que ficam guardadas para as consultas de vocês
+  minimo: 5,       // conferências antes de o app saber o que é barato
+};
+// O calendário recebe um aeroporto ou a cidade. Nova York vai pela cidade (JFK, Newark e LaGuardia).
+var CIDADE_FLEX_ = { JFK: '/m/02_286', EWR: '/m/02_286', LGA: '/m/02_286' };
+function destinoFlex_(cod) { return CIDADE_FLEX_[cod] || cod; }
+
+function salvarFlex_(params, email) {
+  var hoje = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
+  var x = { flex: 1, de: iata3_(params.de), para: iata3_(params.para), sai1: diaIso_(params.sai1), ida: diaIso_(params.sai2), volta: '',
+    dmin: Math.round(Number(params.dmin)), dmax: Math.round(Number(params.dmax)), direto: params.direto === true, pessoas: pessoas_(params.pessoas), max: Math.round(Number(params.max) || 0) };
+  if (!x.de || !x.para || destinoFlex_(x.de) === destinoFlex_(x.para)) throw apiError_('BAD_REQUEST', 'Escolha a origem e o destino.');
+  if (!x.sai1 !== !x.ida) throw apiError_('BAD_REQUEST', 'Preencha as duas datas de saída, ou nenhuma.');
+  if (x.ida && (x.ida < x.sai1 || x.ida <= hoje)) throw apiError_('BAD_REQUEST', 'Confira as datas de saída.');
+  if (x.ida && diasEntre_(x.sai1, x.ida) > FLEX_.janela) throw apiError_('BAD_REQUEST', 'A janela de saída vai até 6 meses.');
+  if (!(x.dmin >= 2 && x.dmax >= x.dmin && x.dmax <= 30 && x.dmax - x.dmin <= 4)) throw apiError_('BAD_REQUEST', 'Dias de viagem: de 2 a 30, com até 4 de diferença.');
+  if (x.max && !(x.max >= 50 && x.max <= 100000)) throw apiError_('BAD_REQUEST', 'Informe o valor máximo por pessoa, ou deixe vazio.');
+  var chave = function (y) { return [y.de, y.para, y.sai1, y.ida, y.dmin, y.dmax, y.direto, y.pessoas].join(); };
+  var l = mudarAlvos_(function (l) {
+    var igual = l.filter(function (y) { return y.flex && chave(y) === chave(x); })[0];
+    if (igual) { igual.max = x.max; igual.avisado = 0; return l; } // mesmo monitoramento: só troca o valor, sem perder o que já viu
+    if (l.length >= PRECO_MAX_) throw apiError_('BAD_REQUEST', 'Já são ' + PRECO_MAX_ + ' avisos de preço. Apague um para criar outro.');
+    x.id = Utilities.getUuid().slice(0, 8); x.preco = null; x.quando = ''; x.avisado = 0; x.hist = [];
+    l.push(x);
+    return l;
+  });
+  audit_(email, 'preco.monitorar', x.de + '-' + x.para + ' ' + x.dmin + ' a ' + x.dmax + ' dias' + (x.max ? ' até R$ ' + x.max : ''));
+  return { precos: l };
+}
+
+function duracoesFlex_(x) { var out = []; for (var d = x.dmin; d <= x.dmax + FLEX_.extra; d++) out.push(d); return out; }
+
+/** De quantos em quantos dias conferir, para todos caberem na verba do mês (no mínimo 2). */
+function diasFlex_(l) {
+  var custo = l.filter(function (x) { return x.flex; }).reduce(function (s, x) { return s + duracoesFlex_(x).length; }, 0);
+  return Math.max(2, Math.ceil(custo * 30 / FLEX_.verba));
+}
+
+/** Saídas que já dá para pesquisar: { de, ate }; null enquanto as companhias ainda não vendem. */
+function janelaFlex_(x, hoje) {
+  var de = x.sai1 || somarDias_(hoje, FLEX_.inicio), ate = x.ida || somarDias_(hoje, FLEX_.inicio + FLEX_.janela);
+  var lim = somarDias_(hoje, FLEX_.horizonte - x.dmin);
+  if (de <= hoje) de = somarDias_(hoje, 1);
+  if (ate > lim) ate = lim;
+  return de > ate ? null : { de: de, ate: ate };
+}
+
+/** Preços do calendário para uma duração: [{ ida, volta, preco, dias }], do mais barato para o mais caro (por pessoa). */
+function calendarioFlex_(x, j, dias) {
+  var q = { engine: 'google_flights_calendar', departure_id: destinoFlex_(x.de), arrival_id: destinoFlex_(x.para), type: '1', adults: '1',
+    date_range_start: j.de, date_range_end: j.ate, round_trip_days: String(dias) };
+  if (x.direto) q.stops = '1';
+  return (serpapi_(q).prices || []).map(function (p) {
+    return { ida: diaIso_(p.outbound_date), volta: diaIso_(p.return_date), preco: preco_(p.price), dias: dias };
+  }).filter(function (p) { return p.preco && p.ida >= j.de && p.ida <= j.ate && diasEntre_(p.ida, p.volta) === dias; })
+    .sort(function (a, b) { return a.preco - b.preco; });
+}
+
+function mediana_(l) { var s = l.slice().sort(function (a, b) { return a - b; }); return s.length ? s[Math.floor(s.length / 2)] : 0; }
+
+/** Confere um monitoramento. Devolve { campos (para guardar), avisos }. */
+function conferirFlex_(x, hoje) {
+  var j = janelaFlex_(x, hoje), melhor = null, mais = null;
+  duracoesFlex_(x).forEach(function (d) {
+    var p = calendarioFlex_(x, j, d)[0];
+    if (!p) return;
+    if (d <= x.dmax) { if (!melhor || p.preco < melhor.preco) melhor = p; } else if (!mais || p.preco < mais.preco) mais = p;
+  });
+  if (melhor && mais && mais.preco > melhor.preco * 0.9) mais = null; // dias a mais só se compensar mesmo (10%)
+  var hist = (x.hist || []).slice(-19), topo = melhor || mais;
+  var costuma = hist.length >= FLEX_.minimo ? mediana_(hist) : 0;
+  var limite = x.max || Math.round(costuma * 0.8);
+  var campos = { preco: topo ? topo.preco : null, melhor: melhor, mais: mais, hist: topo ? hist.concat(topo.preco) : hist, costuma: costuma };
+  var c = [melhor, mais].filter(function (p) { return p && p.preco <= limite; })[0], avisado = Number(x.avisado) || 0;
+  if (!c) { campos.avisado = 0; return { campos: campos, avisos: [] }; }
+  if (avisado && c.preco >= avisado * 0.97) return { campos: campos, avisos: [] };
+  // O calendário pode estar atrasado: confirma o preço de verdade, já com o número de pessoas.
+  var v = null, preco = c.preco;
+  try { v = buscarRota_({ de: x.de, para: x.para, cidade: true, ida: c.ida, volta: c.volta, direto: x.direto, pessoas: x.pessoas }).itens[0]; } catch (e) { console.warn('Monitorar: ' + e.message); }
+  if (v) { preco = v.preco; c.cia = v.cias.join(', '); }
+  if (preco > limite * 1.03) return { campos: campos, avisos: [] };
+  var trecho = function (p) { return p.dias + ' dias, de ' + dataBr_(p.ida) + ' a ' + dataBr_(p.volta); };
+  campos.avisado = preco;
+  return { campos: campos, avisos: [{ quando: agoraIso_(), id: '', voo: '', tipo: 'preco', fonte: 'google flights',
+    mensagem: x.de + ' → ' + (v ? v.para : x.para) + ', ' + trecho(c) + ': ' + reais_(preco) + ' por pessoa' + (v && x.pessoas > 1 ? ', com 2 lugares' : '') + (c.cia ? ', ' + c.cia : '')
+      + ' (' + (x.max ? 'seu limite: ' + reais_(x.max) : 'costuma custar ' + reais_(costuma)) + ').'
+      + (mais && c !== mais ? ' Ficando ' + trecho(mais) + ', sai por ' + reais_(mais.preco) + '.' : '') + ' Confira logo, o preço muda.' }] };
 }

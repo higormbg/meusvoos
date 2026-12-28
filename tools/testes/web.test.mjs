@@ -472,3 +472,21 @@ test('globo de perto: busca poucos pedaços, os certos; de longe não busca nada
   // As duas páginas com globo liberam a fonte das imagens.
   ['index.html', 'acompanhar.html'].forEach((h) => assert.match(readFileSync(new URL(h, raiz), 'utf8'), /img-src[^;]*https:\/\/tiles\.maps\.eox\.at/));
 });
+
+test('Monitorar: confere o formulário, mostra o melhor preço e quando a venda abre', async () => {
+  const { lerMonitor, monitoradoHtml, diasFlex } = await import(new URL('js/passagens.js', raiz));
+  const { usarAeroportos } = await import(new URL('js/dados.js', raiz)).then((m) => ({ usarAeroportos: m.usarAeroportos || null }));
+  if (usarAeroportos) usarAeroportos(JSON.parse(readFileSync(new URL('data/aeroportos.json', raiz), 'utf8')));
+  const h = monitoradoHtml({ id: '"><x', flex: 1, de: 'POA', para: 'JFK', sai1: '2030-12-20', ida: '2030-12-23', dmin: 5, dmax: 7, max: 3500, quando: '' }, '2030-01-10');
+  assert.match(h, /abrem a venda por volta de 29 jan 2030/); assert.ok(!h.includes('"><x'));
+  const m = monitoradoHtml({ id: 'a', flex: 1, de: 'POA', para: 'JFK', sai1: '', ida: '', dmin: 5, dmax: 7, max: 0, costuma: 4000, quando: '2030-01-10T00:00:00Z', melhor: { ida: '2030-03-02', volta: '2030-03-08', preco: 3890, dias: 6 }, mais: { ida: '2030-03-02', volta: '2030-03-10', preco: 3300, dias: 8 } }, '2030-01-10');
+  assert.match(m, /3\.890/); assert.match(m, /Com 8 dias/); assert.match(m, /3\.200/);
+  assert.equal(diasFlex([{ flex: 1, dmin: 5, dmax: 7 }]), 2); assert.equal(diasFlex([1, 2, 3].map(() => ({ flex: 1, dmin: 5, dmax: 7 }))), 5);
+  assert.match(lerMonitor({ de: '', para: 'JFK' }).erro, /origem/);
+});
+
+test('botão Atualizar da Sincronização mostra que está buscando e avisa se falhar', () => {
+  const js = readFileSync(new URL('js/app.js', raiz), 'utf8');
+  assert.match(js, /recarregar: async \(el\) => \{\s+el\.disabled = true; el\.classList\.add\('girando'\)/);
+  assert.match(readFileSync(new URL('css/app.css', raiz), 'utf8'), /\.girando \.ico \{ animation: gira/);
+});

@@ -1077,3 +1077,62 @@ test('teste de notificação vai só para quem pediu, e o registro diz isso; avi
   assert.equal(ctx.enviarPush_(ctx.lerAssinaturas_()), 2);
   assert.equal(JSON.parse(props.SYNC_push).m, 'entregue a 2 de 2 aparelhos');
 });
+
+test('monitorar destino: espera a venda abrir e só então gasta busca', () => {
+  const ini = Date.parse('2030-01-10T15:00:00Z'), vazio = { code: 200, body: { prices: [] } };
+  const { ctx, props } = ambiente([vazio, vazio, vazio, vazio, vazio]);
+  props.SERPAPI_KEY = 'x';
+  const f = { flex: 1, de: 'POA', para: 'JFK', sai1: '2030-12-20', sai2: '2030-12-23', dmin: 5, dmax: 7, max: 3500 };
+  assert.equal(ctx.handlePrecoSalvar_(f, 'a@b.com').precos.length, 1);
+  assert.equal(ctx.handlePrecoSalvar_({ ...f, max: 3600 }, 'a@b.com').precos.length, 1, 'o mesmo destino só troca o valor');
+  ctx.handlePrecoSalvar_({ ...f, max: 3500 }, 'a@b.com');
+  assert.equal(ctx.diasFlex_(ctx.lerAlvos_()), 2);
+  assert.equal(ctx.janelaFlex_(ctx.lerAlvos_()[0], '2030-01-10'), null, 'venda ainda não abriu');
+  assert.deepEqual({ ...ctx.janelaFlex_(ctx.lerAlvos_()[0], '2030-02-01') }, { de: '2030-12-20', ate: '2030-12-23' });
+  const uso = () => Number(props[ctx.chaveUsoPassagens_()] || 0);
+  assert.equal(ctx.vigiaPrecos_(ini).length, 0); assert.equal(uso(), 0, 'não gasta antes da hora');
+  const t = Date.parse('2030-02-10T15:00:00Z');
+  assert.equal(ctx.vigiaPrecos_(t).length, 0);
+  assert.equal(uso(), 5);
+});
+
+test('monitorar destino: avisa com o preço confirmado, a opção de mais dias e sem repetir', () => {
+  const D = 864e5, t = Date.parse('2030-02-10T15:00:00Z');
+  const cal = (...l) => ({ code: 200, body: { prices: l.map(([o, r, p]) => ({ outbound_date: o, return_date: r, price: p })) } });
+  const voo1 = (p) => ({ code: 200, body: { best_flights: [{ price: p, total_duration: 900, flights: [{ departure_airport: { id: 'POA', time: '2030-12-20 01:20' }, arrival_airport: { id: 'EWR', time: '2030-12-20 15:00' }, airline: 'Copa Airlines', flight_number: 'CM 1' }] }] } });
+  const { ctx, props } = ambiente([
+    cal(['2030-12-20', '2030-12-25', 3400], ['2030-12-01', '2030-12-06', 900]), cal(), cal(), cal(['2030-12-20', '2030-12-28', 3000]), cal(), voo1(3450),
+    cal(['2030-12-20', '2030-12-25', 3380]), cal(), cal(), cal(), cal(),
+    cal(['2030-12-20', '2030-12-25', 2900]), cal(), cal(), cal(), cal(), voo1(5200),
+    { code: 500, body: {} },
+  ]);
+  props.SERPAPI_KEY = 'x';
+  ctx.handlePrecoSalvar_({ flex: 1, de: 'POA', para: 'JFK', sai1: '2030-12-20', sai2: '2030-12-23', dmin: 5, dmax: 7, max: 3500 }, 'a@b.com');
+  const a = ctx.vigiaPrecos_(t);
+  assert.equal(a.length, 1); assert.equal(a[0].tipo, 'preco');
+  assert.match(a[0].mensagem, /^POA → EWR, 5 dias, de 20\/12 a 25\/12: R\$ 3\.450 por pessoa, Copa Airlines \(seu limite: R\$ 3\.500\)\. Ficando 8 dias, de 20\/12 a 28\/12, sai por R\$ 3\.000\./);
+  assert.equal(ctx.lerAlvos_()[0].melhor.preco, 3400, 'fora da janela de saída não conta');
+  assert.equal(ctx.vigiaPrecos_(t + D).length, 0, 'só de 2 em 2 dias');
+  assert.equal(ctx.vigiaPrecos_(t + 2 * D).length, 0, 'quase igual: não repete');
+  assert.equal(ctx.vigiaPrecos_(t + 4 * D).length, 0, 'calendário velho: a busca de verdade deu mais caro');
+  assert.equal(ctx.vigiaPrecos_(t + 6 * D).length, 0); assert.equal(JSON.parse(props.SYNC_precos).ok, false);
+  props[ctx.chaveUsoPassagens_()] = '210';
+  assert.equal(ctx.vigiaPrecos_(t + 9 * D).length, 0); assert.equal(props[ctx.chaveUsoPassagens_()], '210', 'guarda buscas para vocês');
+});
+
+test('monitorar destino sem valor: aprende o preço comum e avisa 20% abaixo; sem data não vence', () => {
+  const { ctx, props } = ambiente([]);
+  props.SERPAPI_KEY = 'x';
+  ctx.handlePrecoSalvar_({ flex: 1, de: 'POA', para: 'MIA', dmin: 7, dmax: 7 }, 'a@b.com');
+  let preco = 4000; const pedidos = [];
+  ctx.serpapi_ = (q) => { pedidos.push(q); if (q.engine !== 'google_flights_calendar') return {}; const o = q.date_range_start; return { prices: q.round_trip_days === '7' ? [{ outbound_date: o, return_date: ctx.somarDias_(o, 7), price: preco }] : [] }; };
+  const D = 864e5, t = Date.parse('2030-02-10T15:00:00Z');
+  for (let i = 0; i < 5; i++) { preco = 4000 + i * 10; assert.equal(ctx.vigiaPrecos_(t + i * 2 * D).length, 0, 'ainda aprendendo'); }
+  preco = 3500; assert.equal(ctx.vigiaPrecos_(t + 10 * D).length, 0, '12% abaixo não é muito barato');
+  preco = 2900; const a = ctx.vigiaPrecos_(t + 12 * D);
+  assert.equal(a.length, 1); assert.match(a[0].mensagem, /R\$ 2\.900 por pessoa \(costuma custar R\$ 4\.0\d0\)/);
+  assert.equal(pedidos[0].date_range_start, '2030-02-25'); assert.equal(pedidos[0].arrival_id, 'MIA');
+  assert.equal(ctx.lerAlvos_().length, 1);
+  assert.throws(() => ctx.handlePrecoSalvar_({ flex: 1, de: 'POA', para: 'MIA', dmin: 5, dmax: 12 }, 'a@b.com'), /4 de diferença/);
+  assert.throws(() => ctx.handlePrecoSalvar_({ flex: 1, de: 'POA', para: 'MIA', dmin: 5, dmax: 7, sai1: '2030-05-01' }, 'a@b.com'), /duas datas/);
+});

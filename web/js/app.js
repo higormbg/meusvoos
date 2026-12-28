@@ -1,14 +1,14 @@
 // Casco do app: login, roteador e eventos. As telas ficam em telas.js.
 
-import { CONFIG } from './config.js?v=1.16.0';
-import { api, urlAcomp, versaoPublicada } from './api.js?v=1.16.0';
-import { esc, icon, toast } from './ui.js?v=1.16.0';
-import { carregarAeroportos } from './dados.js?v=1.16.0';
-import { ligarLogos } from './logos.js?v=1.16.0';
-import { telaPassagens, trocarPromo, trocarOnde, excluirAlvo, quemVende, trocarPessoas, trocarFeriado, usarDatas } from './passagens.js?v=1.16.0';
+import { CONFIG } from './config.js?v=1.17.0';
+import { api, urlAcomp, versaoPublicada } from './api.js?v=1.17.0';
+import { esc, icon, toast } from './ui.js?v=1.17.0';
+import { carregarAeroportos } from './dados.js?v=1.17.0';
+import { ligarLogos } from './logos.js?v=1.17.0';
+import { telaPassagens, trocarVista, verMonitorado, trocarPromo, trocarOnde, excluirAlvo, quemVende, trocarPessoas, trocarFeriado, usarDatas } from './passagens.js?v=1.17.0';
 import {
   telaProximos, telaHistorico, telaPassaporte, telaVoo, telaForm, telaMais, conferidoTxt, telaLista, telaRetro, telaMapa, telaAeronaves, icsDaViagem, limparTela, dicaAero, buscarVooNoForm, ligarPush, desligarPush, preencherDoHistorico, dicaNoVoo, aoMudarVoo, ajustarHorarios,
-} from './telas.js?v=1.16.0';
+} from './telas.js?v=1.17.0';
 
 // Não abre dentro de moldura de outro site (proteção contra clickjacking; o GitHub Pages não
 // permite o cabeçalho frame-ancestors).
@@ -163,7 +163,10 @@ const ACOES = {
     try { await api.listar({ forcar: true }); toast('Dados atualizados.'); await render(); } catch (e) { toast(e.message || 'Não deu para atualizar agora.'); }
     el.disabled = false;
   },
-  recarregar: async () => { await api.listar({ forcar: true }).catch(() => {}); render(); },
+  recarregar: async (el) => {
+    el.disabled = true; el.classList.add('girando');
+    try { await api.listar({ forcar: true }); await render(); toast('Atualizado agora.'); } catch (e) { el.disabled = false; el.classList.remove('girando'); toast(e.message || 'Não deu para atualizar.'); }
+  },
   rolar: (el) => { const a = document.getElementById(el.dataset.alvo); if (a) a.scrollIntoView({ behavior: 'smooth', block: 'start' }); },
   voltar: (el, ev) => { if (history.length > 1) { ev.preventDefault(); history.back(); } },
   'quem-vende': (el) => quemVende($view, el),
@@ -171,6 +174,8 @@ const ACOES = {
   'promo-onde': (el) => trocarOnde($view, el),
   'promo-fer': (el) => trocarFeriado($view, el),
   'promo-datas': () => usarDatas($view),
+  'psg-vista': (el) => trocarVista($view, el),
+  'mon-ver': (el) => verMonitorado($view, el),
   'psg-pessoas': (el) => trocarPessoas($view, el),
   'promo-tipo': (el) => trocarPromo($view, el),
   tema: (el) => {
@@ -288,7 +293,7 @@ document.addEventListener('input', (ev) => {
     clearTimeout(buscaTimer);
     buscaTimer = setTimeout(render, 220);
   } else if (el.dataset.action === 'aero') {
-    dicaAero($view, el.name);
+    dicaAero($view, el.id.slice(2));
   } else if (el.dataset.action === 'voo-num') {
     dicaNoVoo($view);
     clearTimeout(buscaTimer);

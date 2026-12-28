@@ -29,7 +29,8 @@ export function vooDemo() {
 }
 
 export function precosDemo() {
-  return [{ id: 'p1', de: 'POA', para: 'GIG', ida: dataDaqui(60), volta: dataDaqui(64), direto: true, max: 500, preco: 640, quando: new Date(Date.now() - 2 * 864e5).toISOString(), avisado: 0 }];
+  return [{ id: 'p1', de: 'POA', para: 'GIG', ida: dataDaqui(60), volta: dataDaqui(64), direto: true, max: 500, preco: 640, quando: new Date(Date.now() - 2 * 864e5).toISOString(), avisado: 0 },
+    { id: 'p2', flex: 1, de: 'POA', para: 'JFK', sai1: '', ida: '', volta: '', dmin: 5, dmax: 7, direto: false, pessoas: 2, max: 0, costuma: 4100, preco: 3890, quando: new Date(Date.now() - 864e5).toISOString(), melhor: { ida: dataDaqui(75), volta: dataDaqui(81), preco: 3890, dias: 6 }, mais: { ida: dataDaqui(74), volta: dataDaqui(82), preco: 3390, dias: 8 }, avisado: 0 }];
 }
 
 export function avisosDemo() {

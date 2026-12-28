@@ -605,3 +605,13 @@ body.publica .trecho { cursor: default; }
   .view[data-rota=historico] .grupo-ano { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 32px; align-items: start; }
   .view[data-rota=historico] .grupo-ano > :not(.viagem-hist) { grid-column: 1 / -1; }
 }
+
+/* Atualizar: gira enquanto busca. */
+.girando { opacity: .75; }
+.girando .ico { animation: gira .8s linear infinite; }
+.link:active { opacity: .6; }
+/* Monitorar */
+.vista { margin-bottom: var(--s2); }
+#p-alvos { scroll-margin-top: 110px; }
+.mon { align-items: flex-start; }
+.mon .link-btn { justify-self: start; min-height: 36px; font-size: var(--t-footnote); }

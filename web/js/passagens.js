@@ -1,16 +1,16 @@
 // Passagens: busca por rota e data, aviso de preço e promoções saindo de Porto Alegre (preços do Google Flights).
 
-import { api } from './api.js?v=1.16.0';
-import { esc, icon, dataCurta, diaSemana, duracao, num, hojeIso } from './ui.js?v=1.16.0';
-import { aero } from './dados.js?v=1.16.0';
-import { feriadoes } from './feriados.js?v=1.16.0';
-import { logoCia } from './logos.js?v=1.16.0';
+import { api } from './api.js?v=1.17.0';
+import { esc, icon, dataCurta, diaSemana, duracao, num, hojeIso } from './ui.js?v=1.17.0';
+import { aero } from './dados.js?v=1.17.0';
+import { feriadoes } from './feriados.js?v=1.17.0';
+import { logoCia } from './logos.js?v=1.17.0';
 
 const PERIODOS = [['fds', '2 a 4 dias'], ['semana', '1 semana'], ['quinzena', '2 semanas'], ['feriado', 'Feriadão']];
 const PESSOAS_KEY = 'mv_passagens_pessoas';
 const lerPessoas = () => { try { return localStorage.getItem(PESSOAS_KEY) === '1' ? 1 : 2; } catch { return 2; } };
 // Fica na memória enquanto o app está aberto: trocar de tela não perde a busca nem gasta outra.
-const est = { pessoas: lerPessoas(), form: { de: 'POA', para: '', ida: '', volta: '', direto: false, pessoas: 1 }, busca: null, vend: {}, tipo: 'semana', onde: 'br', fer: 0, promos: {} };
+const est = { vista: 'buscar', pessoas: lerPessoas(), form: { de: 'POA', para: '', ida: '', volta: '', direto: false, pessoas: 1 }, busca: null, vend: {}, tipo: 'semana', onde: 'br', fer: 0, promos: {} };
 
 const reais = (n) => `R$\u00a0${num(n)}`; // espaço que não quebra a linha
 const total = (x) => (x.total > x.preco ? `<span class="fine muted">por pessoa</span><span class="para-2">as 2: ${reais(x.total)}</span>` : '');
@@ -103,15 +103,119 @@ function criarAlvoHtml(r) {
 
 export function alvosHtml(l) {
   if (!l || !l.length) return '';
-  const hoje = hojeIso();
-  return `<section class="bloco"><h2>Avisos de preço</h2><div class="ofertas">${l.filter((x) => x.ida >= hoje).map((x) => `<div class="oferta">
+  const hoje = hojeIso(), validos = l.filter((x) => !x.ida || x.ida >= hoje);
+  const flex = validos.filter((x) => x.flex), fixos = validos.filter((x) => !x.flex);
+  return `${flex.length ? `<section class="bloco"><h2>Monitorando</h2><div class="ofertas">${flex.map((x) => monitoradoHtml(x, hoje)).join('')}</div>
+    <p class="fine muted">Confere a cada ${diasFlex(l)} dias e avisa no celular e por e-mail.</p></section>` : ''}
+  ${fixos.length ? `<section class="bloco"><h2>Avisos de preço</h2><div class="ofertas">${fixos.map((x) => `<div class="oferta">
       <span class="oferta-txt"><b>${esc(x.de)} → ${esc(x.para)}</b><span class="fine muted">${esc(periodo(x.ida, x.volta))}${x.direto ? ' · direto' : ''}${x.pessoas > 1 ? ' · 2 pessoas' : ''}</span><span class="fine muted">${x.preco ? `${reais(x.preco)} em ${esc(new Date(x.quando).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }))}` : 'ainda sem preço'}</span></span>
       <span class="oferta-preco"><span class="fine muted">avisar em</span><b>${reais(x.max)}</b></span>
       <button class="btn-ico" type="button" data-action="preco-excluir" data-id="${esc(x.id)}" aria-label="Apagar aviso ${esc(x.de)} para ${esc(x.para)}">${icon('trash')}</button></div>`).join('')}</div>
-    <p class="fine muted">Confere uma vez por semana e avisa no celular e por e-mail.</p></section>`;
+    <p class="fine muted">Confere uma vez por semana e avisa no celular e por e-mail.</p></section>` : ''}`;
 }
 
-const mostrarAlvos = (raiz, l) => { raiz.querySelector('#p-alvos').innerHTML = alvosHtml(l); };
+// ---------- Monitorar um destino ----------
+
+const EXTRA = 2, HORIZONTE = 330; // iguais a FLEX_ em api/Passagens.gs
+/** De quantos em quantos dias o servidor confere (mesma conta de diasFlex_). */
+export const diasFlex = (l) => Math.max(2, Math.ceil(l.filter((x) => x.flex).reduce((s, x) => s + x.dmax - x.dmin + 1 + EXTRA, 0) * 30 / 110));
+const maisDias = (iso, n) => new Date(Date.parse(`${iso}T12:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
+const diasTxt = (a, b) => (a === b ? `${a} dias` : `${a} a ${b} dias`);
+
+/** Um destino monitorado: o menor preço visto, as datas dele e, se compensar, a opção com mais dias. */
+export function monitoradoHtml(x, hoje = hojeIso()) {
+  const d = aero(x.para), abre = x.sai1 ? maisDias(x.sai1, x.dmin - HORIZONTE) : '';
+  const ver = (p, rot) => `<button type="button" class="link-btn" data-action="mon-ver" data-id="${esc(x.id)}" data-ida="${esc(p.ida)}" data-volta="${esc(p.volta)}">${rot}</button>`;
+  const menor = x.melhor || x.mais;
+  const estado = abre > hoje ? `As companhias abrem a venda por volta de ${esc(dataCurta(abre))}. Começo a conferir nesse dia.`
+    : !x.quando ? 'A primeira conferência sai em até 1 hora (entre 8h e 21h).'
+      : !menor ? 'Nenhum preço nessas datas por enquanto.' : '';
+  return `<div class="oferta mon"><span class="oferta-txt"><b>${esc((aero(x.de) || {}).cidade || x.de)} → ${esc((d || {}).cidade || x.para)}</b>
+      <span class="fine muted">${esc(diasTxt(x.dmin, x.dmax))} · ${x.ida ? `saindo de ${esc(dataCurta(x.sai1, false))} a ${esc(dataCurta(x.ida))}` : 'qualquer data nos próximos 6 meses'}${x.direto ? ' · direto' : ''}${x.pessoas > 1 ? ' · 2 pessoas' : ''}</span>
+      ${estado ? `<span class="fine">${estado}</span>` : ''}
+      ${menor ? `<span class="fine">Mais barato: <b>${reais(menor.preco)}</b>, ${esc(periodo(menor.ida, menor.volta))} (${menor.dias} dias)</span>${ver(menor, 'Ver voos')}` : ''}
+      ${x.mais && x.melhor ? `<span class="fine">Com ${x.mais.dias} dias: <b>${reais(x.mais.preco)}</b>, ${esc(periodo(x.mais.ida, x.mais.volta))}</span>${ver(x.mais, `Ver com ${x.mais.dias} dias`)}` : ''}</span>
+    <span class="oferta-preco"><span class="fine muted">avisar em</span><b>${x.max ? reais(x.max) : x.costuma ? reais(Math.round(x.costuma * 0.8)) : 'muito barato'}</b></span>
+    <button class="btn-ico" type="button" data-action="preco-excluir" data-id="${esc(x.id)}" aria-label="Parar de monitorar ${esc((d || {}).cidade || x.para)}">${icon('trash')}</button></div>`;
+}
+
+function monitorarFormHtml(hoje) {
+  const campo = (k, rot, v, dica) => `<label class="f f-aero"><span>${rot}</span><input id="f-m${k}" name="${k}" value="${v}" placeholder="${dica}" autocapitalize="characters" autocomplete="off" maxlength="40" data-action="aero"><span class="f-dica" id="d-m${k}"></span><span class="sugestoes" id="s-m${k}"></span></label>`;
+  const n = (k, rot, v) => `<label class="f"><span>${rot}</span><input name="${k}" type="number" inputmode="numeric" min="2" max="30" value="${v}"></label>`;
+  return `<section class="bloco"><h2>Monitorar um destino</h2>
+    <p class="fine muted">Para quem não tem pressa: escolha o destino e eu aviso se aparecer algo muito barato.</p>
+    <form id="form-mon" class="form" novalidate>
+      <div class="f-linha">${campo('de', 'De', 'POA', 'POA')}${campo('para', 'Para', '', 'Cidade ou código')}</div>
+      <div class="f-linha">${n('dmin', 'De quantos dias', 5)}${n('dmax', 'Até quantos dias', 7)}</div>
+      <div class="f-linha">
+        <label class="f"><span>Sair a partir de</span><input name="sai1" type="date" min="${hoje}" class="sem-data"><span class="f-vazia">Qualquer dia</span></label>
+        <label class="f"><span>Sair até</span><input name="sai2" type="date" min="${hoje}" class="sem-data"><span class="f-vazia">Qualquer dia</span></label>
+      </div>
+      <label class="f"><span>Avisar quando chegar a (R$ por pessoa, opcional)</span><input name="max" type="number" inputmode="numeric" min="50" max="100000" step="1" placeholder="Vazio: aviso se ficar 20% abaixo do comum"></label>
+      <label class="so-direto"><input type="checkbox" name="direto"><span>Só voo direto</span></label>
+      <p class="fine muted">Também olho ${EXTRA} dias a mais e mostro se compensar.</p>
+      <p class="erro" id="mon-erro" role="alert" hidden></p>
+      <button class="btn btn-pri" type="submit">${icon('bell')} Monitorar</button>
+    </form></section>`;
+}
+
+/** Confere o formulário de Monitorar. Devolve { erro } ou os dados para salvar. */
+export function lerMonitor(c, hoje = hojeIso()) {
+  const o = aero(c.de), d = aero(c.para), dmin = Number(c.dmin), dmax = Number(c.dmax), max = Number(c.max) || 0;
+  if (!o) return { erro: 'Escolha a cidade de origem na lista ou use o código (ex.: POA).' };
+  if (!d) return { erro: 'Escolha a cidade de destino na lista ou use o código (ex.: JFK).' };
+  if (o.cidade === d.cidade) return { erro: 'Origem e destino iguais.' };
+  if (!(dmin >= 2 && dmax >= dmin && dmax <= 30)) return { erro: 'Confira os dias: de 2 a 30, e o segundo não pode ser menor que o primeiro.' };
+  if (dmax - dmin > 4) return { erro: 'Use até 4 dias de diferença (ex.: 5 a 9), para as buscas grátis darem conta.' };
+  if (!c.sai1 !== !c.sai2) return { erro: 'Preencha as duas datas de saída, ou deixe as duas vazias.' };
+  if (c.sai1 && (c.sai2 < c.sai1 || c.sai2 <= hoje)) return { erro: 'Confira as datas de saída.' };
+  if (c.sai1 && Date.parse(c.sai2) - Date.parse(c.sai1) > 180 * 864e5) return { erro: 'A janela de saída vai até 6 meses.' };
+  if (c.max && !(max >= 50)) return { erro: 'Informe um valor a partir de R$ 50, ou deixe vazio.' };
+  return { flex: 1, de: o.iata, para: d.iata, dmin, dmax, sai1: c.sai1 || '', sai2: c.sai2 || '', max, direto: Boolean(c.direto) };
+}
+
+async function criarMonitor(raiz, form) {
+  const erro = form.querySelector('#mon-erro'), botao = form.querySelector('[type=submit]');
+  const campos = Object.fromEntries(['de', 'para', 'dmin', 'dmax', 'sai1', 'sai2', 'max'].map((k) => [k, form.elements[k].value]));
+  const f = lerMonitor({ ...campos, direto: form.elements.direto.checked });
+  const falha = (m) => { erro.textContent = m; erro.hidden = false; };
+  erro.hidden = true;
+  if (f.erro) { falha(f.erro); return; }
+  botao.disabled = true;
+  try {
+    mostrarAlvos(raiz, await api.precos('salvar', { ...f, pessoas: est.pessoas }));
+    form.elements.para.value = ''; form.elements.max.value = ''; raiz.querySelector('#d-mpara').textContent = '';
+    raiz.querySelector('#p-alvos').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  } catch (e) { falha(e.message); }
+  botao.disabled = false;
+}
+
+export function trocarVista(raiz, el) { mostrarVista(raiz, el.dataset.vista); }
+
+function mostrarVista(raiz, vista) {
+  est.vista = vista;
+  raiz.querySelectorAll('[data-vista]').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.vista === vista)));
+  raiz.querySelector('#v-buscar').hidden = vista !== 'buscar';
+  raiz.querySelector('#v-monitorar').hidden = vista !== 'monitorar';
+  const promos = raiz.querySelector('#p-promos');
+  if (vista === 'buscar' && !promos.dataset.pedido) { promos.dataset.pedido = '1'; mostrarPromos(raiz); } // só gasta busca quando a aba abre
+}
+
+/** Do monitoramento para a busca, com as datas do preço encontrado. */
+export function verMonitorado(raiz, el) {
+  const x = (est.precos || []).find((a) => a.id === el.dataset.id), form = raiz.querySelector('#form-passagens'), erro = raiz.querySelector('#p-erro');
+  if (!x) return;
+  est.form = { de: x.de, para: x.para, ida: el.dataset.ida, volta: el.dataset.volta, direto: x.direto, pessoas: est.pessoas, cidade: true };
+  mostrarVista(raiz, 'buscar');
+  ['de', 'para', 'ida', 'volta'].forEach((k) => { form.elements[k].value = est.form[k]; });
+  form.direto.checked = x.direto;
+  form.ida.dispatchEvent(new Event('change'));
+  erro.hidden = true;
+  form.scrollIntoView({ block: 'start' });
+  pesquisar(raiz, (m) => { erro.textContent = m; erro.hidden = false; });
+}
+
+const mostrarAlvos = (raiz, l) => { est.precos = l; raiz.querySelector('#p-alvos').innerHTML = alvosHtml(l); };
 
 async function criarAlvo(raiz, form) {
   const erro = form.querySelector('#preco-erro'), botao = form.querySelector('[type=submit]'), max = Number(form.max.value);
@@ -121,7 +225,7 @@ async function criarAlvo(raiz, form) {
   try {
     const atual = est.busca.itens[0].preco;
     mostrarAlvos(raiz, await api.precos('salvar', { ...est.form, max, atual }));
-    form.outerHTML = `<p class="fine" role="status">Aviso criado.${atual <= max ? ` Hoje já está em ${reais(atual)}, abaixo do seu limite: o próximo aviso é se cair mais.` : ''}</p>`;
+    form.outerHTML = `<p class="fine" role="status">Aviso criado, está em Monitorar.${atual <= max ? ` Hoje já está em ${reais(atual)}, abaixo do seu limite: o próximo aviso é se cair mais.` : ''}</p>`;
   } catch (e) { erro.textContent = e.message; erro.hidden = false; botao.disabled = false; }
 }
 
@@ -134,10 +238,13 @@ const carregando = '<div class="carregando carregando-p" role="status"><span cla
 
 export async function telaPassagens() {
   const { precos } = await api.listar();
+  est.precos = precos;
   const f = est.form, hoje = hojeIso();
   const campo = (k, rot) => `<label class="f f-aero"><span>${rot}</span><input id="f-${k}" name="${k}" value="${esc(f[k])}" placeholder="${k === 'de' ? 'POA' : 'Cidade ou código'}" autocapitalize="characters" autocomplete="off" maxlength="40" data-action="aero"><span class="f-dica" id="d-${k}"></span><span class="sugestoes" id="s-${k}"></span></label>`;
   return {
-    html: `<div class="segmento segmento-2" role="radiogroup" aria-label="Quantas pessoas">${[1, 2].map((n) => `<button type="button" class="segmento-op" role="radio" aria-checked="${n === est.pessoas}" data-action="psg-pessoas" data-pessoas="${n}">${n} ${n > 1 ? 'pessoas' : 'pessoa'}</button>`).join('')}</div>
+    html: `<div class="segmento segmento-2 vista" role="radiogroup" aria-label="O que fazer">${[['buscar', 'Buscar'], ['monitorar', 'Monitorar']].map(([v, rot]) => `<button type="button" class="segmento-op" role="radio" aria-checked="${v === est.vista}" data-action="psg-vista" data-vista="${v}">${rot}</button>`).join('')}</div>
+    <div class="segmento segmento-2" role="radiogroup" aria-label="Quantas pessoas">${[1, 2].map((n) => `<button type="button" class="segmento-op" role="radio" aria-checked="${n === est.pessoas}" data-action="psg-pessoas" data-pessoas="${n}">${n} ${n > 1 ? 'pessoas' : 'pessoa'}</button>`).join('')}</div>
+    <div id="v-buscar">
     <section class="bloco"><h2>Buscar passagem</h2>
       <form id="form-passagens" class="form" novalidate>
         <div class="f-linha">${campo('de', 'De')}${campo('para', 'Para')}</div>
@@ -150,12 +257,12 @@ export async function telaPassagens() {
         <button class="btn btn-pri" type="submit">${icon('search')} Buscar</button>
       </form>
       <div id="p-res" aria-live="polite">${est.busca ? resultadoHtml(est.busca, f) + criarAlvoHtml(est.busca) : ''}</div></section>
-    <div id="p-alvos">${alvosHtml(precos)}</div>
     <section class="bloco"><h2>Promoções saindo de Porto Alegre</h2>
       <div class="segmento segmento-4" role="radiogroup" aria-label="Duração da viagem">${PERIODOS.map(([t, rot]) => `<button type="button" class="segmento-op" role="radio" aria-checked="${t === est.tipo}" data-action="promo-tipo" data-tipo="${t}">${rot}</button>`).join('')}</div>
       <div class="segmento segmento-2" role="radiogroup" aria-label="Destino">${[['br', 'Brasil'], ['ext', 'Exterior']].map(([o, rot]) => `<button type="button" class="segmento-op" role="radio" aria-checked="${o === est.onde}" data-action="promo-onde" data-onde="${o}">${rot}</button>`).join('')}</div>
       <div id="p-fer">${feriadoHtml()}</div>
-      <div id="p-promos" aria-live="polite">${carregando}</div></section>`,
+      <div id="p-promos" aria-live="polite">${carregando}</div></section></div>
+    <div id="v-monitorar" hidden><div id="p-alvos">${alvosHtml(precos)}</div>${monitorarFormHtml(hoje)}</div>`,
     depois(raiz) {
       const form = raiz.querySelector('#form-passagens');
       form.addEventListener('submit', (ev) => { ev.preventDefault(); buscar(raiz, form); });
@@ -164,7 +271,13 @@ export async function telaPassagens() {
       const marcar = () => [form.ida, form.volta].forEach((i) => i.classList.toggle('sem-data', !i.value));
       form.volta.addEventListener('change', marcar);
       marcar();
-      mostrarPromos(raiz);
+      const mon = raiz.querySelector('#form-mon');
+      mon.addEventListener('submit', (ev) => { ev.preventDefault(); criarMonitor(raiz, mon); });
+      const { sai1, sai2 } = mon.elements;
+      const marcarMon = () => [sai1, sai2].forEach((i) => i.classList.toggle('sem-data', !i.value));
+      sai1.addEventListener('change', () => { sai2.min = sai1.value || hoje; if (sai2.value && sai2.value < sai1.value) sai2.value = ''; marcarMon(); });
+      sai2.addEventListener('change', marcarMon);
+      mostrarVista(raiz, est.vista);
     },
   };
 }
@@ -254,8 +367,9 @@ export function trocarPessoas(raiz, el) {
     erro.hidden = true;
     pesquisar(raiz, (m) => { erro.textContent = m; erro.hidden = false; });
   }
-  raiz.querySelector('#p-promos').innerHTML = carregando;
-  mostrarPromos(raiz);
+  const promos = raiz.querySelector('#p-promos');
+  promos.innerHTML = carregando;
+  if (est.vista === 'buscar') mostrarPromos(raiz); else delete promos.dataset.pedido;
 }
 
 export function trocarOnde(raiz, el) {
