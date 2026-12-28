@@ -1161,12 +1161,28 @@ test('perto da decolagem e do pouso: rodada extra marcada para a hora certa, sem
   assert.deepEqual(gat.map((g) => g.f), ['monitorar', 'lerEmails'], 'os gatilhos fixos ficam');
 });
 
-test('API diz "em voo" sem a hora: não inventa a decolagem, e corrige quando ela chega', () => {
-  const { ctx, props } = ambiente([{ code: 200, body: avs({ status: 'active' }) }, { code: 200, body: avs({ status: 'active', decolou: '2030-03-10T13:17:00+00:00' }) }]);
-  soAvs(ctx, props);
-  const v = { ...voo(), chegada_utc: '2030-03-10T17:50:00.000Z', duracao: 110 };
-  let r = ctx.verificarVoo_(v, Date.parse('2030-03-10T16:07:00Z'));
-  assert.match(r.avisos[0].mensagem, /já está em voo, chegada prevista às 14:50\./); assert.equal(v.real_aprox, '1');
-  r = ctx.verificarVoo_(v, Date.parse('2030-03-10T16:40:00Z'));
+test('API diz "em voo" sem a hora: quem confirma é o sinal do avião; sem sinal, espera 40 min', () => {
+  const sem = (o) => { const b = avs(o); b.data[0].aircraft = null; return { code: 200, body: b }; }; // sem matrícula, como veio no voo real
+  const ativo = sem({ status: 'active' }), nada = { code: 200, body: { ac: [] } };
+  const aviao = (x) => ({ code: 200, body: { ac: [{ flight: 'TAM9001', r: 'PR-AAA', t: 'A321', lat: -28.79, lon: -50.49, alt_baro: 24750, gs: 407, track: 13, seen_pos: 0, ...x }] } });
+  const monta = (fila) => { const a = ambiente(fila); soAvs(a.ctx, a.props); a.ctx.coordDe_ = (c) => ({ POA: [-29.99, -51.17], GRU: [-23.43, -46.47] })[c];
+    return [a.ctx, { ...voo(), matricula: '', aeronave: '', chegada_utc: '2030-03-10T17:50:00.000Z', duracao: 110 }]; };
+  // No chão aos 7 min; no ar aos 27, a 148 km de Porto Alegre: volta uns 20 min.
+  let [ctx, v] = monta([ativo, aviao({ alt_baro: 'ground' }), nada, ativo, aviao()]);
+  assert.equal(ctx.verificarVoo_(v, Date.parse('2030-03-10T16:07:00Z')).avisos.length, 0); assert.ok(!v.real_partida);
+  let r = ctx.verificarVoo_(v, Date.parse('2030-03-10T16:27:00Z'));
+  assert.match(r.avisos[0].mensagem, /decolou por volta das 13:0[6-9], chegada prevista às 14:50\./);
+  assert.equal(v.matricula, 'PR-AAA'); assert.equal(v.aeronave, 'A321'); assert.equal(v.real_aprox, '1');
+  // Avião de outra rota com o mesmo código não conta.
+  [ctx, v] = monta([ativo, aviao({ lat: 10, lon: -60 })]);
+  assert.equal(ctx.verificarVoo_(v, Date.parse('2030-03-10T16:20:00Z')).avisos.length, 0);
+  // Sem antena nenhuma: aceita depois de 40 min; se a hora certa chegar, corrige sem avisar de novo.
+  [ctx, v] = monta([ativo, nada, nada, { code: 200, body: avs({ status: 'active', decolou: '2030-03-10T13:17:00+00:00' }) }]);
+  r = ctx.verificarVoo_(v, Date.parse('2030-03-10T16:45:00Z'));
+  assert.match(r.avisos[0].mensagem, /já está em voo, chegada prevista às 14:50\./);
+  r = ctx.verificarVoo_(v, Date.parse('2030-03-10T16:50:00Z'));
   assert.equal(r.avisos.length, 0); assert.equal(v.real_partida, '2030-03-10T16:17:00.000Z'); assert.equal(v.real_aprox, '');
+  // "Pousou" sem hora com o avião ainda no ar: espera.
+  [ctx, v] = monta([sem({ status: 'landed' }), aviao({ lat: -24, lon: -47 })]); v.real_partida = '2030-03-10T16:20:00.000Z';
+  assert.equal(ctx.verificarVoo_(v, Date.parse('2030-03-10T17:52:00Z')).avisos.length, 0); assert.ok(!v.real_chegada);
 });

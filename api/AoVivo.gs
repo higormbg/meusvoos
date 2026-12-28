@@ -57,7 +57,7 @@ function posicaoAdsb_(ac, agora) {
     var a = ac[i], idade = Number(a.seen_pos) || 0;
     if (typeof a.lat !== 'number' || typeof a.lon !== 'number' || a.alt_baro === 'ground' || idade > 300) continue;
     return { lat: a.lat, lon: a.lon, alt: Math.round((Number(a.alt_baro) || Number(a.alt_geom) || 0) * 0.3048), vel: Math.round((Number(a.gs) || 0) * 1.852),
-      dir: Math.round(Number(a.track) || 0), quando: new Date(agora - idade * 1000).toISOString(), fonte: 'adsb', reg: limpo_(a.r, 10), sinal: limpo_(a.flight, 10) };
+      dir: Math.round(Number(a.track) || 0), quando: new Date(agora - idade * 1000).toISOString(), fonte: 'adsb', reg: limpo_(a.r, 10), tipo: limpo_(a.t, 6), sinal: limpo_(a.flight, 10) };
   }
   return null;
 }
@@ -97,6 +97,22 @@ function posicaoAoVivo_(v, agora) {
   }
   cache.put(k, JSON.stringify(pos), pos ? 45 : espera);
   return pos;
+}
+
+/**
+ * Decolagem vista pelo sinal do avião: { quando (ISO, estimada), matricula, modelo } ou null. Se ele já
+ * está no ar e na rota, volta no tempo pela distância até a origem (uns 450 km/h na subida, 820 depois;
+ * conferido num voo POA → GRU: 144 km às 13:46 e 90 km às 13:41 dão as duas cerca de 13:28).
+ */
+function decolagemPeloSinal_(v, agora) {
+  var p = posicaoAoVivo_(v, agora);
+  if (!p) return null;
+  var o = coordDe_(v.origem), d = coordDe_(v.destino);
+  if (!o || !d) return null;
+  var feito = distKm_(o, [p.lat, p.lon]);
+  if (feito + distKm_([p.lat, p.lon], d) > distKm_(o, d) * 1.35 + 250) return null; // fora da rota: outro voo com o mesmo código
+  var min = feito <= 150 ? feito / 450 * 60 : 20 + (feito - 150) / 820 * 60;
+  return { quando: new Date(Math.max(Date.parse(p.quando) - min * 60000, partidaMs_(v) - 15 * 60000)).toISOString(), matricula: p.reg, modelo: p.tipo };
 }
 
 /** Ação do app: { id } → { pos }. */

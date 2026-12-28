@@ -50,6 +50,22 @@ function expandirAeroportos_(txt) {
   return out;
 }
 
+/** [lat, lon] de um aeroporto, ou null. Fica fora da base compacta (não caberia no cache): busca só quando precisa. */
+function coordDe_(cod) {
+  try {
+    var cache = CacheService.getScriptCache(), k = 'coord:' + str_(cod), g = cache.get(k);
+    if (g) return JSON.parse(g);
+    var a = JSON.parse(UrlFetchApp.fetch(APP_URL + 'data/aeroportos.json', { muteHttpExceptions: true }).getContentText())[str_(cod)];
+    if (!a) return null;
+    cache.put(k, JSON.stringify([a[3], a[4]]), 21600);
+    return [a[3], a[4]];
+  } catch (e) { return null; }
+}
+function distKm_(a, b) {
+  var R = Math.PI / 180, s = Math.pow(Math.sin((b[0] - a[0]) * R / 2), 2) + Math.cos(a[0] * R) * Math.cos(b[0] * R) * Math.pow(Math.sin((b[1] - a[1]) * R / 2), 2);
+  return 12742 * Math.asin(Math.sqrt(s));
+}
+
 function paisDe_(cod) { var a = aeroportos_()[str_(cod)]; return a ? a[0] : ''; }
 function fusoDe_(cod) { var a = aeroportos_()[str_(cod)]; return a ? a[1] : ''; }
 function aeroportoExiste_(cod) { return !!aeroportos_()[str_(cod)]; }

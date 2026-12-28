@@ -492,17 +492,24 @@ function aoVivo_(v, f, h, tinhaEsteira) {
   var hora = function (iso, cod) { return Utilities.formatDate(new Date(iso), fusoDe_(cod) || TZ, 'HH:mm'); };
   // Decolou.
   if (f.decolou && v.real_aprox && f.real_partida) { v.real_partida = f.real_partida; v.real_aprox = ''; } // a hora certa chegou depois
-  if (f.decolou && !v.real_partida && h < 1) {
-    // "Em voo" sem a hora: vale a partida prevista, marcada como aproximada (não a hora da consulta).
+  // Sem a hora, o "em voo" da API é só um palpite pelo horário (28/12/2026: disse às 13:12 e o avião saiu do chão por volta de 13:28).
+  // Quem confirma é o sinal do avião, que também dá a matrícula. Sem sinal (região sem antena), espera 40 min e aceita a API.
+  var agora = progPartida - h * 3600e3, saida = previstoMs_(progPartida, v.partida, v.api_partida);
+  var sinal = !v.real_partida && !f.real_partida && !f.chegou ? decolagemPeloSinal_(v, agora) : null;
+  if (sinal && sinal.matricula) v.matricula = sinal.matricula;
+  if (sinal && sinal.modelo && !v.aeronave) v.aeronave = sinal.modelo;
+  if ((sinal || (f.decolou && (f.real_partida || f.chegou || agora - saida > 40 * 60000))) && !v.real_partida && h < 1) {
     v.real_aprox = f.real_partida || f.chegou ? '' : '1';
-    v.real_partida = f.real_partida || (f.chegou ? '' : new Date(Math.min(Date.now(), previstoMs_(progPartida, v.partida, v.api_partida))).toISOString());
+    v.real_partida = f.real_partida || (f.chegou ? '' : sinal ? sinal.quando : new Date(saida).toISOString());
     if (v.real_partida && !f.chegou) {
       var prevC = f.prev_chegada_utc ? ', chegada prevista às ' + hora(f.prev_chegada_utc, v.destino) : '';
-      avisos.push(aviso_(v, 'decolou', v.real_aprox ? 'já está em voo' + prevC + '.' : 'decolou às ' + hora(v.real_partida, v.origem) + ' (' + dif(v.real_partida, progPartida) + ')' + prevC + '.'));
+      avisos.push(aviso_(v, 'decolou', sinal ? 'decolou por volta das ' + hora(v.real_partida, v.origem) + prevC + '.' : v.real_aprox ? 'já está em voo' + prevC + '.' : 'decolou às ' + hora(v.real_partida, v.origem) + ' (' + dif(v.real_partida, progPartida) + ')' + prevC + '.'));
     }
   }
   // Posição (só no ar).
   v.api_posicao = f.posicao && !f.chegou ? JSON.stringify(f.posicao) : (f.chegou ? '' : str_(v.api_posicao));
+  // "Pousou" sem a hora e o avião ainda transmitindo do ar: também é palpite, confere na próxima.
+  if (f.chegou && !f.real_chegada && !v.real_chegada && posicaoAoVivo_(v, agora)) f.chegou = false;
   // Pousou.
   if (f.chegou && !v.real_chegada) {
     v.real_chegada = f.real_chegada || f.prev_chegada_utc || agoraIso_();
@@ -591,7 +598,8 @@ function monitorar() {
       if (agora > chegadaPrevistaMs_(v) + 3 * 3600e3) { v.status = 'realizado'; gravarVoo_(v); return; }
       // Foto pelo AeroDataBox: com ele ativo, voo marcado para muito depois (regra do Aviationstack) é visto já.
       if (fornecedor_() === 'aerodatabox' && v.api_proxima && Date.parse(v.api_proxima) - agora > 8 * 864e5 && !v.api_checado) v.api_proxima = '';
-      if (v.api_proxima && agora < Date.parse(v.api_proxima)) return;
+      // Folga de 3 min: o gatilho de hora em hora oscila uns segundos e, por 1 segundo, pulava a rodada inteira.
+      if (v.api_proxima && agora < Date.parse(v.api_proxima) - 3 * 60000) return;
       var h = (partidaMs_(v) - agora) / 3600e3;
       if (!podeConsultar_(h)) return;
       if (soPertoDoDia_() && h > 30) { v.api_proxima = new Date(agora + intervaloMs_(h)).toISOString(); gravarVoo_(v); return; }
