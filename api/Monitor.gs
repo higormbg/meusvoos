@@ -625,6 +625,7 @@ function monitorar() {
       gravarVoo_(v);
     });
     avisos = avisos.concat(conexoesEmRisco_(lista, agora));
+    try { renovarAcomp_(lista, agora); } catch (e) { console.warn('Link da família: ' + e.message); }
     try { malaNoPouso_(avisos, lista); } catch (e) { console.warn('Mala: ' + e.message); }
   } catch (e) {
     console.warn('Monitor parou: ' + e.message);

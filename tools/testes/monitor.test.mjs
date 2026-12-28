@@ -602,7 +602,7 @@ test('acompanhar: link da viagem mostra só o necessário; expira, desativa e n�
   ctx.handleAcompDesligar_({ token: r.token }, 'a@b.com');
   assert.equal(JSON.parse(ctx.doGet({ parameter: { acomp: r.token } }).texto).ok, false);
   assert.equal(ctx.listaAcomp_().length, 0);
-  assert.throws(() => ctx.handleAcompLink_({ ids: ['nao-existe'] }, 'a@b.com'), /não encontrada/);
+  assert.throws(() => ctx.handleAcompLink_({ ids: ['nao-existe'] }, 'a@b.com'), /apagado ou trocado/);
 });
 
 test('backup: copia Voos e Avisos uma vez por mês e guarda só as últimas 12 cópias', () => {
@@ -1207,4 +1207,22 @@ test('mala na conexão: o aviso de pouso e o lembrete de saída já dizem onde p
   assert.equal(ctx.malasDaViagem_(l[0], [l[1]]), ' Mala: pegar e despachar de novo em GRU.');
   assert.equal(ctx.malasDaViagem_(v('c', 'POA', 'GRU', '2030-06-12T16:45:00Z', '2030-06-12T18:35:00Z'), [v('d', 'GRU', 'FCO', '2030-06-12T20:50:00Z', '2030-06-13T08:15:00Z')]), ' Mala: confira se a etiqueta vai até FCO.');
   assert.equal(ctx.malasDaViagem_(l[1], []), '');
+});
+
+test('link da família: atraso não derruba, voo trocado entra no mesmo link, e a página diz por que acabou', () => {
+  const { ctx } = ambiente([]);
+  const v = { id: 'a1', voo: 'LA 9001', data: '2030-06-12', origem: 'POA', destino: 'GRU', partida: '10:00', chegada: '11:40', partida_utc: '2030-06-12T13:00:00.000Z', chegada_utc: '2030-06-12T14:40:00.000Z', status: 'programado' };
+  ctx.gravarVoo_({ ...v });
+  const tok = ctx.handleAcompLink_({ ids: ['a1'], titulo: 'SP' }, 'a@b.com').token;
+  const abre = (quando, t = tok) => JSON.parse(ctx.acompanharGet_(t, Date.parse(quando)).texto);
+  assert.equal(abre('2030-01-02T00:00:00Z').ok, true, 'funciona meses antes'); assert.equal(abre('2030-06-14T10:00:00Z').ok, true);
+  // Remarcado para 5 dias depois: o monitor empurra o prazo.
+  ctx.renovarAcomp_([{ ...v, partida_utc: '2030-06-17T13:00:00.000Z', chegada_utc: '2030-06-17T14:40:00.000Z' }], Date.parse('2030-06-13T00:00:00Z'));
+  assert.equal(abre('2030-06-18T10:00:00Z').ok, true); const fim = abre('2030-06-20T00:00:00Z');
+  assert.equal(fim.titulo, 'Viagem encerrada'); assert.match(fim.message, /venceu em 19\/06/);
+  // Voo novo na mesma viagem: mesmo endereço.
+  ctx.gravarVoo_({ ...v, id: 'a2', voo: 'LA 9002' });
+  assert.equal(ctx.handleAcompLink_({ ids: ['a1', 'a2'], titulo: 'SP' }, 'a@b.com').token, tok); assert.equal(abre('2030-06-12T00:00:00Z').result.trechos.length, 2);
+  ctx.handleAcompDesligar_({ token: tok }, 'a@b.com'); assert.equal(abre('2026-12-29T00:00:00Z').titulo, 'Link desativado');
+  assert.match(abre('2030-06-12T00:00:00Z', 'f'.repeat(32)).message, /não existe/);
 });

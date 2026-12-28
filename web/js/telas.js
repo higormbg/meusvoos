@@ -2,22 +2,22 @@
 // Cada tela devolve { html, depois(raiz) }: o HTML é montado de uma vez e "depois" liga o que
 // precisa de JavaScript (globo, larguras das barras, campos com sugestão).
 
-import { direitos } from './direitos.js?v=1.20.0';
-import { CONFIG } from './config.js?v=1.20.0';
-import { api, conferidoEm, versaoPublicada } from './api.js?v=1.20.0';
-import { esc, icon, dataCurta, mesesAte, diaSemana, duracao, num, toast } from './ui.js?v=1.20.0';
+import { direitos } from './direitos.js?v=1.20.1';
+import { CONFIG } from './config.js?v=1.20.1';
+import { api, conferidoEm, versaoPublicada } from './api.js?v=1.20.1';
+import { esc, icon, dataCurta, mesesAte, diaSemana, duracao, num, toast } from './ui.js?v=1.20.1';
 import { talvezNoAr,
   aero, buscarAeroportos, enriquecer, ordenarPorData, viagens, diasAte, estatisticas, paraGlobo, partesVoo,
   nomeAeronave, nomePais, STATUS, utcDe, dicaVoo, conexao, cidadeCasa, agruparViagens, marcarConexoes, ordenarTrechos,
   fusoTxt, difFuso, continente, offsetMin, pessoasDe, quemTxt, viajantes, CIAS,
-} from './dados.js?v=1.20.0';
-import { criarGlobo, juntarCeu } from './globo.js?v=1.20.0';
-import { logoCia } from './logos.js?v=1.20.0';
-import { abrirMapa, MODOS_MAPA } from './mapa.js?v=1.20.0';
-import { pill, badge, horaEm, difTxt, cartaoTrecho, relogioAoVivo, aviaoDe } from './cartao.js?v=1.20.0';
-import { estadias, ligarClima } from './clima.js?v=1.20.0';
-import { moedaViagem, ligarCambio } from './cambio.js?v=1.20.0';
-import { silhueta, statsAeronaves, paisMatricula } from './aeronaves.js?v=1.20.0';
+} from './dados.js?v=1.20.1';
+import { criarGlobo, juntarCeu } from './globo.js?v=1.20.1';
+import { logoCia } from './logos.js?v=1.20.1';
+import { abrirMapa, MODOS_MAPA } from './mapa.js?v=1.20.1';
+import { pill, badge, horaEm, difTxt, cartaoTrecho, relogioAoVivo, aviaoDe } from './cartao.js?v=1.20.1';
+import { estadias, ligarClima } from './clima.js?v=1.20.1';
+import { moedaViagem, ligarCambio } from './cambio.js?v=1.20.1';
+import { silhueta, statsAeronaves, paisMatricula } from './aeronaves.js?v=1.20.1';
 
 /** As estatísticas agrupam pela companhia (nome); o logo precisa do código IATA. */
 const logoNome = (nome, tam = 'peq') => logoCia(Object.keys(CIAS).find((c) => CIAS[c] === nome) || nome, tam);
@@ -300,6 +300,7 @@ export async function telaProximos() {
   const estProx = estadias(prox), moedaProx = moedaViagem(prox);
   return {
     depois(raiz) {
+      acertarLink(d, futuras);
       if (gHome) {
         ligarGlobo(raiz, gHome, { titulo: prox.titulo, foco: focoHome });
         const meu = globoAtivo;
@@ -507,6 +508,20 @@ function posicaoHtml(v) {
       <p class="fine muted">${viva ? 'Sinal do próprio avião, captado por antenas de voluntários (<a class="fonte" href="https://adsb.fi/" target="_blank" rel="noopener">adsb.fi</a>). Atualiza a cada minuto.' : 'Sem sinal do avião agora (normal sobre o oceano), ele anda pela rota no ritmo do pouso previsto. Quando o sinal volta, o cálculo recomeça dali.'}</p>`;
 }
 
+/** Voo entrou ou saiu da viagem (reacomodação): o link que a família já tem passa a mostrar os voos certos. Uma tentativa por mudança. */
+const linksAcertados = new Set();
+function acertarLink(d, viagens) {
+  if (api.mode !== 'live') return;
+  for (const l of d.acomp || []) {
+    const vg = viagens.find((x) => x.trechos.some((t) => l.ids.includes(t.id)));
+    if (!vg) continue;
+    const ids = vg.trechos.filter((t) => t.conta).map((t) => t.id), chave = `${l.token}:${ids.join()}`;
+    if (!ids.length || (ids.length === l.ids.length && ids.every((x) => l.ids.includes(x))) || linksAcertados.has(chave)) continue;
+    linksAcertados.add(chave);
+    api.acompLink(ids, vg.titulo).catch(() => { /* tenta de novo na próxima abertura */ });
+  }
+}
+
 /** Link para a família acompanhar: na viagem e no voo, enquanto a viagem não terminou. */
 function familiaHtml(d, voos, titulo) {
   if (api.mode !== 'live' || !voos.some((v) => v.conta && (!v.passou || (v.arrUtc && Date.now() - v.arrUtc < 2 * 864e5)))) return '';
@@ -516,7 +531,7 @@ function familiaHtml(d, voos, titulo) {
   return ativo
     ? `<section class="acomp is-on">${icon('users')}<div><b>A família pode acompanhar</b><span class="muted">Link ativo até ${esc(ate)}: mostra voos, horários, portão e o avião no mapa, sem nomes nem localizador.</span>
         <div class="acoes"><button class="btn btn-peq" data-action="acomp-copiar" data-token="${esc(ativo.token)}">${icon('share')} Enviar link</button><button class="btn btn-peq" data-action="acomp-desligar" data-token="${esc(ativo.token)}">Desativar</button></div></div></section>`
-    : `<section class="acomp">${icon('users')}<div><b>Família acompanhando</b><span class="muted">Um link para alguém ver os voos desta viagem ao vivo, sem login: horários, atrasos, portão, pouso e o avião no mapa. Sem nomes nem localizador; vence 2 dias depois da volta.</span>
+    : `<section class="acomp">${icon('users')}<div><b>Família acompanhando</b><span class="muted">Um link para alguém ver os voos desta viagem ao vivo, sem login: horários, atrasos, portão, pouso e o avião no mapa. Sem nomes nem localizador. Atraso ou mudança de data não derruba o link; ele vence sozinho 2 dias depois do último pouso.</span>
         <div class="acoes"><button class="btn btn-peq btn-pri" data-action="acomp-criar" data-ids="${esc(ids.join(','))}" data-titulo="${esc(titulo)}">${icon('share')} Criar link</button></div></div></section>`;
 }
 

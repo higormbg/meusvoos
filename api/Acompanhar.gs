@@ -5,7 +5,9 @@
  * GET ?acomp=<token> e recebe só o necessário para acompanhar: número do voo, aeroportos, horários,
  * situação, terminal, portão, esteira, horários reais e a posição do avião no ar.
  * Nunca vão: quem viaja, localizador, assento, classe, notas, e-mails.
- * O link vence 2 dias depois do último pouso da viagem e pode ser desativado no app a qualquer hora.
+ * Pode ser criado com qualquer antecedência. Vence 2 dias depois do último pouso, e o monitor empurra
+ * esse prazo se a viagem atrasar ou mudar de data: atraso nunca derruba o link. Dá para desativar no app.
+ * Link vencido ou desativado fica lembrado por 30 dias só para a página explicar o motivo.
  * Token: 32 caracteres hexadecimais aleatórios (128 bits), comparado em tempo constante.
  */
 
@@ -18,9 +20,10 @@ var ACOMP_CAMPOS_ = ['id', 'data', 'voo', 'origem', 'destino', 'partida', 'chega
 function lerAcomp_(p, agora) {
   var m = {};
   try { m = JSON.parse(p.getProperty('ACOMP') || '{}') || {}; } catch (e) { m = {}; }
-  Object.keys(m).forEach(function (k) { if (!m[k] || m[k].ate < agora) delete m[k]; });
+  Object.keys(m).forEach(function (k) { if (!m[k] || m[k].ate < agora - 30 * 86400e3) delete m[k]; });
   return m;
 }
+function ativosAcomp_(m, agora) { return Object.keys(m).filter(function (k) { return !m[k].off && m[k].ate >= agora; }); }
 
 function novoTokenAcomp_() {
   var bytes = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, 'acomp' + Utilities.getUuid() + Date.now() + Math.random());
@@ -30,7 +33,7 @@ function novoTokenAcomp_() {
 /** Até quando o link vale: 2 dias depois da última chegada dos trechos. */
 function validadeAcomp_(trechos) {
   var fim = 0;
-  trechos.forEach(function (v) { fim = Math.max(fim, chegadaMs_(v) || partidaMs_(v) || 0); });
+  trechos.forEach(function (v) { fim = Math.max(fim, chegadaPrevistaMs_(v) || partidaMs_(v) || 0); });
   return fim + ACOMP_FOLGA_MS_;
 }
 
@@ -39,21 +42,22 @@ function handleAcompLink_(params, email) {
   var ids = (params && Array.isArray(params.ids) ? params.ids : []).map(function (x) { return limpo_(x, 40); }).filter(Boolean).slice(0, 20);
   if (!ids.length) throw apiError_('BAD_REQUEST', 'Escolha a viagem.');
   var voos = lerVoos_().filter(function (v) { return ids.indexOf(v.id) >= 0; });
-  if (!voos.length) throw apiError_('NOT_FOUND', 'Viagem não encontrada.');
+  if (!voos.length) throw apiError_('NOT_FOUND', 'Este voo foi apagado ou trocado. A lista já foi atualizada.');
   var agora = Date.now();
   var ate = validadeAcomp_(voos);
   if (ate < agora) throw apiError_('BAD_REQUEST', 'Essa viagem já terminou.');
   var p = propsScript_();
   var m = lerAcomp_(p, agora);
-  var chave = ids.slice().sort().join(',');
-  var tok = Object.keys(m).filter(function (k) { return m[k].ids.slice().sort().join(',') === chave; })[0];
+  // Mesma viagem (um voo em comum), mesmo link: voo novo da reacomodação entra no link que a família já tem.
+  var ativos = ativosAcomp_(m, agora);
+  var tok = ativos.filter(function (k) { return m[k].ids.some(function (x) { return ids.indexOf(x) >= 0; }); })[0];
   if (!tok) {
-    if (Object.keys(m).length >= ACOMP_MAX_) throw apiError_('BAD_REQUEST', 'Já há ' + ACOMP_MAX_ + ' links ativos. Desative algum em Mais.');
+    if (ativos.length >= ACOMP_MAX_) throw apiError_('BAD_REQUEST', 'Já há ' + ACOMP_MAX_ + ' links ativos. Desative algum em Mais.');
     tok = novoTokenAcomp_();
     m[tok] = { ids: ids, ate: ate, titulo: limpo_(params.titulo, 60), criado: agora };
     audit_(email, 'acomp.criar', 'Link de acompanhamento: ' + limpo_(params.titulo, 60));
   } else {
-    m[tok].ate = ate; // a viagem pode ter mudado de data
+    m[tok].ids = ids; m[tok].ate = ate; // a viagem pode ter mudado de data ou de voos
   }
   p.setProperty('ACOMP', JSON.stringify(m));
   return { token: tok, ate: new Date(ate).toISOString() };
@@ -64,7 +68,7 @@ function handleAcompDesligar_(params, email) {
   var p = propsScript_();
   var m = lerAcomp_(p, Date.now());
   var tok = str_(params && params.token);
-  Object.keys(m).forEach(function (k) { if (mesmoToken_(k, tok)) delete m[k]; });
+  Object.keys(m).forEach(function (k) { if (mesmoToken_(k, tok)) m[k] = { ids: [], ate: Date.now(), off: 1 }; });
   p.setProperty('ACOMP', JSON.stringify(m));
   audit_(email, 'acomp.desligar', 'Link de acompanhamento desativado');
   return { ok: true };
@@ -72,8 +76,18 @@ function handleAcompDesligar_(params, email) {
 
 /** Para o app (só quem entrou): links ativos. */
 function listaAcomp_() {
-  var m = lerAcomp_(propsScript_(), Date.now());
-  return Object.keys(m).map(function (k) { return { token: k, ids: m[k].ids, titulo: m[k].titulo, ate: new Date(m[k].ate).toISOString() }; });
+  var agora = Date.now(), m = lerAcomp_(propsScript_(), agora);
+  return ativosAcomp_(m, agora).map(function (k) { return { token: k, ids: m[k].ids, titulo: m[k].titulo, ate: new Date(m[k].ate).toISOString() }; });
+}
+
+/** Pelo monitor: viagem que atrasou ou mudou de data empurra a validade do link (só aumenta). */
+function renovarAcomp_(lista, agora) {
+  var p = propsScript_(), m = lerAcomp_(p, agora), mudou = false;
+  ativosAcomp_(m, agora).forEach(function (k) {
+    var ate = validadeAcomp_(lista.filter(function (v) { return m[k].ids.indexOf(v.id) >= 0 && v.status !== 'cancelado'; }));
+    if (ate > m[k].ate) { m[k].ate = ate; mudou = true; }
+  });
+  if (mudou) p.setProperty('ACOMP', JSON.stringify(m));
 }
 
 /** Trecho só com o que a página pública precisa (posição do avião só se for recente). */
@@ -100,10 +114,13 @@ function acompanharGet_(token, agora) {
   var achado = null;
   Object.keys(m).forEach(function (k) { if (mesmoToken_(k, token)) achado = m[k]; });
   if (!achado) suspeita_('link', 'familia');
-  if (!achado) return json_({ ok: false, error: 'NOT_FOUND', message: 'Este link expirou ou foi desativado.' });
+  if (!achado) return json_({ ok: false, error: 'NOT_FOUND', message: 'Este link não existe. Peça de novo para quem está viajando.' });
+  if (achado.off) return json_({ ok: false, error: 'NOT_FOUND', titulo: 'Link desativado', message: 'Quem está viajando desativou este link pelo app.' });
+  if (achado.ate < agora) return json_({ ok: false, error: 'NOT_FOUND', titulo: 'Viagem encerrada', message: 'Os voos já aconteceram, e este link venceu em ' + dataBr_(iso_(new Date(achado.ate))) + ', como previsto.' });
   var trechos = lerVoos_().filter(function (v) { return achado.ids.indexOf(v.id) >= 0; })
     .sort(function (a, b) { return (partidaMs_(a) || 0) - (partidaMs_(b) || 0); })
     .map(function (v) { return trechoPublico_(v, agora); });
+  if (!trechos.length) return json_({ ok: false, error: 'NOT_FOUND', titulo: 'Voos retirados', message: 'Os voos desta viagem foram apagados do app. Fale com quem está viajando.' });
   registrarSync_('acompanhar', true, 'link de acompanhamento aberto', false);
   return json_({ ok: true, result: { titulo: achado.titulo, ate: new Date(achado.ate).toISOString(), agora: new Date(agora).toISOString(), trechos: trechos } });
 }
