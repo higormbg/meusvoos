@@ -456,3 +456,19 @@ test('formulário: o quadradinho de "Quem voa" não herda o tamanho dos campos d
   const css = readFileSync(new URL('../../web/css/app.css', import.meta.url), 'utf8');
   assert.match(css, /\.f \.quem-op input \{[^}]*width: 20px; height: 20px; min-height: 0; padding: 0;/);
 });
+
+test('globo de perto: busca poucos pedaços, os certos; de longe não busca nada', async () => {
+  const { planoDetalhe } = await import(new URL('js/globo.js', raiz));
+  const sen = (g) => Math.sin(g * Math.PI / 180);
+  const vista = [{ lon: -62, sen: sen(-16) }, { lon: -37, sen: sen(-16) }, { lon: -62, sen: sen(-37) }, { lon: -37, sen: sen(-37) }];
+  const p = planoDetalhe(vista, 32);
+  assert.equal(p.z, 5);
+  assert.ok(p.nx * p.ny <= 16);
+  // Porto Alegre e São Paulo ficam no pedaço 5/11/18 (x/y).
+  assert.ok(p.x0 <= 11 && p.x0 + p.nx > 11 && p.y0 <= 18 && p.y0 + p.ny > 18);
+  assert.equal(planoDetalhe(vista, 6), null, 'globo inteiro: a foto do app basta');
+  // Vista atravessando o 180°: a longitude contínua não vira o mundo todo.
+  assert.ok(planoDetalhe([{ lon: 172, sen: 0 }, { lon: 190, sen: 0.2 }], 32).nx <= 3);
+  // As duas páginas com globo liberam a fonte das imagens.
+  ['index.html', 'acompanhar.html'].forEach((h) => assert.match(readFileSync(new URL(h, raiz), 'utf8'), /img-src[^;]*https:\/\/tiles\.maps\.eox\.at/));
+});

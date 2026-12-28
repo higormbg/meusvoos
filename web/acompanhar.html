@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <!-- Página PÚBLICA de acompanhamento (sem login). Mostra só o que o link permite; ver api/Acompanhar.gs. -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https://*.gstatic.com https://images.kiwi.com https://pics.avs.io; font-src 'self'; connect-src 'self' https://script.google.com https://script.googleusercontent.com; worker-src 'none'; manifest-src 'none'; base-uri 'self'; form-action 'none'; object-src 'none'; frame-src 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https://*.gstatic.com https://images.kiwi.com https://pics.avs.io https://tiles.maps.eox.at; font-src 'self'; connect-src 'self' https://script.google.com https://script.googleusercontent.com; worker-src 'none'; manifest-src 'none'; base-uri 'self'; form-action 'none'; object-src 'none'; frame-src 'none'">
   <meta name="referrer" content="no-referrer">
   <meta name="robots" content="noindex, nofollow">
   <title>Acompanhe a viagem</title>
@@ -13,12 +13,12 @@
   <link rel="icon" href="assets/icons/icon-192.png" type="image/png">
   <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
   <link rel="preload" href="fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="css/app.css?v=1.15.8">
+  <link rel="stylesheet" href="css/app.css?v=1.16.0">
 </head>
 <body class="publica">
   <main id="view" class="view" tabindex="-1" aria-live="polite">
     <div class="carregando" role="status"><span class="spinner"></span><span class="muted">Carregando os voos…</span></div>
   </main>
-  <script type="module" src="js/acompanhar.js?v=1.15.8"></script>
+  <script type="module" src="js/acompanhar.js?v=1.16.0"></script>
 </body>
 </html>

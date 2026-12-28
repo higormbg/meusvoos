@@ -7,9 +7,9 @@
 // Nada dos voos sai do aparelho: os servidores de mapa só recebem os pedaços (tiles) que aparecem
 // na tela, como em qualquer mapa.
 
-import { pontoSubsolar } from './sol.js?v=1.15.8';
-import { fichaAviao, trechoDoAviao, pertoDeMim } from './aviao.js?v=1.15.8';
-import { carregarTerra, texturaNoite, seguirReto } from './globo.js?v=1.15.8';
+import { pontoSubsolar } from './sol.js?v=1.16.0';
+import { fichaAviao, trechoDoAviao, pertoDeMim } from './aviao.js?v=1.16.0';
+import { carregarTerra, texturaNoite, seguirReto } from './globo.js?v=1.16.0';
 
 const MLV = '5.24.2';
 const BASE = 'vendor/maplibre/';

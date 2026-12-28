@@ -44,7 +44,7 @@ flowchart LR
   API -- "alerta de segurança por e-mail" --> Dono["E-mail do dono"]
 ```
 
-O globo das telas é pintado no próprio aparelho com as fotos da NASA (dia e noite) que vêm com o app. O mapa grande baixa a biblioteca MapLibre do próprio site na primeira vez e só pede aos servidores de mapa os pedaços que aparecem na tela; nada dos voos sai do aparelho.
+O globo das telas é pintado no próprio aparelho com as fotos da NASA (dia e noite) que vêm com o app; quando a rota é curta e o globo aproxima, ele busca na EOX só os pedaços nítidos da região na tela (no máximo 16 por camada, e sem rede segue com a foto do app). O mapa grande baixa a biblioteca MapLibre do próprio site na primeira vez e só pede aos servidores de mapa os pedaços que aparecem na tela; nada dos voos sai do aparelho.
 
 ## Onde fica cada dado
 
