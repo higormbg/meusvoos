@@ -8,7 +8,7 @@
 // pedaços nítidos da região na tela (mesmas imagens da NASA, servidas pela EOX, como no mapa grande).
 // Se as imagens não carregarem, usa a máscara simples de terra e mar (data/terra.png).
 
-import { pontoSubsolar } from './sol.js?v=1.17.4';
+import { pontoSubsolar } from './sol.js?v=1.17.5';
 
 const RAD = Math.PI / 180;
 let MASCARA = null; // { w, h, bits: Uint8Array }

@@ -7,9 +7,9 @@
 // Nada dos voos sai do aparelho: os servidores de mapa só recebem os pedaços (tiles) que aparecem
 // na tela, como em qualquer mapa.
 
-import { pontoSubsolar } from './sol.js?v=1.17.4';
-import { fichaAviao, trechoDoAviao, pertoDeMim } from './aviao.js?v=1.17.4';
-import { carregarTerra, texturaNoite, seguirReto } from './globo.js?v=1.17.4';
+import { pontoSubsolar } from './sol.js?v=1.17.5';
+import { fichaAviao, trechoDoAviao, pertoDeMim } from './aviao.js?v=1.17.5';
+import { carregarTerra, texturaNoite, seguirReto } from './globo.js?v=1.17.5';
 
 const MLV = '5.24.2';
 const BASE = 'vendor/maplibre/';
@@ -38,6 +38,7 @@ export function carregarMapLibre() {
       s.onload = () => {
         if (!window.maplibregl) { reject(new Error('mapa')); return; }
         window.maplibregl.setWorkerUrl(new URL(`${BASE}maplibre-gl-csp-worker.js?v=${MLV}`, location.href).href);
+        window.maplibregl.addProtocol('firme', baixarFirme);
         resolve(window.maplibregl);
       };
       s.onerror = () => { carregando = null; s.remove(); reject(new Error('mapa')); };
@@ -180,6 +181,22 @@ function camadasReferencia(claro) {
   ];
 }
 
+/** Endereço firme://… : o mesmo https://…, com até 3 tentativas (internet de celular oscila). */
+export async function baixarFirme({ url }, controle, espera = 1200) {
+  const real = url.replace(/^firme:/, 'https:'), sinal = controle && controle.signal;
+  for (let vez = 1; ; vez++) {
+    try {
+      const res = await fetch(real, { signal: sinal });
+      if (!res.ok) throw new Error(`AJAXError: ${res.status}`);
+      return { data: await res.arrayBuffer() };
+    } catch (e) {
+      if (vez >= 3 || (sinal && sinal.aborted) || navigator.onLine === false) throw e;
+      await new Promise((ok) => { setTimeout(ok, vez * espera); });
+      if (sinal && sinal.aborted) throw e;
+    }
+  }
+}
+
 function estiloFotos(modo) {
   const noite = modo === 'noite';
   return {
@@ -189,8 +206,8 @@ function estiloFotos(modo) {
     glyphs: `${OFM}/fonts/{fontstack}/{range}.pbf`,
     sources: {
       foto: noite
-        ? { type: 'raster', tiles: [`${EOX}/blackmarble_3857/default/g/{z}/{y}/{x}.jpg`], tileSize: 256, maxzoom: 8, attribution: 'Noite: NASA Earth Observatory, mapa por <a href="https://maps.eox.at" target="_blank" rel="noopener">EOX</a>' }
-        : { type: 'raster', tiles: [`${EOX}/s2cloudless-${ANO_S2}_3857/default/g/{z}/{y}/{x}.jpg`], tileSize: 256, maxzoom: 14, attribution: CREDITO_S2 },
+        ? { type: 'raster', tiles: [`firme://${EOX.slice(8)}/blackmarble_3857/default/g/{z}/{y}/{x}.jpg`], tileSize: 256, maxzoom: 8, attribution: 'Noite: NASA Earth Observatory, mapa por <a href="https://maps.eox.at" target="_blank" rel="noopener">EOX</a>' }
+        : { type: 'raster', tiles: [`firme://${EOX.slice(8)}/s2cloudless-${ANO_S2}_3857/default/g/{z}/{y}/{x}.jpg`], tileSize: 256, maxzoom: 14, attribution: CREDITO_S2 },
       omt: { type: 'vector', url: `${OFM}/planet` },
     },
     layers: [
@@ -416,8 +433,9 @@ export async function abrirMapa(caixa, ctx, { aoErro = () => {}, aoMudarModo = (
   map.on('mouseenter', 'aeros', () => { map.getCanvas().style.cursor = 'pointer'; });
   map.on('mouseleave', 'aeros', () => { map.getCanvas().style.cursor = ''; });
 
-  // Pedaço que não chegou (internet oscilando): tenta de novo sozinho. Só avisa se o mesmo pedaço
-  // falhar três vezes, porque quase sempre a segunda resolve.
+  // Pedaço que não chegou (internet oscilando): as fotos já tentam de novo no download (firme://); os
+  // desenhos do mapa são pedidos de novo aqui. (refreshTiles em foto que falhou derruba o MapLibre 5.)
+  // Só avisa se o mesmo pedaço falhar até o fim, porque quase sempre a segunda resolve.
   let avisouErro = false;
   const falhas = new Map();
   map.on('error', (ev) => {
@@ -426,7 +444,7 @@ export async function abrirMapa(caixa, ctx, { aoErro = () => {}, aoMudarModo = (
     const c = ev.tile && ev.tile.tileID && ev.tile.tileID.canonical, k = c ? `${ev.sourceId}/${c.z}/${c.x}/${c.y}` : msg.slice(0, 80);
     const n = (falhas.get(k) || 0) + 1;
     falhas.set(k, n);
-    if (c && n < 3 && navigator.onLine !== false) {
+    if (c && ev.sourceId === 'omt' && n < 3 && navigator.onLine !== false) {
       setTimeout(() => { try { if (map.getSource(ev.sourceId)) map.refreshTiles(ev.sourceId, [{ z: c.z, x: c.x, y: c.y }]); } catch { /* mapa fechado ou trocado */ } }, n * 1500);
       return;
     }

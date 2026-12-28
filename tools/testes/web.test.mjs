@@ -516,3 +516,14 @@ test('rolar a página com o dedo no globo não gira nem repinta; mapa grande ten
   assert.ok(!/pointerdown', \(e\) => \{\s+canvas\.setPointerCapture/.test(g), 'só prende o dedo quando está girando');
   assert.match(readFileSync(new URL('js/mapa.js', raiz), 'utf8'), /map\.refreshTiles\(ev\.sourceId/);
 });
+
+test('foto do mapa grande: tenta 3 vezes no download, desiste se o mapa cancelou', async () => {
+  const { baixarFirme } = await import(new URL('js/mapa.js', raiz));
+  const antes = globalThis.fetch; let n = 0; const urls = [];
+  const falhaAte = (k) => { n = 0; globalThis.fetch = async (u) => { urls.push(u); n += 1; if (n <= k) throw new TypeError('Load failed'); return { ok: true, arrayBuffer: async () => new ArrayBuffer(3) }; }; };
+  try {
+    falhaAte(2); assert.equal((await baixarFirme({ url: 'firme://x.y/1.jpg' }, null, 1)).data.byteLength, 3); assert.equal(n, 3); assert.equal(urls[0], 'https://x.y/1.jpg');
+    falhaAte(9); await assert.rejects(baixarFirme({ url: 'firme://x.y/1.jpg' }, null, 1), /Load failed/); assert.equal(n, 3);
+    falhaAte(9); const c = new AbortController(); c.abort(); await assert.rejects(baixarFirme({ url: 'firme://x.y/1.jpg' }, c, 1)); assert.equal(n, 1);
+  } finally { globalThis.fetch = antes; }
+});
