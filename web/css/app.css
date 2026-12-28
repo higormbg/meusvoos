@@ -156,6 +156,12 @@ body.is-login .tabbar, body.is-login .topbar { display: none; }
 .trecho.is-cancelado { border-color: color-mix(in srgb, var(--bad) 45%, var(--border)); }
 .conexao { margin: -2px 0 6px 26px; padding: var(--s1) 0 var(--s1) 14px; border-left: 2px dotted var(--border); font-size: var(--t-footnote); color: var(--muted); }
 .conexao.is-curta { color: var(--warn); }
+/* Mala na conexão: laranja quando é para pegar; discreta quando vai direto. */
+.mala { display: flex; gap: 8px; align-items: flex-start; font-size: var(--t-footnote); color: var(--muted); }
+.conexao .mala { margin-top: 4px; }
+.mala .ico { flex: none; margin-top: 1px; }
+.mala-retira { color: var(--warn); font-weight: 600; }
+.mala-direto .ico { color: var(--ok); }
 .avisos { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s2); }
 .aviso { display: flex; gap: var(--s3); padding: var(--s3) 14px; border-radius: var(--r-md); font-size: var(--t-subhead); }
 .aviso .muted { display: block; font-size: 12.5px; margin-top: 2px; }

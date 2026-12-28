@@ -2,7 +2,8 @@
 // distância, duração, fusos, estatísticas do Passaporte e agrupamento de viagens.
 // Tudo roda no aparelho; a API só guarda e devolve os voos.
 
-import { hojeIso } from './ui.js?v=1.19.0';
+import { hojeIso } from './ui.js?v=1.20.0';
+import { malaEntre } from './malas.js?v=1.20.0';
 
 let AEROS = null;
 let carregando = null;
@@ -514,11 +515,12 @@ const ehStopover = (t) => /stop[\s-]?over/i.test(t.notas || '');
  * Viagens completas: de quando sai de casa (ou da cidade de onde a viagem começou) até voltar.
  * Paradas são as cidades onde ficou 20 h ou mais (pernoite de conexão não conta como destino). Cada trecho ganha a parte: Ida, Volta ou Entre cidades.
  */
-/** Marca quem pousa e segue noutro voo do mesmo aeroporto em até 24 h: a mala costuma ir direto. */
+/** Marca quem pousa e segue noutro voo em até 24 h, com a regra da mala (malas.js). */
 export function marcarConexoes(viagens) {
   viagens.forEach((vg) => vg.trechos.forEach((t, i) => {
     const seg = vg.trechos.slice(i + 1).find((x) => x.status !== 'cancelado');
-    t.segue = !!(seg && seg.origem === t.destino && seg.depUtc && t.arrUtc && seg.depUtc - t.arrUtc < 24 * 3600e3);
+    t.mala = malaEntre(t, seg);
+    t.segue = !!t.mala;
   }));
   return viagens;
 }

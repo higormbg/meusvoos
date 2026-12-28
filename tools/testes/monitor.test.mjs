@@ -1196,3 +1196,15 @@ test('API diz "em voo" sem a hora: quem confirma é o sinal do avião; sem sinal
   r = ctx.verificarVoo_(v, Date.parse('2030-03-10T18:44:00Z'));
   assert.ok(!r.avisos.some((x) => x.tipo === 'pousou')); assert.equal(v.real_chegada, '2030-03-10T17:44:00.000Z'); assert.equal(v.real_aprox, '');
 });
+
+test('mala na conexão: o aviso de pouso e o lembrete de saída já dizem onde pegar', () => {
+  const { ctx } = ambiente([]);
+  const v = (id, o, d, p, c, x = {}) => ({ id, voo: 'LA 9001', data: '2030-06-26', origem: o, destino: d, partida_utc: p, chegada_utc: c, partida: '13:05', chegada: '19:55', status: 'programado', reserva: '', ...x });
+  const l = [v('a', 'FCO', 'GRU', '2030-06-26T11:05:00Z', '2030-06-26T22:55:00Z'), v('b', 'GRU', 'POA', '2030-06-27T01:50:00Z', '2030-06-27T03:35:00Z')];
+  const av = [{ tipo: 'pousou', id: 'a', mensagem: 'pousou em GRU.' }, { tipo: 'pousou', id: 'b', mensagem: 'pousou em POA.' }];
+  ctx.malaNoPouso_(av, l);
+  assert.match(av[0].mensagem, /^pousou em GRU\. Pegue a mala em GRU, passe pela alfândega.*Duty Free/); assert.equal(av[1].mensagem, 'pousou em POA.');
+  assert.equal(ctx.malasDaViagem_(l[0], [l[1]]), ' Mala: pegar e despachar de novo em GRU.');
+  assert.equal(ctx.malasDaViagem_(v('c', 'POA', 'GRU', '2030-06-12T16:45:00Z', '2030-06-12T18:35:00Z'), [v('d', 'GRU', 'FCO', '2030-06-12T20:50:00Z', '2030-06-13T08:15:00Z')]), ' Mala: confira se a etiqueta vai até FCO.');
+  assert.equal(ctx.malasDaViagem_(l[1], []), '');
+});

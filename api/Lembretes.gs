@@ -69,7 +69,7 @@ function lembretes_(voos, agora) {
     var antes = Number(props.getProperty(intl ? 'SAIDA_INTERNACIONAL' : 'SAIDA_NACIONAL')) || (intl ? 4 : 3);
     if (v.partida && h <= antes && h > 0.5 && !marcas[marca('sd')]) {
       var onde = ['sai às ' + v.partida, v.api_terminal ? 'terminal ' + v.api_terminal : '', v.api_portao ? 'portão ' + v.api_portao : ''].filter(Boolean).join(', ');
-      avisos.push(aviso_(v, 'saida', 'hora de ir para o aeroporto: ' + onde + '. O recomendado é chegar ' + (intl ? '3 h' : '2 h') + ' antes.' + seguem, 'lembrete'));
+      avisos.push(aviso_(v, 'saida', 'hora de ir para o aeroporto: ' + onde + '. O recomendado é chegar ' + (intl ? '3 h' : '2 h') + ' antes.' + seguem + malasDaViagem_(v, depois), 'lembrete'));
       props.setProperty(marca('sd'), agoraIso_());
     }
   });

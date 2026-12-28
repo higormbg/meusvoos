@@ -1,8 +1,8 @@
 // Cartão de um trecho de voo (Próximos, Voo e a página pública de acompanhamento).
 
-import { esc, icon, dataCurta, diaSemana, duracao, num } from './ui.js?v=1.19.0';
-import { STATUS, difFuso, progressoVoo, posicaoEstimada, talvezNoAr, receberPosicao } from './dados.js?v=1.19.0';
-import { logoCia } from './logos.js?v=1.19.0';
+import { esc, icon, dataCurta, diaSemana, duracao, num } from './ui.js?v=1.20.0';
+import { STATUS, difFuso, progressoVoo, posicaoEstimada, talvezNoAr, receberPosicao } from './dados.js?v=1.20.0';
+import { logoCia } from './logos.js?v=1.20.0';
 
 export const pill = (status) => {
   const s = STATUS[status] || STATUS.programado;
@@ -21,7 +21,7 @@ export const difTxt = (min) => (min === null || min === undefined ? '' : Math.ab
 export function bagagemTxt(v, publico = false, agora = Date.now()) {
   if (!v.desembarque) return '';
   const onde = v.api_terminal_chegada ? ` do terminal ${v.api_terminal_chegada}` : '';
-  if (v.segue) return publico ? 'Em conexão para o próximo voo.' : 'Em conexão: confira na etiqueta se a mala vai direto ou se é para retirar aqui.';
+  if (v.segue) return publico ? 'Em conexão para o próximo voo.' : `${v.api_esteira && v.mala.nivel !== 'direto' ? `Esteira ${v.api_esteira}. ` : ''}${v.mala.txt}${v.mala.onde ? ` ${v.mala.onde}` : ''}`;
   if (v.api_esteira) return `Bagagem na esteira ${v.api_esteira}${onde ? `,${onde.replace(' do', '')}` : ''}.`;
   if (publico) return 'Agora é a hora de pegar a bagagem.';
   return agora - v.realArr < 40 * 60000 ? `Esteira ainda não divulgada. Vá para a área de bagagens${onde}; o app segue conferindo.`

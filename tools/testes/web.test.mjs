@@ -568,6 +568,36 @@ test('depois do pouso o voo fica em Próximos com a bagagem; conexão e página 
   assert.equal(txt(20, { api_esteira: '5' }), 'Bagagem na esteira 5, terminal 1.'); assert.equal(txt(100), '');
   assert.equal(txt(20, {}, true), 'Agora é a hora de pegar a bagagem.');
   const a = em(20), b = dados.enriquecer({ ...cru, id: 'y', origem: 'CGH', destino: 'SDU', partida_utc: iso(pouso + 120 * M), chegada_utc: iso(pouso + 180 * M), real_partida: '', real_chegada: '' }, pouso + 20 * M);
-  dados.marcarConexoes([{ trechos: [a, b] }]); assert.equal(a.segue, true); assert.equal(b.segue, false); assert.match(bagagemTxt(a), /etiqueta/);
+  dados.marcarConexoes([{ trechos: [a, b] }]); assert.equal(a.segue, true); assert.equal(b.segue, false); assert.match(bagagemTxt(a), /vai direto: não precisa pegar em CGH/);
   assert.match(cartaoTrecho(em(20, { api_esteira: '5' })), /Pousou[^]*class="bagagem"[^]*esteira 5/); assert.equal(cartaoTrecho(em(20, { api_esteira: '5' })).split('esteira 5').length, 2);
+});
+
+test('mala na conexão: a mesma regra no app e no monitor, com os casos que mais confundem', async () => {
+  const web = readFileSync(new URL('js/malas.js', raiz), 'utf8'), gs = readFileSync(new URL('../api/Malas.gs', raiz), 'utf8');
+  const corpo = (s) => s.match(/function regraMala_\(c\) \{[^]*?\n\}\n/)[0];
+  assert.equal(corpo(web), corpo(gs), 'mude nos dois arquivos');
+  const dados = await import(new URL('js/dados.js', raiz)); const { malaEntre } = await import(new URL('js/malas.js', raiz));
+  const antes = globalThis.fetch; globalThis.fetch = async () => ({ ok: true, json: async () => JSON.parse(readFileSync(new URL('data/aeroportos.json', raiz), 'utf8')) });
+  await dados.carregarAeroportos(); globalThis.fetch = antes;
+  const H = 3600e3, t0 = Date.parse('2030-06-12T12:00:00Z'), iso = (ms) => new Date(ms).toISOString();
+  const v = (rota, k, x = {}) => dados.enriquecer({ id: `${rota}${k}`, voo: x.voo || 'LA 9001', data: '2030-06-12', origem: rota.slice(0, 3), destino: rota.slice(4), partida_utc: iso(t0 + k * 5 * H), chegada_utc: iso(t0 + k * 5 * H + 2 * H), status: 'programado', reserva: 'AAA111', ...x }, t0);
+  const m = (r1, r2, x1, x2) => malaEntre(v(r1, 0, x1), v(r2, 1, x2)), n = (...a) => (m(...a) || {}).nivel;
+  // Ida e volta da Europa: na ida vai direto; na volta, pega em Guarulhos.
+  assert.equal(n('POA-GRU', 'GRU-FCO'), 'direto'); assert.equal(n('FCO-GRU', 'GRU-POA'), 'retira');
+  assert.match(m('FCO-GRU', 'GRU-POA').txt, /Pegue a mala em GRU, passe pela alfândega e despache de novo, mesmo que a etiqueta diga POA/);
+  assert.match(m('FCO-GRU', 'GRU-POA').onde, /Duty Free/); assert.match(m('FCO-GRU', 'GRU-POA', {}, { voo: 'G3 1' }).onde, /GOL/);
+  assert.equal(n('GRU-LIS', 'LIS-FCO'), 'direto'); assert.equal(n('GRU-FCO', 'FCO-CTA'), 'direto');
+  // Estados Unidos: sempre no primeiro aeroporto, até seguindo para outro país.
+  assert.equal(n('GRU-MIA', 'MIA-LAS'), 'retira'); assert.equal(n('GRU-MIA', 'MIA-LHR'), 'retira'); assert.equal(n('LAS-MIA', 'MIA-GRU'), 'direto');
+  assert.equal(n('YYZ-JFK', 'JFK-MIA'), 'direto'); assert.equal(n('LHR-ATL', 'ATL-MCO'), 'confere');
+  // Vizinhos.
+  assert.equal(n('POA-PTY', 'PTY-JFK'), 'direto'); assert.equal(n('GRU-SCL', 'SCL-CJC'), 'retira'); assert.equal(n('GRU-SCL', 'SCL-LIM'), 'direto');
+  assert.equal(n('GRU-BOG', 'BOG-CTG'), 'direto'); assert.equal(n('GRU-LIM', 'LIM-CUZ'), 'retira'); assert.equal(n('BSB-CUN', 'CUN-MEX'), 'retira');
+  assert.equal(n('GRU-MEX', 'MEX-GDL'), 'confere'); assert.equal(n('GRU-ICN', 'ICN-CJU'), 'confere');
+  // Troca de aeroporto e reservas diferentes ganham de tudo.
+  assert.match(m('FCO-GRU', 'CGH-POA').txt, /Pegue a mala em GRU e leve com você até CGH/);
+  assert.match(m('POA-GRU', 'GRU-FCO', {}, { reserva: 'BBB222' }).txt, /reservas diferentes/);
+  assert.match(m('POA-GRU', 'GRU-FCO', { reserva: '' }, { reserva: '' }).txt, /se os voos forem da mesma reserva/);
+  // Não é conexão: bate e volta, mais de 24 h.
+  assert.equal(m('POA-CGH', 'CGH-POA'), null); assert.equal(malaEntre(v('POA-GRU', 0), v('GRU-FCO', 6)), null);
 });
