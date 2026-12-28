@@ -504,7 +504,7 @@ test('ao vivo: avisa decolou, pousou e esteira uma vez cada; voo vira Realizado 
   assert.match(r.avisos[0].mensagem, /pousou em GRU às 14:58 \(8 min de atraso\)/);
   assert.notEqual(v.status, 'realizado'); // falta a esteira
   assert.equal(v.api_posicao, '');
-  assert.equal(ctx.proximaConsultaMs_(v, t('2030-03-10T18:00:00Z')), 40 * 60000);
+  assert.equal(ctx.proximaConsultaMs_(v, t('2030-03-10T18:00:00Z')), 15 * 60000);
   r = ctx.verificarVoo_(v, t('2030-03-10T18:40:00Z'));
   assert.deepEqual(JSON.parse(JSON.stringify(r.avisos.map((a) => a.tipo))), ['esteira']);
   assert.match(r.avisos[0].mensagem, /bagagem na esteira 5, terminal 2/);
@@ -1158,7 +1158,7 @@ test('perto da decolagem e do pouso: rodada extra marcada para a hora certa, sem
   v.api_partida = '13:40'; assert.deepEqual(roda(dep + 12 * M), [40], 'atrasou 40: acompanha'); v.api_partida = '';
   v.real_partida = '2030-03-10T16:10:00.000Z';
   assert.deepEqual(roda(dep + 75 * M), [43], '8 min depois do pouso previsto');
-  v.real_chegada = '2030-03-10T17:52:00.000Z'; assert.deepEqual(roda(dep + 120 * M), [40], 'esteira');
+  v.real_chegada = '2030-03-10T17:52:00.000Z'; assert.deepEqual(roda(dep + 120 * M), [15], 'esteira');
   v.status = 'realizado'; assert.deepEqual(roda(dep + 160 * M), []); assert.equal(props.PERTO, undefined);
   assert.deepEqual(gat.map((g) => g.f), ['monitorar', 'lerEmails'], 'os gatilhos fixos ficam');
 });

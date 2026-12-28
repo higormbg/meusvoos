@@ -2,22 +2,22 @@
 // Cada tela devolve { html, depois(raiz) }: o HTML é montado de uma vez e "depois" liga o que
 // precisa de JavaScript (globo, larguras das barras, campos com sugestão).
 
-import { direitos } from './direitos.js?v=1.18.3';
-import { CONFIG } from './config.js?v=1.18.3';
-import { api, conferidoEm, versaoPublicada } from './api.js?v=1.18.3';
-import { esc, icon, dataCurta, mesesAte, diaSemana, duracao, num, toast } from './ui.js?v=1.18.3';
+import { direitos } from './direitos.js?v=1.19.0';
+import { CONFIG } from './config.js?v=1.19.0';
+import { api, conferidoEm, versaoPublicada } from './api.js?v=1.19.0';
+import { esc, icon, dataCurta, mesesAte, diaSemana, duracao, num, toast } from './ui.js?v=1.19.0';
 import { talvezNoAr,
   aero, buscarAeroportos, enriquecer, ordenarPorData, viagens, diasAte, estatisticas, paraGlobo, partesVoo,
-  nomeAeronave, nomePais, STATUS, utcDe, dicaVoo, conexao, cidadeCasa, agruparViagens, ordenarTrechos,
+  nomeAeronave, nomePais, STATUS, utcDe, dicaVoo, conexao, cidadeCasa, agruparViagens, marcarConexoes, ordenarTrechos,
   fusoTxt, difFuso, continente, offsetMin, pessoasDe, quemTxt, viajantes, CIAS,
-} from './dados.js?v=1.18.3';
-import { criarGlobo, juntarCeu } from './globo.js?v=1.18.3';
-import { logoCia } from './logos.js?v=1.18.3';
-import { abrirMapa, MODOS_MAPA } from './mapa.js?v=1.18.3';
-import { pill, badge, horaEm, difTxt, cartaoTrecho, relogioAoVivo, aviaoDe } from './cartao.js?v=1.18.3';
-import { estadias, ligarClima } from './clima.js?v=1.18.3';
-import { moedaViagem, ligarCambio } from './cambio.js?v=1.18.3';
-import { silhueta, statsAeronaves, paisMatricula } from './aeronaves.js?v=1.18.3';
+} from './dados.js?v=1.19.0';
+import { criarGlobo, juntarCeu } from './globo.js?v=1.19.0';
+import { logoCia } from './logos.js?v=1.19.0';
+import { abrirMapa, MODOS_MAPA } from './mapa.js?v=1.19.0';
+import { pill, badge, horaEm, difTxt, cartaoTrecho, relogioAoVivo, aviaoDe } from './cartao.js?v=1.19.0';
+import { estadias, ligarClima } from './clima.js?v=1.19.0';
+import { moedaViagem, ligarCambio } from './cambio.js?v=1.19.0';
+import { silhueta, statsAeronaves, paisMatricula } from './aeronaves.js?v=1.19.0';
 
 /** As estatísticas agrupam pela companhia (nome); o logo precisa do código IATA. */
 const logoNome = (nome, tam = 'peq') => logoCia(Object.keys(CIAS).find((c) => CIAS[c] === nome) || nome, tam);
@@ -202,6 +202,7 @@ function linhaVoo(v, parte = '', semQuem = false) {
 function quando(v) {
   const n = diasAte(v.data);
   if (v.emVoo || v.voandoPrevisto) return 'no ar';
+  if (v.desembarque) return 'pousou';
   if (v.depUtc) {
     const h = (v.depUtc - Date.now()) / 3600e3;
     if (h > 0 && h < 20) return `em ${h < 1 ? `${Math.max(1, Math.round(h * 60))} min` : `${Math.round(h)} h`}`;
@@ -237,17 +238,20 @@ function avisosHtml(avisos) {
 
 // ---------- Próximos ----------
 
+/** Fica em Próximos: o que ainda não passou e quem acabou de pousar (bagagem). */
+const aberto = (t) => !t.passou || t.desembarque;
+
 export async function telaProximos() {
   const d = await api.listar();
   const voos = enriquecidos(d);
   const casa = cidadeCasa(voos);
-  const futuras = agruparViagens(voos, casa).filter((vg) => vg.trechos.some((t) => !t.passou));
+  const futuras = marcarConexoes(agruparViagens(voos, casa)).filter((vg) => vg.trechos.some(aberto));
   if (!futuras.length) {
     return { html: `<div class="vazio">${icon('plane', 'ico ico-xl')}<h1>Nenhum voo pela frente</h1><p class="muted">Cadastre o próximo voo e o app passa a acompanhar status, horário e portão.</p><a class="btn btn-pri" href="#/novo">${icon('plus')} Adicionar voo</a></div>${avisosHtml(d.avisos)}` };
   }
   const temCancelado = futuras.some((vg) => vg.trechos.some((t) => !t.passou && t.status === 'cancelado'));
   const viagemHtml = (vg, destaque) => {
-    const trechos = vg.trechos.filter((t) => !t.passou);
+    const trechos = vg.trechos.filter(aberto);
     const prim = trechos[0];
     const partes = [];
     trechos.forEach((t) => {
@@ -274,7 +278,7 @@ export async function telaProximos() {
   };
   const [prox, ...resto] = futuras;
   // Globo da tela inicial (como no Flighty): a próxima viagem em destaque, as outras tracejadas.
-  const valido = (t) => !t.passou && t.status !== 'cancelado' && t.o && t.d;
+  const valido = (t) => aberto(t) && t.status !== 'cancelado' && t.o && t.d;
   const proxT = prox.trechos.filter(valido);
   const chave = (t) => [t.origem, t.destino].sort().join('-');
   const jaTem = new Set(proxT.map(chave));
@@ -515,13 +519,13 @@ export async function telaVoo(id) {
   const cru = d.voos.find((v) => String(v.id) === String(id));
   if (!cru) return { html: `<p class="vazio-curto">Voo não encontrado. <a class="voltar" href="#/historico">Ir para o histórico</a></p>` };
   const v = enriquecidos(d).find((x) => x.id === cru.id) || enriquecer(cru);
-  const aba = v.passou ? '#/historico' : '#/proximos';
+  const aba = !aberto(v) ? '#/historico' : '#/proximos';
   const fmtData = (iso) => { if (!iso) return ''; const x = new Date(iso); return Number.isNaN(+x) ? esc(iso) : x.toLocaleString('pt-BR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }); };
   const campo = (rot, val, link = '') => (val ? (link
     ? `<a class="campo campo-link" href="${link}"><span class="muted">${esc(rot)}</span><span>${esc(val)}</span>${icon('chevron', 'ico ico-sm')}</a>`
     : `<div class="campo"><span class="muted">${esc(rot)}</span><span>${esc(val)}</span></div>`) : '');
   const lista = (tipo, k) => `#/lista/${tipo}/${encodeURIComponent(k)}/todos`;
-  const vg = agruparViagens(enriquecidos(d)).find((x) => x.trechos.some((t) => t.id === cru.id));
+  const vg = marcarConexoes(agruparViagens(enriquecidos(d))).find((x) => x.trechos.some((t) => t.id === cru.id));
   const parte = vg ? vg.parte[cru.id] : '';
   const fuso = (a, min) => (a && min !== null ? `${a.cidade}: ${fusoTxt(min)}` : '');
   const g = v.o && v.d ? { rotas: [{ a: v.o, b: v.d, n: 1, futura: !v.passou, destaque: !v.passou }], pontos: [v.o, v.d], aviao: aviaoDe(v), vivos: [v] } : null;

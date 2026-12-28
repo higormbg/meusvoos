@@ -112,7 +112,7 @@ function pertoMs_(v, agora) {
 
 function proximaConsultaMs_(v, agora) {
   var H = 3600e3;
-  if (v.real_chegada && v.status !== 'realizado') return 40 * 60000;
+  if (v.real_chegada && v.status !== 'realizado') return 15 * 60000; // esteira
   var perto = pertoMs_(v, agora);
   if (perto) return perto;
   var h = (partidaMs_(v) - agora) / H;
@@ -525,14 +525,14 @@ function aoVivo_(v, f, h, tinhaEsteira) {
     avisos.push(aviso_(v, 'pousou', (aprox_(v, 2) ? 'já pousou em ' + v.destino : 'pousou em ' + v.destino + ' às ' + hora(v.real_chegada, v.destino) + ' (' + dif(v.real_chegada, progChegada) + ')') + (extra ? '; ' + extra : '') + '.'));
     if (f.duracao_real) v.duracao = f.duracao_real;
     else if (v.real_partida && !str_(v.real_aprox) && Date.parse(v.real_chegada) > Date.parse(v.real_partida)) v.duracao = Math.round((Date.parse(v.real_chegada) - Date.parse(v.real_partida)) / 60000);
-    // Sem esteira ainda: uma consulta a mais em 40 min só para ela.
+    // Sem esteira ainda: consulta de novo em 15 e 30 min só para ela.
     v.status = v.api_esteira ? 'realizado' : v.status;
     return avisos;
   }
   // Consulta de volta, depois do pouso: esteira apareceu?
   if (v.real_chegada) {
     if (v.api_esteira && !tinhaEsteira) avisos.push(aviso_(v, 'esteira', 'bagagem na esteira ' + v.api_esteira + (v.api_terminal_chegada ? ', terminal ' + v.api_terminal_chegada : '') + '.'));
-    v.status = 'realizado';
+    if (v.api_esteira || agora - Date.parse(v.real_chegada) > 28 * 60000) v.status = 'realizado';
   }
   return avisos;
 }

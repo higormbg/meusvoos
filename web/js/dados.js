@@ -2,7 +2,7 @@
 // distância, duração, fusos, estatísticas do Passaporte e agrupamento de viagens.
 // Tudo roda no aparelho; a API só guarda e devolve os voos.
 
-import { hojeIso } from './ui.js?v=1.18.3';
+import { hojeIso } from './ui.js?v=1.19.0';
 
 let AEROS = null;
 let carregando = null;
@@ -240,6 +240,8 @@ export function enriquecer(v, agora = Date.now()) {
   out.pousoPrev = !arrUtc ? null : v.api_chegada ? previsto(arrUtc, v.chegada, v.api_chegada) : arrUtc + Math.max(0, (out.atrasoPartida || 0) - 15) * 60000;
   out.aproxDep = !!(Number(v.real_aprox) & 1); out.aproxArr = !!(Number(v.real_aprox) & 2);
   out.decolouTxt = out.aproxDep ? 'saiu por volta de' : 'decolou';
+  // Pousou agora há pouco: ainda tem a bagagem. Segue em Próximos por 1h30 (internacional, 2h30, por causa da imigração).
+  out.desembarque = !!realArr && status !== 'cancelado' && agora >= realArr && agora - realArr < (o && d && o.pais !== d.pais ? 150 : 90) * 60000;
   out.pos = posicaoEstimada(out, agora);
   return out;
 }
@@ -512,6 +514,15 @@ const ehStopover = (t) => /stop[\s-]?over/i.test(t.notas || '');
  * Viagens completas: de quando sai de casa (ou da cidade de onde a viagem começou) até voltar.
  * Paradas são as cidades onde ficou 20 h ou mais (pernoite de conexão não conta como destino). Cada trecho ganha a parte: Ida, Volta ou Entre cidades.
  */
+/** Marca quem pousa e segue noutro voo do mesmo aeroporto em até 24 h: a mala costuma ir direto. */
+export function marcarConexoes(viagens) {
+  viagens.forEach((vg) => vg.trechos.forEach((t, i) => {
+    const seg = vg.trechos.slice(i + 1).find((x) => x.status !== 'cancelado');
+    t.segue = !!(seg && seg.origem === t.destino && seg.depUtc && t.arrUtc && seg.depUtc - t.arrUtc < 24 * 3600e3);
+  }));
+  return viagens;
+}
+
 export function agruparViagens(voos, casa = cidadeCasa(voos)) {
   const validos = ordenarTrechos(voos.filter((v) => v.o && v.d && v.conta));
   const grupos = [];

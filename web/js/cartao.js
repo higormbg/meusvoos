@@ -1,8 +1,8 @@
 // Cartão de um trecho de voo (Próximos, Voo e a página pública de acompanhamento).
 
-import { esc, icon, dataCurta, diaSemana, duracao, num } from './ui.js?v=1.18.3';
-import { STATUS, difFuso, progressoVoo, posicaoEstimada, talvezNoAr, receberPosicao } from './dados.js?v=1.18.3';
-import { logoCia } from './logos.js?v=1.18.3';
+import { esc, icon, dataCurta, diaSemana, duracao, num } from './ui.js?v=1.19.0';
+import { STATUS, difFuso, progressoVoo, posicaoEstimada, talvezNoAr, receberPosicao } from './dados.js?v=1.19.0';
+import { logoCia } from './logos.js?v=1.19.0';
 
 export const pill = (status) => {
   const s = STATUS[status] || STATUS.programado;
@@ -17,8 +17,19 @@ export const horaEm = (ms, a) => (ms ? new Date(ms).toLocaleTimeString('pt-BR', 
 /** "+12 min", "−7 min", "no horário" (até 5 min). */
 export const difTxt = (min) => (min === null || min === undefined ? '' : Math.abs(min) < 5 ? 'no horário' : min > 0 ? `${duracao(min)} de atraso` : `${duracao(-min)} adiantado`);
 
+/** Depois do pouso: a esteira, ou o que fazer enquanto ela não aparece. `publico`: página da família. */
+export function bagagemTxt(v, publico = false, agora = Date.now()) {
+  if (!v.desembarque) return '';
+  const onde = v.api_terminal_chegada ? ` do terminal ${v.api_terminal_chegada}` : '';
+  if (v.segue) return publico ? 'Em conexão para o próximo voo.' : 'Em conexão: confira na etiqueta se a mala vai direto ou se é para retirar aqui.';
+  if (v.api_esteira) return `Bagagem na esteira ${v.api_esteira}${onde ? `,${onde.replace(' do', '')}` : ''}.`;
+  if (publico) return 'Agora é a hora de pegar a bagagem.';
+  return agora - v.realArr < 40 * 60000 ? `Esteira ainda não divulgada. Vá para a área de bagagens${onde}; o app segue conferindo.`
+    : `A esteira não foi divulgada. Procure a área de bagagens${onde} e confira os painéis.`;
+}
+
 /** Linha ao vivo do cartão: no ar (com progresso) ou recém-pousado (com esteira). */
-export function aoVivoHtml(v) {
+export function aoVivoHtml(v, publico = false) {
   if (v.emVoo || v.voandoPrevisto) {
     const pr = progressoVoo(v);
     const chega = v.pousoPrev ? Math.max(0, v.pousoPrev - Date.now()) : 0;
@@ -26,7 +37,7 @@ export function aoVivoHtml(v) {
     return `<div class="ao-vivo" data-id="${esc(v.id)}"><span class="pulso" aria-hidden="true"></span><span>${inicio}${chega ? ` · chega em ${esc(duracao(Math.round(chega / 60000)))}` : ''}${pr ? ` · faltam ${num(pr.falta)} km` : ''}</span>${pr ? `<span class="progresso"><span data-w="${Math.round(pr.frac * 100)}"></span></span>` : ''}</div>`;
   }
   if (v.realArr && Date.now() - v.realArr < 12 * 3600e3) {
-    return `<div class="ao-vivo is-pousou">${icon('plane', 'ico ico-sm')}<span><b>Pousou ${v.aproxArr ? 'por volta de ' : ''}${esc(horaEm(v.realArr, v.d))}</b>${v.aproxArr ? '' : ` (${esc(difTxt(v.atrasoChegada))})`}${v.api_esteira ? ` · esteira ${esc(v.api_esteira)}` : ''}${v.api_portao_chegada ? ` · portão ${esc(v.api_portao_chegada)}` : ''}</span></div>`;
+    return `<div class="ao-vivo is-pousou">${icon('plane', 'ico ico-sm')}<span><b>Pousou ${v.aproxArr ? 'por volta de ' : ''}${esc(horaEm(v.realArr, v.d))}</b>${v.aproxArr ? '' : ` (${esc(difTxt(v.atrasoChegada))})`}${v.api_esteira && !bagagemTxt(v, publico) ? ` · esteira ${esc(v.api_esteira)}` : ''}${v.api_portao_chegada ? ` · portão ${esc(v.api_portao_chegada)}` : ''}</span>${bagagemTxt(v, publico) ? `<span class="bagagem">${icon('bag', 'ico ico-sm')}<span>${esc(bagagemTxt(v, publico))}</span></span>` : ''}</div>`;
   }
   return '';
 }
@@ -43,7 +54,7 @@ export function cartaoTrecho(v, grande = false, { link = true } = {}) {
       <div class="trecho-linha"><span>${esc(v.dur ? duracao(v.dur, v.durAprox) : '')}</span>${icon('plane', 'ico aviao')}</div>
       <div class="dir"><span class="iata">${esc(v.destino)}</span><span class="cidade">${esc(v.d ? v.d.cidade : '')}</span><span class="horario ${cancelado ? 'riscado' : ''}">${hora(v.chegada)}${Number(v.dias) ? `<sup>+${esc(v.dias)}</sup>` : ''}</span></div>
     </div>
-    ${aoVivoHtml(v) || (talvezNoAr(v) ? `<div class="ao-vivo" data-id="${esc(v.id)}" hidden></div>` : '')}
+    ${aoVivoHtml(v, !link) || (talvezNoAr(v) ? `<div class="ao-vivo" data-id="${esc(v.id)}" hidden></div>` : '')}
     <div class="trecho-pe">${pill(v.status)}${v.fusoDif && v.d ? `<span class="muted" title="Horários locais de cada aeroporto">${esc(v.d.cidade)}: ${esc(difFuso(v.fusoDif))}</span>` : ''}${portao ? `<span class="muted">${esc(portao)}</span>` : ''}${v.api_partida && v.status === 'atrasado' ? `<span class="muted">Nova partida ${esc(v.api_partida)}</span>` : ''}</div>
   </${tag}>`;
 }

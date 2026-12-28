@@ -3,12 +3,12 @@
 // só a API do Apps Script recebe o token, e ela devolve apenas os trechos daquela viagem, sem
 // nomes, localizador, assento ou anotações (api/Acompanhar.gs). Atualiza sozinha a cada 5 min.
 
-import { CONFIG } from './config.js?v=1.18.3';
-import { esc, icon, diaSemana, dataCurta, duracao } from './ui.js?v=1.18.3';
-import { carregarAeroportos, enriquecer, paraGlobo } from './dados.js?v=1.18.3';
-import { cartaoTrecho, horaEm, relogioAoVivo, aviaoDe } from './cartao.js?v=1.18.3';
-import { criarGlobo } from './globo.js?v=1.18.3';
-import { ligarLogos } from './logos.js?v=1.18.3';
+import { CONFIG } from './config.js?v=1.19.0';
+import { esc, icon, diaSemana, dataCurta, duracao } from './ui.js?v=1.19.0';
+import { carregarAeroportos, enriquecer, marcarConexoes, paraGlobo } from './dados.js?v=1.19.0';
+import { cartaoTrecho, horaEm, relogioAoVivo, aviaoDe } from './cartao.js?v=1.19.0';
+import { criarGlobo } from './globo.js?v=1.19.0';
+import { ligarLogos } from './logos.js?v=1.19.0';
 
 const view = document.getElementById('view');
 const token = new URLSearchParams(location.hash.slice(1)).get('t') || '';
@@ -63,6 +63,7 @@ async function carregar() {
   await carregarAeroportos();
   const trechos = r.result.trechos.map((t) => enriquecer(t)).filter((t) => t.o && t.d)
     .sort((a, b) => (a.depUtc || 0) - (b.depUtc || 0));
+  marcarConexoes([{ trechos }]);
   ultima = Date.now();
   const titulo = r.result.titulo || 'Viagem';
   const g = paraGlobo(trechos);

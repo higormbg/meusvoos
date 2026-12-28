@@ -428,8 +428,11 @@ main > .btn-pri:last-child, #view > .btn-pri:last-child { width: 100%; margin: v
 
 /* Ao vivo (0.9) */
 .ao-vivo { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: -2px 0 var(--s2); font-size: var(--t-footnote); color: var(--ink); }
-.ao-vivo > span:not(.pulso):not(.progresso) { flex: 1 1 0; min-width: 0; }
-.ao-vivo.is-pousou .ico { color: var(--ok); transform: rotate(135deg); }
+.ao-vivo > span:not(.pulso):not(.progresso):not(.bagagem) { flex: 1 1 0; min-width: 0; }
+/* Bagagem: linha própria embaixo do pouso. */
+.ao-vivo > span.bagagem { flex: 1 0 100%; display: flex; gap: 8px; align-items: flex-start; }
+.bagagem .ico { flex: none; margin-top: 1px; color: var(--accent); }
+.ao-vivo.is-pousou > .ico { color: var(--ok); transform: rotate(135deg); }
 .pulso { width: 9px; height: 9px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 0 color-mix(in srgb, var(--ok) 60%, transparent); animation: pulso 1.6s infinite; flex: none; }
 @keyframes pulso { 70% { box-shadow: 0 0 0 8px transparent; } 100% { box-shadow: 0 0 0 0 transparent; } }
 .progresso { flex: 1 0 100%; height: 6px; border-radius: var(--r-pill); background: var(--surface-2); overflow: hidden; }

@@ -552,3 +552,22 @@ test('link da família aparece na viagem, dentro do voo e no Mais', () => {
   assert.match(js, /familiaHtml\(d, vg\.trechos, vg\.titulo\)/); assert.match(js, /familiaHtml\(d, voos, titulo\)/);
   assert.match(js, /Nenhum link ativo\. Abra um voo/);
 });
+
+test('depois do pouso o voo fica em Próximos com a bagagem; conexão e página da família têm frase própria', async () => {
+  const dados = await import(new URL('js/dados.js', raiz)); const { bagagemTxt, cartaoTrecho } = await import(new URL('js/cartao.js', raiz));
+  const antes = globalThis.fetch; globalThis.fetch = async () => ({ ok: true, json: async () => JSON.parse(readFileSync(new URL('data/aeroportos.json', raiz), 'utf8')) });
+  await dados.carregarAeroportos(); globalThis.fetch = antes;
+  const M = 60000, pouso = Date.now() - 20 * M, iso = (ms) => new Date(ms).toISOString();
+  const cru = { id: 'x', voo: 'LA 9001', data: iso(pouso).slice(0, 10), origem: 'POA', destino: 'CGH', partida: '10:00', chegada: '11:40', partida_utc: iso(pouso - 100 * M), chegada_utc: iso(pouso), real_partida: iso(pouso - 95 * M), real_chegada: iso(pouso), status: 'programado', api_terminal_chegada: '1' };
+  const em = (min, x = {}) => dados.enriquecer({ ...cru, ...x }, pouso + min * M);
+  assert.equal(em(20).passou, true); assert.equal(em(20).desembarque, true); assert.equal(em(91).desembarque, false);
+  assert.equal(em(120, { origem: 'SCL' }).desembarque, true, 'internacional espera mais');
+  const txt = (min, x, p) => bagagemTxt(em(min, x), p, pouso + min * M);
+  assert.match(txt(20), /ainda não divulgada\. Vá para a área de bagagens do terminal 1; o app segue/);
+  assert.match(txt(60), /não foi divulgada\. Procure a área de bagagens do terminal 1 e confira/);
+  assert.equal(txt(20, { api_esteira: '5' }), 'Bagagem na esteira 5, terminal 1.'); assert.equal(txt(100), '');
+  assert.equal(txt(20, {}, true), 'Agora é a hora de pegar a bagagem.');
+  const a = em(20), b = dados.enriquecer({ ...cru, id: 'y', origem: 'CGH', destino: 'SDU', partida_utc: iso(pouso + 120 * M), chegada_utc: iso(pouso + 180 * M), real_partida: '', real_chegada: '' }, pouso + 20 * M);
+  dados.marcarConexoes([{ trechos: [a, b] }]); assert.equal(a.segue, true); assert.equal(b.segue, false); assert.match(bagagemTxt(a), /etiqueta/);
+  assert.match(cartaoTrecho(em(20, { api_esteira: '5' })), /Pousou[^]*class="bagagem"[^]*esteira 5/); assert.equal(cartaoTrecho(em(20, { api_esteira: '5' })).split('esteira 5').length, 2);
+});

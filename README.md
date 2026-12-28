@@ -43,7 +43,7 @@ Custo zero: GitHub Pages, Google Apps Script e plano grátis (sem cartão) de um
 | 12 a 48 h | a cada 6 h (a partir de 30 h) | a cada 6 h |
 | 3 a 12 h | a cada 3 h | a cada 2 h |
 | últimas 3 h | de hora em hora; na decolagem, 12 min depois da partida prevista e de 15 em 15 até confirmar | igual |
-| em voo | no meio de voo longo, a cada 3 h; no pouso, 8 min depois do previsto e de 15 em 15 até confirmar | igual |
+| em voo | no meio de voo longo, a cada 3 h; no pouso, 8 min depois do previsto e de 15 em 15 até confirmar; depois, mais duas para a esteira | igual |
 | depois do pouso | uma consulta 40 min depois, só se a esteira ainda não apareceu | igual |
 
 Cada consulta aproveita tudo o que a API devolve: decolagem e pouso reais (avisos "Decolou" e "Pousou"), portão e terminal de chegada, esteira da bagagem e a posição do avião no ar. A cota que sobra no mês vai para a **vigia de horário** (`Vigia.gs`): uma consulta por semana (de 2 em 2 dias na última semana) do horário de costume dos voos de 30 h a 45 dias à frente, avisando se o horário ou a rota mudaram, sem encostar na reserva dos dias de voo. A previsão por mês aparece em Mais.
