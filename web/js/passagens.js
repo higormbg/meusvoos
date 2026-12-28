@@ -1,10 +1,10 @@
 // Passagens: busca por rota e data, aviso de preço e promoções saindo de Porto Alegre (preços do Google Flights).
 
-import { api } from './api.js?v=1.17.1';
-import { esc, icon, dataCurta, diaSemana, duracao, num, hojeIso } from './ui.js?v=1.17.1';
-import { aero } from './dados.js?v=1.17.1';
-import { feriadoes } from './feriados.js?v=1.17.1';
-import { logoCia } from './logos.js?v=1.17.1';
+import { api } from './api.js?v=1.17.2';
+import { esc, icon, dataCurta, diaSemana, duracao, num, hojeIso } from './ui.js?v=1.17.2';
+import { aero } from './dados.js?v=1.17.2';
+import { feriadoes } from './feriados.js?v=1.17.2';
+import { logoCia } from './logos.js?v=1.17.2';
 
 const PERIODOS = [['fds', '2 a 4 dias'], ['semana', '1 semana'], ['quinzena', '2 semanas'], ['feriado', 'Feriadão']];
 const PESSOAS_KEY = 'mv_passagens_pessoas';
@@ -130,14 +130,28 @@ export function monitoradoHtml(x, hoje = hojeIso()) {
   const estado = abre > hoje ? `As companhias abrem a venda por volta de ${esc(dataCurta(abre))}. Começo a conferir nesse dia.`
     : !x.quando ? 'Ainda não consegui ver os preços. Tento de novo em até 1 hora (entre 8h e 21h).'
       : !menor ? 'Nenhum preço nessas datas por enquanto.' : '';
-  return `<div class="oferta mon"><span class="oferta-txt"><b>${esc((aero(x.de) || {}).cidade || x.de)} → ${esc((d || {}).cidade || x.para)}</b>
+  return `<div class="oferta mon"><span class="oferta-txt"><b>${esc((aero(x.de) || {}).cidade || x.de)} → ${esc((d || {}).cidade || x.para)}</b></span>
+    <button class="btn-ico" type="button" data-action="preco-excluir" data-id="${esc(x.id)}" aria-label="Parar de monitorar ${esc((d || {}).cidade || x.para)}">${icon('trash')}</button>
+    <span class="oferta-txt mon-det">
       <span class="fine muted">${esc(diasTxt(x.dmin, x.dmax))} · ${x.ida ? `saindo de ${esc(dataCurta(x.sai1, false))} a ${esc(dataCurta(x.ida))}` : 'qualquer data nos próximos 6 meses'}${x.direto ? ' · direto' : ''}${x.pessoas > 1 ? ' · 2 pessoas' : ''}</span>
       ${estado ? `<span class="fine">${estado}</span>` : ''}
       ${menor && x.max && menor.preco <= x.max ? '<span class="fine"><b>Já está no seu limite!</b></span>' : ''}
       ${menor ? `<span class="fine">Mais barato: <b>${reais(menor.preco)}</b>, ${esc(periodo(menor.ida, menor.volta))} (${menor.dias} dias)</span>${ver(menor, 'Ver voos')}` : ''}
-      ${x.mais && x.melhor ? `<span class="fine">Com ${x.mais.dias} dias: <b>${reais(x.mais.preco)}</b>, ${esc(periodo(x.mais.ida, x.mais.volta))}</span>${ver(x.mais, `Ver com ${x.mais.dias} dias`)}` : ''}</span>
-    <span class="oferta-preco"><span class="fine muted">avisar em</span><b>${x.max ? reais(x.max) : x.costuma ? reais(Math.round(x.costuma * 0.8)) : 'muito barato'}</b></span>
-    <button class="btn-ico" type="button" data-action="preco-excluir" data-id="${esc(x.id)}" aria-label="Parar de monitorar ${esc((d || {}).cidade || x.para)}">${icon('trash')}</button></div>`;
+      ${x.mais && x.melhor ? `<span class="fine">Com ${x.mais.dias} dias: <b>${reais(x.mais.preco)}</b>, ${esc(periodo(x.mais.ida, x.mais.volta))}</span>${ver(x.mais, `Ver com ${x.mais.dias} dias`)}` : ''}
+      <span class="fine muted">${x.max || x.costuma ? `Aviso quando chegar a ${reais(x.max || Math.round(x.costuma * 0.8))}.` : 'Aviso quando ficar 20% abaixo do comum. Ainda estou aprendendo o preço.'}</span></span></div>`;
+}
+
+/**
+ * O calendário do iPhone abre em hoje quando o campo está vazio. Ao tocar na segunda data, ela já vem
+ * no dia seguinte à primeira e o calendário abre ali. mousedown: vem antes de abrir e não dispara ao
+ * rolar a página. "Redefinir" no calendário limpa o campo.
+ */
+function abrirDepois(primeira, segunda, marcar) {
+  segunda.addEventListener('mousedown', () => {
+    if (segunda.value || !primeira.value) return;
+    segunda.value = maisDias(primeira.value, 1);
+    marcar();
+  });
 }
 
 function monitorarFormHtml(hoje) {
@@ -272,6 +286,7 @@ export async function telaPassagens() {
       form.ida.addEventListener('change', () => { form.volta.min = form.ida.value || hoje; if (form.volta.value && form.volta.value < form.ida.value) form.volta.value = ''; marcar(); });
       const marcar = () => [form.ida, form.volta].forEach((i) => i.classList.toggle('sem-data', !i.value));
       form.volta.addEventListener('change', marcar);
+      abrirDepois(form.ida, form.volta, marcar);
       marcar();
       const mon = raiz.querySelector('#form-mon');
       mon.addEventListener('submit', (ev) => { ev.preventDefault(); criarMonitor(raiz, mon); });
@@ -279,6 +294,7 @@ export async function telaPassagens() {
       const marcarMon = () => [sai1, sai2].forEach((i) => i.classList.toggle('sem-data', !i.value));
       sai1.addEventListener('change', () => { sai2.min = sai1.value || hoje; if (sai2.value && sai2.value < sai1.value) sai2.value = ''; marcarMon(); });
       sai2.addEventListener('change', marcarMon);
+      abrirDepois(sai1, sai2, marcarMon);
       mostrarVista(raiz, est.vista);
     },
   };

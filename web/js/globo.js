@@ -8,7 +8,7 @@
 // pedaços nítidos da região na tela (mesmas imagens da NASA, servidas pela EOX, como no mapa grande).
 // Se as imagens não carregarem, usa a máscara simples de terra e mar (data/terra.png).
 
-import { pontoSubsolar } from './sol.js?v=1.17.1';
+import { pontoSubsolar } from './sol.js?v=1.17.2';
 
 const RAD = Math.PI / 180;
 const LUT = 8192; // tabela seno da latitude → linha da imagem (evita um asin por pixel)

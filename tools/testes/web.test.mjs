@@ -498,3 +498,8 @@ test('pedaços do mapa ficam guardados no aparelho entre versões, com limite', 
   assert.ok(re.test('https://tiles.maps.eox.at/wmts/1.0.0/blackmarble_3857/default/g/5/18/11.jpg'));
   assert.ok(!re.test('https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/5/18/11.jpg'), 'o satélite do mapa grande não entra');
 });
+
+test('segunda data abre no dia seguinte à primeira, na busca e em Monitorar', () => {
+  const js = readFileSync(new URL('js/passagens.js', raiz), 'utf8');
+  assert.match(js, /abrirDepois\(form\.ida, form\.volta, marcar\)/); assert.match(js, /abrirDepois\(sai1, sai2, marcarMon\)/);
+});
