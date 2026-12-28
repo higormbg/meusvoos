@@ -601,3 +601,15 @@ test('mala na conexão: a mesma regra no app e no monitor, com os casos que mais
   // Não é conexão: bate e volta, mais de 24 h.
   assert.equal(m('POA-CGH', 'CGH-POA'), null); assert.equal(malaEntre(v('POA-GRU', 0), v('GRU-FCO', 6)), null);
 });
+
+test('foto do mapa só entra inteira: pela metade espera, e se não completar conta como falha', async () => {
+  const { pixels } = await import(new URL('js/globo.js', raiz));
+  let vezes = 0, pronta = 3; const W = 4, H = 4, antes = { Image: globalThis.Image, document: globalThis.document };
+  globalThis.Image = class { constructor() { this.naturalWidth = W; this.naturalHeight = H; } set src(u) { this.u = u; setTimeout(() => this.onload()); } decode() { return Promise.resolve(); } };
+  globalThis.document = { createElement: () => ({ getContext: () => ({ drawImage() { vezes += 1; }, getImageData: (x, y, w, h) => ({ data: new Uint8ClampedArray(w * h * 4).fill(vezes >= pronta ? 255 : 0) }) }) }) };
+  try {
+    assert.equal((await pixels('a.jpg')).data[63], 255); assert.equal(vezes, 3);
+    vezes = 0; pronta = 99; await assert.rejects(pixels('a.jpg'), /incompleta/);
+    vezes = 0; assert.equal((await pixels('mascara.png', { opaca: false })).w, 4);
+  } finally { Object.assign(globalThis, antes); }
+});

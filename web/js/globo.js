@@ -8,27 +8,43 @@
 // pedaços nítidos da região na tela (mesmas imagens da NASA, servidas pela EOX, como no mapa grande).
 // Se as imagens não carregarem, usa a máscara simples de terra e mar (data/terra.png).
 
-import { pontoSubsolar } from './sol.js?v=1.20.1';
+import { pontoSubsolar } from './sol.js?v=1.20.2';
 
 const RAD = Math.PI / 180;
 let MASCARA = null; // { w, h, bits: Uint8Array }
 let TEX = null; // { w, h, dia: Uint32Array, noite: Uint32Array }
 let carregando = null;
 
-function pixels(src) {
-  return new Promise((resolve, reject) => {
-    const img = new Image();
-    img.decoding = 'async';
-    img.onload = () => {
-      const c = document.createElement('canvas');
-      c.width = img.width; c.height = img.height;
-      const g = c.getContext('2d', { willReadFrequently: true });
+const quadro = () => new Promise((ok) => { setTimeout(ok, 60); });
+
+/**
+ * Baixa uma imagem e devolve os pixels, só depois de TODA decodificada. O Safari às vezes avisa que
+ * carregou com a foto pela metade: o resto vinha vazio e o mapa saía em faixas pretas (28/12/2026).
+ * Foto não tem transparência: se a última linha veio vazia, espera e desenha de novo; se não
+ * completar, conta como falha (quem chamou tenta outra vez ou usa a foto do app).
+ */
+export async function pixels(src, { deFora = false, opaca = true } = {}) {
+  const img = new Image();
+  if (deFora) img.crossOrigin = 'anonymous';
+  const chegou = new Promise((ok, falha) => { img.onload = ok; img.onerror = () => falha(new Error(src)); });
+  img.src = src;
+  await chegou;
+  if (img.decode) await img.decode().catch(() => { /* confere pelos pixels, abaixo */ });
+  const c = document.createElement('canvas');
+  const w = img.naturalWidth, h = img.naturalHeight;
+  c.width = w; c.height = h;
+  const g = c.getContext('2d', { willReadFrequently: true });
+  try {
+    for (let vez = 0; vez < 4; vez++) {
+      if (vez) await quadro();
       g.drawImage(img, 0, 0);
-      resolve({ w: c.width, h: c.height, data: g.getImageData(0, 0, c.width, c.height).data });
-    };
-    img.onerror = () => reject(new Error(src));
-    img.src = src;
-  });
+      const fim = g.getImageData(0, h - 1, w, 1).data;
+      let inteira = true;
+      for (let k = 3; k < fim.length; k += 4) if (fim[k] !== 255) { inteira = false; break; }
+      if (inteira || !opaca) return { w, h, data: g.getImageData(0, 0, w, h).data };
+    }
+  } finally { c.width = c.height = 0; } // o iPhone tem limite de memória para canvas: devolve já
+  throw new Error(`imagem incompleta: ${src}`);
 }
 
 /** Imagem das luzes da noite (para a sombra do mapa grande), depois de carregarTerra(). */
@@ -43,7 +59,7 @@ export function carregarTerra() {
         if (d.w !== n.w || d.h !== n.h) throw new Error('tamanhos');
         TEX = { w: d.w, h: d.h, dia: new Uint32Array(d.data.buffer), noite: new Uint32Array(n.data.buffer) };
       })
-      .catch(() => pixels('data/terra.png').then((m) => {
+      .catch(() => pixels('data/terra.png', { opaca: false }).then((m) => {
         const bits = new Uint8Array(m.w * m.h);
         for (let i = 0; i < bits.length; i++) bits[i] = m.data[i * 4] > 127 ? 1 : 0;
         MASCARA = { w: m.w, h: m.h, bits };
@@ -79,24 +95,13 @@ export function planoDetalhe(amostras, pxGrau) {
   return null;
 }
 
-/** Um pedaço (256×256) como pixels. Fica na memória; no aparelho, quem guarda é o service worker. */
-function peca(camada, z, x, y) {
+/** Um pedaço (256×256) como pixels. Fica na memória; no aparelho, quem guarda é o service worker. `vez` > 1: endereço novo, para não reler do navegador uma cópia cortada. */
+function peca(camada, z, x, y, vez = 1) {
   const chave = `${camada}/${z}/${y}/${x}`;
   if (!pecas.has(chave)) {
-    const p = new Promise((ok, falha) => {
-      const img = new Image();
-      img.crossOrigin = 'anonymous'; img.decoding = 'async';
-      img.onload = () => {
-        const c = document.createElement('canvas');
-        c.width = c.height = PECA;
-        const g = c.getContext('2d', { willReadFrequently: true });
-        g.drawImage(img, 0, 0, PECA, PECA);
-        const px = new Uint32Array(g.getImageData(0, 0, PECA, PECA).data.buffer);
-        c.width = c.height = 0; // o iPhone tem limite de memória para canvas: devolve já
-        ok(px);
-      };
-      img.onerror = () => falha(new Error('pedaço do mapa'));
-      img.src = `${EOX}/${CAMADAS[camada]}/default/g/${z}/${y}/${x}.jpg`;
+    const p = pixels(`${EOX}/${CAMADAS[camada]}/default/g/${z}/${y}/${x}.jpg${vez > 1 ? `?v=${vez}` : ''}`, { deFora: true }).then((m) => {
+      if (m.w !== PECA || m.h !== PECA) throw new Error('tamanho do pedaço');
+      return new Uint32Array(m.data.buffer);
     });
     p.catch(() => pecas.delete(chave));
     pecas.set(chave, p);
@@ -111,7 +116,7 @@ function peca(camada, z, x, y) {
  */
 function montarCamada(camada, { z, x0, y0, nx, ny }, chegou, vivo, desistiu) {
   const w = nx * PECA, m = { px: new Uint32Array(w * ny * PECA), tem: new Uint8Array(nx * ny) }, n = 2 ** z;
-  const pedir = (i, j, vez) => peca(camada, z, (((x0 + i) % n) + n) % n, y0 + j).then((px) => {
+  const pedir = (i, j, vez) => peca(camada, z, (((x0 + i) % n) + n) % n, y0 + j, vez).then((px) => {
     if (!vivo()) return;
     for (let l = 0; l < PECA; l++) m.px.set(px.subarray(l * PECA, (l + 1) * PECA), (j * PECA + l) * w + i * PECA);
     m.tem[j * nx + i] = 1;
