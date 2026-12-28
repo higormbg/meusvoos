@@ -503,3 +503,9 @@ test('segunda data abre no dia seguinte à primeira, na busca e em Monitorar', (
   const js = readFileSync(new URL('js/passagens.js', raiz), 'utf8');
   assert.match(js, /abrirDepois\(form\.ida, form\.volta, marcar\)/); assert.match(js, /abrirDepois\(sai1, sai2, marcarMon\)/);
 });
+
+test('globo pinta aos poucos, guarda a última pintura e para quando a tela fecha', () => {
+  const js = readFileSync(new URL('js/globo.js', raiz), 'utf8');
+  assert.match(js, /function\* pintarEsfera/); assert.match(js, /performance\.now\(\) < fim/);
+  assert.match(js, /prontas\.get\(vista\)/); assert.match(js, /if \(st\.morto \|\|/);
+});

@@ -8,22 +8,12 @@
 // pedaços nítidos da região na tela (mesmas imagens da NASA, servidas pela EOX, como no mapa grande).
 // Se as imagens não carregarem, usa a máscara simples de terra e mar (data/terra.png).
 
-import { pontoSubsolar } from './sol.js?v=1.17.2';
+import { pontoSubsolar } from './sol.js?v=1.17.3';
 
 const RAD = Math.PI / 180;
-const LUT = 8192; // tabela seno da latitude → linha da imagem (evita um asin por pixel)
-let MASCARA = null; // { w, h, bits: Uint8Array, linhaDe: Uint16Array }
-let TEX = null; // { w, h, dia: Uint32Array, noite: Uint32Array, linhaDe: Uint16Array }
+let MASCARA = null; // { w, h, bits: Uint8Array }
+let TEX = null; // { w, h, dia: Uint32Array, noite: Uint32Array }
 let carregando = null;
-
-function tabelaLinhas(h) {
-  const linhaDe = new Uint16Array(LUT + 1);
-  for (let k = 0; k <= LUT; k++) {
-    const lat = Math.asin(k / LUT * 2 - 1);
-    linhaDe[k] = Math.min(h - 1, Math.floor((90 - lat / RAD) / 180 * h));
-  }
-  return linhaDe;
-}
 
 function pixels(src) {
   return new Promise((resolve, reject) => {
@@ -51,12 +41,12 @@ export function carregarTerra() {
     carregando = Promise.all([pixels('data/terra-dia.jpg?v=1'), pixels('data/terra-noite.jpg?v=1')])
       .then(([d, n]) => {
         if (d.w !== n.w || d.h !== n.h) throw new Error('tamanhos');
-        TEX = { w: d.w, h: d.h, dia: new Uint32Array(d.data.buffer), noite: new Uint32Array(n.data.buffer), linhaDe: tabelaLinhas(d.h) };
+        TEX = { w: d.w, h: d.h, dia: new Uint32Array(d.data.buffer), noite: new Uint32Array(n.data.buffer) };
       })
       .catch(() => pixels('data/terra.png').then((m) => {
         const bits = new Uint8Array(m.w * m.h);
         for (let i = 0; i < bits.length; i++) bits[i] = m.data[i * 4] > 127 ? 1 : 0;
-        MASCARA = { w: m.w, h: m.h, bits, linhaDe: tabelaLinhas(m.h) };
+        MASCARA = { w: m.w, h: m.h, bits };
       }))
       .catch((e) => { carregando = null; throw e; });
   }
@@ -151,6 +141,9 @@ function misturar(px, w, h, fx, fy, volta, out) {
 /** Quanto é dia (0 a 1) num ponto, pelo seno da altura do Sol: crepúsculo suave entre os dois. */
 function claridade(s) { let t = (s + 0.1) / 0.18; t = t < 0 ? 0 : t > 1 ? 1 : t; return t * t * (3 - 2 * t); }
 
+// As últimas pinturas prontas, por vista: reabrir a tela não começa borrado nem pinta de novo.
+const prontas = new Map();
+
 function cores() {
   const escuro = document.documentElement.dataset.theme === 'dark'
     || (document.documentElement.dataset.theme !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
@@ -222,7 +215,7 @@ export function criarGlobo(canvas, { rotas = [], pontos = [], rotulos = true, av
   // Centro e zoom pelo foco (ex.: só a próxima viagem), mas mostrando todos os pontos.
   const alvo = foco && foco.length ? foco : pontos;
   const c0 = centroDe(alvo);
-  const st = { lon: c0.lon, lat: Math.max(-60, Math.min(60, c0.lat)), zoom: 1, arrastando: false, pedido: false, img: null, imgKey: '', buf: null };
+  const st = { lon: c0.lon, lat: Math.max(-60, Math.min(60, c0.lat)), zoom: 1, arrastando: false, pedido: false, pintada: null, obra: null, vista: '' };
   let W = 0, H = 0, dpr = 1, cor = cores();
   // Rotas em destaque (a próxima viagem) por último, para ficarem por cima.
   const arcos = rotas.map((r) => ({ ...r, pts: arco(r.a, r.b) })).sort((x, y) => Number(Boolean(x.destaque)) - Number(Boolean(y.destaque)));
@@ -276,22 +269,29 @@ export function criarGlobo(canvas, { rotas = [], pontos = [], rotulos = true, av
     let espera = 0;
     const chegou = () => { // junta os que chegam colados, para não repintar um por um
       if (espera) return;
-      espera = setTimeout(() => { espera = 0; if (st.detChave !== chave) return; det.v += 1; st.det = det; pedir(); }, 120);
+      espera = setTimeout(() => { espera = 0; if (st.detChave !== chave) return; det.v += 1; st.det = det; pedir(); }, det.v ? 500 : 150);
     };
     camadas.forEach((c) => { det[c] = montarCamada(c, plano, chegou, () => st.detChave === chave && canvas.isConnected, () => { st.faltou = true; }); });
   }
 
-  function pintarEsfera(R, escala) {
+  /** O que faria a pintura mudar: vista, tamanho, tema, Sol e pedaços nítidos já chegados. */
+  function chaveEsfera(R, escala) {
+    const sol = TEX ? pontoSubsolar(new Date()) : null;
+    return [W, H, escala, R.toFixed(1), st.lon.toFixed(2), st.lat.toFixed(2), cor.escuro, sol ? `${sol.lon.toFixed(1)},${sol.lat.toFixed(1)}` : '',
+      st.det ? `${st.det.chave}#${quantasPecas()}` : '', Boolean(TEX)].join('|');
+  }
+
+  /**
+   * Pinta a esfera por faixas: a cada faixa devolve a vez, para quem chama poder parar e seguir no
+   * próximo quadro (nada trava). rapido: resolução baixa e sem suavizar, numa tacada só.
+   */
+  function* pintarEsfera(R, escala, rapido) {
     const fonte = TEX || MASCARA;
-    if (!fonte) return null;
     const sol = TEX ? pontoSubsolar(new Date()) : null;
     const lado = Math.ceil(2 * R * escala) + 2;
     const iw = Math.min(lado, Math.ceil(W * escala) + 2), ih = Math.min(lado, Math.ceil(H * escala) + 2);
-    const key = `${iw}x${ih}|${lado}|${st.lon.toFixed(2)}|${st.lat.toFixed(2)}|${cor.escuro}|${sol ? `${sol.lon.toFixed(1)},${sol.lat.toFixed(1)}` : ''}|${st.det ? `${st.det.chave}#${st.det.v}` : ''}|${st.arrastando}`;
-    if (st.img && st.imgKey === key) return st.img;
-    // Reaproveita o mesmo buffer enquanto o tamanho não muda (menos memória e coleta de lixo no arraste).
-    const img = st.buf && st.buf.width === iw && st.buf.height === ih ? st.buf : (st.buf = ctx.createImageData(iw, ih));
-    const d = img.data, { w, linhaDe } = fonte;
+    const img = ctx.createImageData(iw, ih);
+    const d = img.data, { w } = fonte;
     const lw = w / 360;
     const p0 = st.lat * RAD, sp = Math.sin(p0), cp = Math.cos(p0), l0 = st.lon * RAD;
     const r = R * escala, mx = iw / 2, my = ih / 2;
@@ -304,68 +304,141 @@ export function criarGlobo(canvas, { rotas = [], pontos = [], rotulos = true, av
       sz = sp * Math.sin(la) + cp * Math.cos(la) * Math.cos(dl);
     }
     // De perto, mistura os pixels vizinhos; no arraste não, para seguir o dedo sem travar.
-    const suave = !st.arrastando && esticada(R, escala), det = st.det;
+    const suave = !rapido && esticada(R, escala), det = rapido ? null : st.det;
     const cd = [0, 0, 0], cn = [0, 0, 0];
     const mar = cor.mar || [0, 0, 0], terra = cor.terra || [0, 0, 0];
-    for (let j = 0; j < ih; j++) {
-      const y = (my - j - 0.5) / r;
-      const ycp = y * cp, ysp = y * sp, y2 = y * y;
-      for (let i = 0; i < iw; i++) {
-        const x = (i + 0.5 - mx) / r;
-        const rho2 = x * x + y2;
-        const o = (j * iw + i) * 4;
-        if (rho2 > 1.0004) { d[o + 3] = 0; continue; } // fora da esfera (o buffer é reaproveitado)
-        const z = Math.sqrt(Math.max(0, 1 - rho2));
-        const sl = Math.max(-1, Math.min(1, ycp + z * sp));
-        const lonC = l0 + Math.atan2(x, z * cp - ysp); // contínua (sem o salto em 180°)
-        const lon = ((lonC / RAD + 540) % 360) - 180;
-        const u = Math.min(w - 1, Math.floor((lon + 180) * lw));
-        const idx = linhaDe[Math.round((sl + 1) * 0.5 * LUT)] * w + u;
-        if (TEX) {
-          const s = x * sx + y * sy + z * sz; // seno da altura do Sol neste ponto
-          const dia = claridade(s), noite = 1 - dia;
-          const luz = (0.62 + 0.38 * Math.min(1, Math.max(0, s) * 1.6)) * (0.8 + 0.2 * z) * dia;
-          // Uint32 em little-endian: R no byte baixo.
-          const lz = noite * 1.45;
-          let fx = 0, fy = 0, qual = -1; // qual pedaço da região cobre este ponto
-          if (det && !st.arrastando) {
-            const n = 2 ** det.z;
-            fx = ((lonC / RAD + 180) / 360 * n - det.x0) * PECA - 0.5; fy = (mercY(Math.max(-0.9999, Math.min(0.9999, sl))) * n - det.y0) * PECA - 0.5;
-            const pi = Math.floor((fx + 0.5) / PECA), pj = Math.floor((fy + 0.5) / PECA);
-            if (pi >= 0 && pj >= 0 && pi < det.nx && pj < det.ny) qual = pj * det.nx + pi;
+    const th = fonte.h, nDet = det ? 2 ** det.z : 0;
+    const g = [0, 0, 0, 0, 0, 0];
+
+    // Geografia de um ponto da tela, em g: posição na foto do mundo (x, y), seno da altura do Sol,
+    // profundidade e posição na região nítida (x, y). Devolve a distância² ao centro (1 = borda).
+    const geo = (x, y) => {
+      const rho2 = x * x + y * y, z = Math.sqrt(Math.max(0, 1 - rho2));
+      const sl = Math.max(-1, Math.min(1, y * cp + z * sp));
+      const lon = (l0 + Math.atan2(x, z * cp - y * sp)) / RAD; // contínua (sem o salto em 180°)
+      g[0] = (lon + 180) * lw - 0.5; g[1] = (0.5 - Math.asin(sl) / Math.PI) * th - 0.5;
+      g[2] = x * sx + y * sy + z * sz; g[3] = z;
+      if (det) { g[4] = ((lon + 180) / 360 * nDet - det.x0) * PECA - 0.5; g[5] = (mercY(Math.max(-0.9999, Math.min(0.9999, sl))) * nDet - det.y0) * PECA - 0.5; }
+      return rho2;
+    };
+
+    // Cor de um pixel. Uint32 em little-endian: R no byte baixo.
+    const pintar = (o, bx, by, sen, z, fx, fy) => {
+      const u = ((Math.floor(bx + 0.5) % w) + w) % w, idx = Math.max(0, Math.min(th - 1, Math.floor(by + 0.5))) * w + u;
+      if (!TEX) {
+        const t = MASCARA.bits[idx], luz = cor.escuro ? 0.55 + 0.45 * z : 0.82 + 0.18 * z, c = t ? terra : mar;
+        d[o] = c[0] * luz; d[o + 1] = c[1] * luz; d[o + 2] = c[2] * luz;
+        return;
+      }
+      const dia = sen <= -0.1 ? 0 : sen >= 0.08 ? 1 : claridade(sen), noite = 1 - dia;
+      const luz = dia && (0.62 + 0.38 * Math.min(1, Math.max(0, sen) * 1.6)) * (0.8 + 0.2 * z) * dia, lz = noite * 1.45;
+      if (suave) {
+        let qual = -1; // qual pedaço da região cobre este ponto
+        if (det) { const pi = Math.floor((fx + 0.5) / PECA), pj = Math.floor((fy + 0.5) / PECA); if (pi >= 0 && pj >= 0 && pi < det.nx && pj < det.ny) qual = pj * det.nx + pi; }
+        if (dia) { if (qual >= 0 && det.dia && det.dia.tem[qual]) misturar(det.dia.px, det.w, det.h, fx, fy, false, cd); else misturar(TEX.dia, w, th, bx, by, true, cd); }
+        if (noite) { if (qual >= 0 && det.noite && det.noite.tem[qual]) misturar(det.noite.px, det.w, det.h, fx, fy, false, cn); else misturar(TEX.noite, w, th, bx, by, true, cn); }
+      } else {
+        const pd = TEX.dia[idx], pn = TEX.noite[idx];
+        cd[0] = pd & 255; cd[1] = (pd >>> 8) & 255; cd[2] = (pd >>> 16) & 255;
+        cn[0] = pn & 255; cn[1] = (pn >>> 8) & 255; cn[2] = (pn >>> 16) & 255;
+      }
+      d[o] = (dia ? cd[0] * luz : 0) + (noite ? cn[0] * lz + 4 * noite : 0);
+      d[o + 1] = (dia ? cd[1] * luz : 0) + (noite ? cn[1] * lz + 7 * noite : 0);
+      d[o + 2] = (dia ? cd[2] * luz : 0) + (noite ? cn[2] * lz + 16 * noite : 0);
+    };
+
+    // A conta da esfera é cara e muda devagar: faz só nos cantos de quadradinhos e, por dentro, segue
+    // em linha reta. Na borda do globo e nos polos, onde a curva é forte, faz pixel a pixel.
+    const Q = suave ? 8 : 4, cols = Math.ceil(iw / Q) + 1, lins = Math.ceil(ih / Q) + 1;
+    const nos = new Float64Array(cols * lins * 6), dentro = new Uint8Array(cols * lins);
+    for (let j = 0; j < lins; j++) for (let i = 0; i < cols; i++) {
+      const k = j * cols + i, rho2 = geo((i * Q + 0.5 - mx) / r, (my - j * Q - 0.5) / r);
+      dentro[k] = rho2 < 0.9 ? 1 : 0;
+      for (let c = 0; c < 6; c++) nos[k * 6 + c] = g[c];
+    }
+    const e = [0, 0, 0, 0, 0, 0], p = [0, 0, 0, 0, 0, 0];
+    for (let cj = 0; cj < lins - 1; cj++) {
+      if (cj) yield null;
+      for (let ci = 0; ci < cols - 1; ci++) {
+        const k = cj * cols + ci, A = k * 6, B = A + 6, C = (k + cols) * 6, D = C + 6;
+        const i1 = Math.min(iw, (ci + 1) * Q), j1 = Math.min(ih, (cj + 1) * Q);
+        const reto = dentro[k] && dentro[k + 1] && dentro[k + cols] && dentro[k + cols + 1]
+          && Math.abs(nos[A] - nos[B]) + Math.abs(nos[C] - nos[D]) + Math.abs(nos[A] - nos[C]) < 60 * lw;
+        if (reto) {
+          for (let j = cj * Q; j < j1; j++) {
+            const v = (j - cj * Q) / Q;
+            for (let c = 0; c < 6; c++) { e[c] = nos[A + c] + (nos[C + c] - nos[A + c]) * v; p[c] = (nos[B + c] + (nos[D + c] - nos[B + c]) * v - e[c]) / Q; }
+            let bx = e[0], by = e[1], sen = e[2], z = e[3], fx = e[4], fy = e[5];
+            for (let i = ci * Q, o = (j * iw + i) * 4; i < i1; i++, o += 4) {
+              pintar(o, bx, by, sen, z, fx, fy);
+              d[o + 3] = 255;
+              bx += p[0]; by += p[1]; sen += p[2]; z += p[3]; fx += p[4]; fy += p[5];
+            }
           }
-          if (suave) {
-            const bx = (lon + 180) * lw - 0.5, by = (0.5 - Math.asin(sl) / Math.PI) * TEX.h - 0.5;
-            if (dia > 0) { if (qual >= 0 && det.dia && det.dia.tem[qual]) misturar(det.dia.px, det.w, det.h, fx, fy, false, cd); else misturar(TEX.dia, w, TEX.h, bx, by, true, cd); }
-            if (noite > 0) { if (qual >= 0 && det.noite && det.noite.tem[qual]) misturar(det.noite.px, det.w, det.h, fx, fy, false, cn); else misturar(TEX.noite, w, TEX.h, bx, by, true, cn); }
-          } else {
-            const pd = TEX.dia[idx], pn = TEX.noite[idx];
-            cd[0] = pd & 255; cd[1] = (pd >>> 8) & 255; cd[2] = (pd >>> 16) & 255;
-            cn[0] = pn & 255; cn[1] = (pn >>> 8) & 255; cn[2] = (pn >>> 16) & 255;
-          }
-          d[o] = cd[0] * luz + cn[0] * lz + 4 * noite;
-          d[o + 1] = cd[1] * luz + cn[1] * lz + 7 * noite;
-          d[o + 2] = cd[2] * luz + cn[2] * lz + 16 * noite;
-        } else {
-          const t = MASCARA.bits[idx];
-          const luz = cor.escuro ? 0.55 + 0.45 * z : 0.82 + 0.18 * z;
-          d[o] = (t ? terra[0] : mar[0]) * luz; d[o + 1] = (t ? terra[1] : mar[1]) * luz; d[o + 2] = (t ? terra[2] : mar[2]) * luz;
+          continue;
         }
-        // Borda suave (antisserrilhado)
-        const borda = (1 - Math.sqrt(rho2)) * r;
-        d[o + 3] = borda >= 1 ? 255 : Math.max(0, borda) * 255;
+        for (let j = cj * Q; j < j1; j++) for (let i = ci * Q; i < i1; i++) {
+          const o = (j * iw + i) * 4, x = (i + 0.5 - mx) / r, y = (my - j - 0.5) / r;
+          if (x * x + y * y > 1.0004) { d[o + 3] = 0; continue; } // fora da esfera (o buffer é reaproveitado)
+          const rho2 = geo(x, y);
+          pintar(o, g[0], g[1], g[2], g[3], g[4], g[5]);
+          const borda = (1 - Math.sqrt(rho2)) * r; // borda suave (antisserrilhado)
+          d[o + 3] = borda >= 1 ? 255 : Math.max(0, borda) * 255;
+        }
       }
     }
-    st.img = img; st.imgKey = key;
     return img;
   }
 
   const tmp = document.createElement('canvas');
-  const tctx = tmp.getContext('2d');
+
+  const quantasPecas = () => (st.det ? ['dia', 'noite'].reduce((n, c) => n + (st.det[c] ? st.det[c].tem.reduce((a, b) => a + b, 0) : 0), 0) : 0);
+
+  /** Passa a pintura para um canvas. A boa ganha um canvas só dela e fica para a próxima vez que a tela abrir. */
+  function guardar(img, e, key) {
+    const c = key ? document.createElement('canvas') : tmp;
+    if (c.width !== img.width || c.height !== img.height) { c.width = img.width; c.height = img.height; }
+    c.getContext('2d').putImageData(img, 0, 0);
+    st.pintada = { c, w: img.width, h: img.height, e, key, pecas: key ? quantasPecas() : 0, em: performance.now() };
+    if (!key || st.arrastando) return;
+    prontas.delete(st.vista); prontas.set(st.vista, st.pintada);
+    while (prontas.size > 3) prontas.delete(prontas.keys().next().value);
+  }
+
+  /**
+   * Deixa em st.pintada a melhor pintura possível agora. Tela reaberta: começa pela última pronta.
+   * Arrastando ou na primeira vez, a rápida; a boa é feita aos poucos, uns 7 ms por quadro, e troca
+   * de uma vez quando fica pronta.
+   */
+  function esfera(R, escala, rapida) {
+    if (!TEX && !MASCARA) return;
+    const vista = [W, H, R.toFixed(1), st.lon.toFixed(2), st.lat.toFixed(2), cor.escuro, Boolean(TEX)].join('|');
+    if (st.arrastando || st.vista !== vista) {
+      st.vista = vista; st.obra = null;
+      const pronta = !st.arrastando && prontas.get(vista);
+      if (pronta) st.pintada = pronta;
+      else {
+        const faz = pintarEsfera(R, rapida, true);
+        let p = faz.next();
+        while (!p.done) p = faz.next();
+        guardar(p.value, rapida, '');
+      }
+      if (st.arrastando) return;
+    }
+    const key = chaveEsfera(R, escala);
+    if (st.pintada.key === key) { st.obra = null; return; }
+    // Os pedaços nítidos ainda estão voltando da memória: não troca uma pintura nítida por uma borrada.
+    if (st.pintada.pecas > quantasPecas() && performance.now() - st.pintada.em < 10 * 60000) return;
+    if (!st.obra || st.obra.key !== key) st.obra = { key, faz: pintarEsfera(R, escala, false) };
+    const fim = performance.now() + 7;
+    let p;
+    do { p = st.obra.faz.next(); } while (!p.done && performance.now() < fim);
+    if (p.done) { guardar(p.value, escala, key); st.obra = null; } else if (canvas.isConnected) pedir();
+  }
 
   function desenhar() {
     st.pedido = false;
-    if (!W || !H) return;
+    if (st.morto || !W || !H) return; // a tela fechou no meio da pintura
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, W, H);
     const R = raio(), cx = W / 2, cy = H / 2;
@@ -383,13 +456,12 @@ export function criarGlobo(canvas, { rotas = [], pontos = [], rotulos = true, av
     // custa tempo. Rotas e rótulos continuam na resolução da tela.
     // Com os pedaços nítidos da região, aí sim vale a resolução da tela.
     detalhar(R);
-    const escala = st.arrastando ? Math.min(1, dpr) * 0.6 : Math.min(dpr, st.det ? 2 : 1.5);
-    const img = pintarEsfera(R, escala);
-    if (img) {
-      if (tmp.width !== img.width || tmp.height !== img.height) { tmp.width = img.width; tmp.height = img.height; }
-      tctx.putImageData(img, 0, 0);
+    const rapida = Math.min(1, dpr) * 0.6, escala = st.arrastando ? rapida : Math.min(dpr, st.det ? 2 : 1.5);
+    esfera(R, escala, rapida);
+    if (st.pintada) {
+      const { c, w, h, e } = st.pintada;
       ctx.imageSmoothingEnabled = true;
-      ctx.drawImage(tmp, cx - img.width / escala / 2, cy - img.height / escala / 2, img.width / escala, img.height / escala);
+      ctx.drawImage(c, cx - w / e / 2, cy - h / e / 2, w / e, h / e);
     } else {
       ctx.fillStyle = cor.real ? '#0b1d33' : `rgb(${cor.mar.join(',')})`;
       ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.fill();
@@ -498,7 +570,7 @@ export function criarGlobo(canvas, { rotas = [], pontos = [], rotulos = true, av
     const r = canvas.getBoundingClientRect();
     W = r.width; H = r.height; dpr = Math.min(2, window.devicePixelRatio || 1);
     canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
-    st.img = null;
+    st.vista = '';
     pedir();
   }
   const ro = new ResizeObserver(medir);
@@ -534,7 +606,7 @@ export function criarGlobo(canvas, { rotas = [], pontos = [], rotulos = true, av
       if (!pinca || !aoTocar) pinca = dist;
     } else {
       const R = raio();
-      st.lon -= (atual.x - ant.x) / R / RAD;
+      st.lon = ((st.lon - (atual.x - ant.x) / R / RAD + 540) % 360) - 180;
       st.lat = Math.max(-80, Math.min(80, st.lat + (atual.y - ant.y) / R / RAD));
     }
     pedir();
@@ -543,7 +615,7 @@ export function criarGlobo(canvas, { rotas = [], pontos = [], rotulos = true, av
     toques.delete(e.pointerId);
     if (toques.size < 2) pinca = 0;
     if (!toques.size) {
-      st.arrastando = false; st.img = null; setTimeout(pedir, 60);
+      st.arrastando = false; setTimeout(pedir, 60);
       const toque = inicio && !inicio.moveu && e.type === 'pointerup' && performance.now() - inicio.t < 350;
       inicio = null;
       if (toque && aoTocar) aoTocar({ lon: st.lon, lat: st.lat, zoom: st.zoom });
@@ -555,7 +627,7 @@ export function criarGlobo(canvas, { rotas = [], pontos = [], rotulos = true, av
   if (!aoTocar) canvas.addEventListener('wheel', (e) => {
     e.preventDefault();
     st.zoom = Math.max(0.8, Math.min(8, st.zoom * (e.deltaY < 0 ? 1.1 : 0.9)));
-    st.img = null; pedir();
+    pedir();
   }, { passive: false });
   if (aoTocar) {
     canvas.tabIndex = 0;
@@ -564,7 +636,7 @@ export function criarGlobo(canvas, { rotas = [], pontos = [], rotulos = true, av
   }
 
   const mq = matchMedia('(prefers-color-scheme: dark)');
-  const trocouTema = () => { cor = cores(); st.img = null; pedir(); };
+  const trocouTema = () => { cor = cores(); st.vista = ''; pedir(); };
   mq.addEventListener('change', trocouTema);
   window.addEventListener('mv-tema', trocouTema);
   window.addEventListener('mv-posicao', pedir); // chegou posição real do avião
@@ -573,7 +645,7 @@ export function criarGlobo(canvas, { rotas = [], pontos = [], rotulos = true, av
   // O avião estimado também anda a cada minuto.
   const relogio = setInterval(() => { if (st.faltou) { st.faltou = false; st.detChave = ''; } if ((TEX || typeof aviao === 'function') && !document.hidden && canvas.isConnected) pedir(); }, 60000);
 
-  carregarTerra().then(() => { cor = cores(); st.img = null; pedir(); }).catch(() => pedir());
+  carregarTerra().then(() => { cor = cores(); st.vista = ''; pedir(); }).catch(() => pedir());
   medir();
 
   return {
@@ -586,6 +658,6 @@ export function criarGlobo(canvas, { rotas = [], pontos = [], rotulos = true, av
       st.ceu = { t, avioes: r.avioes, ini: r.avioes.map((_, i) => ja[i] ?? novo) };
       pedir();
     },
-    destruir() { clearInterval(relogio); ro.disconnect(); mq.removeEventListener('change', trocouTema); window.removeEventListener('mv-tema', trocouTema); window.removeEventListener('mv-posicao', pedir); st.buf = null; st.img = null; },
+    destruir() { clearInterval(relogio); ro.disconnect(); mq.removeEventListener('change', trocouTema); window.removeEventListener('mv-tema', trocouTema); window.removeEventListener('mv-posicao', pedir); st.morto = true; st.obra = null; st.pintada = null; },
   };
 }
