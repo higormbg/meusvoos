@@ -1,8 +1,8 @@
 // Cartão de um trecho de voo (Próximos, Voo e a página pública de acompanhamento).
 
-import { esc, icon, dataCurta, diaSemana, duracao, num } from './ui.js?v=1.22.0';
-import { STATUS, difFuso, progressoVoo, posicaoEstimada, talvezNoAr, receberPosicao } from './dados.js?v=1.22.0';
-import { logoCia } from './logos.js?v=1.22.0';
+import { esc, icon, dataCurta, diaSemana, duracao, num } from './ui.js?v=1.22.1';
+import { STATUS, difFuso, progressoVoo, posicaoEstimada, talvezNoAr, receberPosicao, chegadaViva, pousando } from './dados.js?v=1.22.1';
+import { logoCia } from './logos.js?v=1.22.1';
 
 export const pill = (status) => {
   const s = STATUS[status] || STATUS.programado;
@@ -32,9 +32,9 @@ export function bagagemTxt(v, publico = false, agora = Date.now()) {
 export function aoVivoHtml(v, publico = false) {
   if (v.emVoo || v.voandoPrevisto) {
     const pr = progressoVoo(v);
-    const chega = v.pousoPrev ? Math.max(0, v.pousoPrev - Date.now()) : 0;
+    const chega = Math.max(0, chegadaViva(v) - Date.now());
     const inicio = v.emVoo ? `<b>No ar</b> · ${v.decolouTxt} ${esc(horaEm(v.realDep, v.o))}` : v.visto ? '<b>No ar</b> · avião localizado' : '<b>Deve estar no ar</b> · pelo horário (a API não respondeu)';
-    return `<div class="ao-vivo" data-id="${esc(v.id)}"><span class="pulso" aria-hidden="true"></span><span>${inicio}${chega ? ` · chega em ${esc(duracao(Math.round(chega / 60000)))}` : ''}${pr ? ` · faltam ${num(pr.falta)} km` : ''}</span>${pr ? `<span class="progresso"><span data-w="${Math.round(pr.frac * 100)}"></span></span>` : ''}</div>`;
+    return `<div class="ao-vivo" data-id="${esc(v.id)}"><span class="pulso" aria-hidden="true"></span><span>${inicio}${pousando(v) ? ' · pousando' : chega ? ` · chega em ${esc(duracao(Math.round(chega / 60000)))}` : ''}${pr ? ` · faltam ${num(pr.falta)} km` : ''}</span>${pr ? `<span class="progresso"><span data-w="${Math.round(pr.frac * 100)}"></span></span>` : ''}</div>`;
   }
   if (v.realArr && Date.now() - v.realArr < 12 * 3600e3) {
     return `<div class="ao-vivo is-pousou">${icon('plane', 'ico ico-sm')}<span><b>Pousou ${v.aproxArr ? 'por volta de ' : ''}${esc(horaEm(v.realArr, v.d))}</b>${v.aproxArr ? '' : ` (${esc(difTxt(v.atrasoChegada))})`}${v.api_esteira && !bagagemTxt(v, publico) ? ` · esteira ${esc(v.api_esteira)}` : ''}${v.api_portao_chegada ? ` · portão ${esc(v.api_portao_chegada)}` : ''}</span>${bagagemTxt(v, publico) ? `<span class="bagagem">${icon('bag', 'ico ico-sm')}<span>${esc(bagagemTxt(v, publico))}</span></span>` : ''}</div>`;

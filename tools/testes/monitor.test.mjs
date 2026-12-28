@@ -1175,7 +1175,7 @@ test('API diz "em voo" sem a hora: quem confirma é o sinal do avião; sem sinal
   const monta = (fila) => { const a = ambiente(fila); soAvs(a.ctx, a.props); a.ctx.coordDe_ = (c) => ({ POA: [-29.99, -51.17], GRU: [-23.43, -46.47] })[c];
     return [a.ctx, { ...voo(), matricula: '', aeronave: '', chegada_utc: '2030-03-10T17:50:00.000Z', duracao: 110 }]; };
   // No chão aos 7 min; no ar aos 27, a 148 km de Porto Alegre: volta uns 20 min.
-  let [ctx, v] = monta([ativo, aviao({ alt_baro: 'ground' }), nada, ativo, aviao()]);
+  let [ctx, v] = monta([ativo, aviao({ alt_baro: 'ground' }), ativo, aviao()]);
   assert.equal(ctx.verificarVoo_(v, Date.parse('2030-03-10T16:07:00Z')).avisos.length, 0); assert.ok(!v.real_partida);
   let r = ctx.verificarVoo_(v, Date.parse('2030-03-10T16:27:00Z'));
   assert.match(r.avisos[0].mensagem, /decolou por volta das 13:0[6-9], chegada prevista às 14:50\./);
@@ -1200,6 +1200,30 @@ test('API diz "em voo" sem a hora: quem confirma é o sinal do avião; sem sinal
   assert.match(r.avisos[0].mensagem, /já pousou em GRU\.$/); assert.equal(v.real_chegada, '2030-03-10T17:50:00.000Z'); assert.equal(v.real_aprox, '3'); assert.equal(v.duracao, 110);
   r = ctx.verificarVoo_(v, Date.parse('2030-03-10T18:44:00Z'));
   assert.ok(!r.avisos.some((x) => x.tipo === 'pousou')); assert.equal(v.real_chegada, '2030-03-10T17:44:00.000Z'); assert.equal(v.real_aprox, '');
+});
+
+test('hora do pouso pela posição do avião: consulta logo depois, e o chão do destino confirma o pouso', () => {
+  const M = 60000, memo = {}, t = (s) => Date.parse(`2030-03-10T${s}:00Z`);
+  const aviao = (x) => ({ code: 200, body: { ac: [{ flight: 'TAM9001', r: 'PR-AAA', t: 'A321', lat: -23.6, lon: -46.6, alt_baro: 3000, gs: 140, track: 13, seen_pos: 0, ...x }] } });
+  const ativo = () => { const b = avs({ status: 'active' }); b.data[0].aircraft = null; return { code: 200, body: b }; };
+  const { ctx, props } = ambiente([aviao(), ativo(), aviao({ alt_baro: 'ground', lat: -23.43, lon: -46.47 })]);
+  soAvs(ctx, props);
+  ctx.CacheService = { getScriptCache: () => ({ get: (k) => memo[k] ?? null, put: (k, x) => { memo[k] = x; } }) };
+  ctx.coordDe_ = (c) => ({ POA: [-29.99, -51.17], GRU: [-23.43, -46.47] })[c];
+  const v = { ...voo(), chegada_utc: '2030-03-10T17:50:00.000Z', duracao: 110, real_partida: '2030-03-10T16:00:00.000Z', real_aprox: '1' };
+  // Adiantado: às 17:30 está a 23 km; pousa em uns 5 min, então confere em 10 (e não às 17:58).
+  const eta = ctx.etaPeloSinal_(v, t('17:30'));
+  assert.ok(eta > t('17:34') && eta < t('17:37'), new Date(eta).toISOString());
+  assert.equal(ctx.proximaConsultaMs_(v, t('17:30'), eta), eta + 5 * M - t('17:30'));
+  assert.equal(ctx.proximaConsultaMs_(v, t('17:50'), eta), 10 * M, 'passou da hora: de 10 em 10');
+  delete memo['pos:v1'];
+  // A API ainda diz "em voo", mas ele já está no chão do destino.
+  const r = ctx.verificarVoo_(v, t('17:41'));
+  assert.deepEqual(Array.from(r.avisos, (a) => a.tipo), ['pousou']);
+  assert.match(r.avisos[0].mensagem, /já pousou em GRU/); assert.equal(v.real_chegada, '2030-03-10T17:41:00.000Z'); assert.equal(v.real_aprox, '3');
+  assert.equal(ctx.etaPeloSinal_(v, t('17:42')), 0, 'pousou: não calcula mais');
+  // Avião no chão de outro aeroporto não conta.
+  assert.equal(ctx.pousoPeloSinal_({ ...v, real_chegada: '', destino: 'POA' }, t('17:42')), '');
 });
 
 test('mala na conexão: o aviso de pouso e o lembrete de saída já dizem onde pegar', () => {

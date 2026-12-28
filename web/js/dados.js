@@ -2,8 +2,8 @@
 // distância, duração, fusos, estatísticas do Passaporte e agrupamento de viagens.
 // Tudo roda no aparelho; a API só guarda e devolve os voos.
 
-import { hojeIso } from './ui.js?v=1.22.0';
-import { malaEntre } from './malas.js?v=1.22.0';
+import { hojeIso } from './ui.js?v=1.22.1';
+import { malaEntre } from './malas.js?v=1.22.1';
 
 let AEROS = null;
 let carregando = null;
@@ -276,11 +276,24 @@ export function rumo(a, b) {
  * decolagem). Quando a API manda posição nova, ela vira o ponto de partida e a conta recomeça.
  * Devolve { lat, lon, dir, estimada, base: 'api'|'decolagem'|'horario', alt, vel, media, quandoReal }.
  */
+/** Minutos até pousar, pela distância que falta (igual a restanteMin_ em api/AoVivo.gs; conferido num voo real POA → CGH: a 200 km dava 20:49, e foi). */
+export const restanteMin = (km) => (km <= 150 ? (km / 400) * 60 : 22.5 + ((km - 150) / 800) * 60) + 2;
+
+/** Hora do pouso (ms): pela posição real do avião, se foi vista há pouco; senão, a prevista. */
+export function chegadaViva(v, agora = Date.now()) {
+  const p = v.posApi;
+  if (p && p.fonte === 'adsb' && v.d && agora - Date.parse(p.quando) < 10 * 60000) return Math.max(agora + 60000, Date.parse(p.quando) + restanteMin(distKm(p, v.d)) * 60000);
+  return v.pousoPrev || 0;
+}
+
+/** Já na reta final: baixo e perto do destino. */
+export const pousando = (v, agora = Date.now()) => Boolean(v.posApi && v.posApi.fonte === 'adsb' && v.d && agora - Date.parse(v.posApi.quando) < 5 * 60000 && Number(v.posApi.alt) < 2500 && distKm(v.posApi, v.d) < 30);
+
 export function posicaoEstimada(v, agora = Date.now()) {
   if (!v || !v.o || !v.d || !(v.emVoo || v.voandoPrevisto)) return null;
   const decolou = v.realDep || (v.depUtc + 15 * 60000);
   const durMs = (v.dur || Math.round(distKm(v.o, v.d) / 780 * 60 + 28)) * 60000;
-  const pouso = v.pousoPrev || (v.arrUtc || decolou + durMs) + (v.atrasoPartida > 0 ? v.atrasoPartida * 60000 : 0);
+  const pouso = chegadaViva(v, agora) || (v.arrUtc || decolou + durMs) + (v.atrasoPartida > 0 ? v.atrasoPartida * 60000 : 0);
   let base = v.o, t0 = decolou, tipo = v.realDep ? 'decolagem' : 'horario', real = null;
   const p = v.posApi;
   if (p && posPlausivel(p, v)) {

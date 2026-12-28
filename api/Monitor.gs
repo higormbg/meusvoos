@@ -102,23 +102,25 @@ function intervaloMs_(h) {
  * quanto tempo olhar de novo (12 min depois da partida prevista, 8 depois do pouso previsto e, se
  * ainda não aconteceu, de 15 em 15 por até 90 min). 0 = fora dessas janelas.
  */
-function pertoMs_(v, agora) {
+function pertoMs_(v, agora, eta) {
   var M = 60000;
   if (v.real_chegada) return 0;
-  var alvo = v.real_partida ? previstoMs_(chegadaMs_(v), v.chegada, v.api_chegada) : previstoMs_(partidaMs_(v), v.partida, v.api_partida);
+  var noAr = !!(v.real_partida && eta); // com o avião localizado, a hora do pouso vem da posição dele: 5 min depois, e de 10 em 10
+  var alvo = noAr ? eta : v.real_partida ? previstoMs_(chegadaMs_(v), v.chegada, v.api_chegada) : previstoMs_(partidaMs_(v), v.partida, v.api_partida);
   if (!(agora > alvo - 75 * M && agora < alvo + 90 * M)) return 0;
+  if (noAr) return agora < alvo ? alvo + 5 * M - agora : 10 * M;
   return Math.max(alvo + (v.real_partida ? 8 : 12) * M - agora, 15 * M);
 }
 
-function proximaConsultaMs_(v, agora) {
+function proximaConsultaMs_(v, agora, eta) {
   var H = 3600e3;
   if (v.real_chegada && v.status !== 'realizado') return 15 * 60000; // esteira
-  var perto = pertoMs_(v, agora);
+  var perto = pertoMs_(v, agora, eta);
   if (perto) return perto;
   var h = (partidaMs_(v) - agora) / H;
   if (h > 0) return intervaloMs_(h);
   if (!v.real_partida) return H;
-  var pouso = previstoMs_(chegadaMs_(v), v.chegada, v.api_chegada) || chegadaMs_(v);
+  var pouso = eta || previstoMs_(chegadaMs_(v), v.chegada, v.api_chegada) || chegadaMs_(v);
   var ate = pouso - 1.5 * H - agora;
   if (ate > 3 * H) return 3 * H;
   if (ate > H) return ate;
@@ -516,11 +518,14 @@ function aoVivo_(v, f, h, tinhaEsteira) {
   v.api_posicao = f.posicao && !f.chegou ? JSON.stringify(f.posicao) : (f.chegou ? '' : str_(v.api_posicao));
   // "Pousou" sem a hora e o avião ainda transmitindo do ar: também é palpite, confere na próxima.
   if (f.chegou && !f.real_chegada && !v.real_chegada && posicaoAoVivo_(v, agora)) f.chegou = false;
+  // A API ainda diz "em voo", mas o avião já está taxiando no destino (28/12/2026: chegou 16 min adiantado).
+  var chao = !f.chegou && v.real_partida && !v.real_chegada ? pousoPeloSinal_(v, agora) : '';
+  if (chao) { f.chegou = true; v.api_posicao = ''; }
   // Pousou.
   if (f.chegou && !v.real_chegada) {
     // Sem a hora do pouso, vale a chegada prevista, marcada como aproximada (28/12/2026: a consulta das 15:04 virou "pousou 15:04"; foi 14:54).
     marcarAprox_(v, 2, !f.real_chegada);
-    v.real_chegada = f.real_chegada || new Date(Math.min(agora, Date.parse(f.prev_chegada_utc) || previstoMs_(progChegada, v.chegada, v.api_chegada))).toISOString();
+    v.real_chegada = f.real_chegada || chao || new Date(Math.min(agora, Date.parse(f.prev_chegada_utc) || previstoMs_(progChegada, v.chegada, v.api_chegada))).toISOString();
     var extra = [v.api_portao_chegada ? 'portão ' + v.api_portao_chegada : '', v.api_esteira ? 'bagagem na esteira ' + v.api_esteira : ''].filter(Boolean).join(', ');
     avisos.push(aviso_(v, 'pousou', (aprox_(v, 2) ? 'já pousou em ' + v.destino : 'pousou em ' + v.destino + ' às ' + hora(v.real_chegada, v.destino) + ' (' + dif(v.real_chegada, progChegada) + ')') + (extra ? '; ' + extra : '') + '.'));
     if (f.duracao_real) v.duracao = f.duracao_real;
@@ -620,7 +625,7 @@ function monitorar() {
         erros.push(v.voo + ': ' + e.message);
         if (e.code === 'RATE_LIMITED' || e.code === 'MISCONFIGURED') throw e;
       }
-      v.api_proxima = new Date(agora + proximaConsultaMs_(v, agora)).toISOString();
+      v.api_proxima = new Date(agora + proximaConsultaMs_(v, agora, etaPeloSinal_(v, agora))).toISOString();
       v.atualizado = agoraIso_();
       gravarVoo_(v);
     });

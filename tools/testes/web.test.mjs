@@ -620,3 +620,21 @@ test('foto do mapa só entra inteira: pela metade espera, e se não completar co
     vezes = 0; assert.equal((await pixels('mascara.png', { opaca: false })).w, 4);
   } finally { Object.assign(globalThis, antes); }
 });
+
+test('"chega em" acompanha a posição real: perto diz pousando, longe usa a distância, sem sinal volta ao horário', async () => {
+  const { chegadaViva, pousando, restanteMin } = await import(new URL('js/dados.js', raiz));
+  const { aoVivoHtml } = await import(new URL('js/cartao.js', raiz));
+  const agora = Date.now(), d = { lat: -23.626, lon: -46.656 };
+  const p = (x) => ({ fonte: 'adsb', lat: -23.58, lon: -46.68, alt: 850, vel: 243, quando: new Date(agora - 30000).toISOString(), ...x });
+  const v = { d, pousoPrev: agora + 17 * 60000, posApi: p({}) };
+  assert.ok(pousando(v, agora)); assert.ok(chegadaViva(v, agora) - agora < 4 * 60000);
+  assert.equal(pousando({ ...v, posApi: p({ alt: 9000 }) }, agora), false);
+  perto(restanteMin(200), 28, 1, '200 km (voo real: 28 min)');
+  assert.equal(chegadaViva({ ...v, posApi: p({ quando: new Date(agora - 30 * 60000).toISOString() }) }, agora), v.pousoPrev, 'sinal velho');
+  // O mesmo tanto na API (api/AoVivo.gs).
+  const m = /function restanteMin_\(km\) \{ return (.+); \}/.exec(readFileSync(new URL('../../api/AoVivo.gs', import.meta.url), 'utf8'))[1];
+  for (const km of [0, 6, 150, 151, 900, 9000]) perto(new Function('km', `return ${m}`)(km), restanteMin(km), 1e-9, 'API e app iguais');
+  const o = { id: 'x', emVoo: true, decolouTxt: 'saiu às', realDep: agora - 80 * 60000, o: { lat: -29.99, lon: -51.17, tz: 'America/Sao_Paulo' }, dur: 100 };
+  const html = aoVivoHtml({ ...v, ...o, pos: { lat: -23.58, lon: -46.68 } });
+  assert.match(html, /pousando/); assert.doesNotMatch(html, /chega em/);
+});

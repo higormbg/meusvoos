@@ -62,6 +62,36 @@ function posicaoAdsb_(ac, agora) {
   return null;
 }
 
+/** Avião transmitindo do chão (taxiando depois do pouso): { lat, lon, quando } ou null. */
+function noChaoAdsb_(ac, agora) {
+  for (var i = 0; i < ac.length; i++) {
+    var a = ac[i], idade = Number(a.seen_pos) || 0;
+    if (typeof a.lat === 'number' && typeof a.lon === 'number' && a.alt_baro === 'ground' && idade <= 300) return { lat: a.lat, lon: a.lon, quando: new Date(agora - idade * 1000).toISOString() };
+  }
+  return null;
+}
+
+/** Minutos até pousar, pela distância que falta: descida mais lenta e cruzeiro a 800 km/h. Igual a restanteMin (dados.js). */
+function restanteMin_(km) { return (km <= 150 ? km / 400 * 60 : 22.5 + (km - 150) / 800 * 60) + 2; }
+
+/** Hora do pouso (ms) pela posição real do avião; sem sinal agora, a última conta (até 6 h); 0 = não sei. */
+function etaPeloSinal_(v, agora) {
+  if (!v.real_partida || v.real_chegada) return 0;
+  var cache = CacheService.getScriptCache(), k = 'eta:' + v.id, p = posicaoAoVivo_(v, agora), d = p && coordDe_(v.destino);
+  if (!d) return Number(cache.get(k)) || 0;
+  var eta = Date.parse(p.quando) + Math.round(restanteMin_(distKm_([p.lat, p.lon], d)) * 60000);
+  cache.put(k, String(eta), 21600);
+  return eta;
+}
+
+/** O avião já está no chão do destino? Devolve a hora em que foi visto lá (o pouso foi um pouco antes), ou ''. */
+function pousoPeloSinal_(v, agora) {
+  if (agora < chegadaPrevistaMs_(v) - 45 * 60000) return ''; // cedo demais: nem pergunta
+  if (posicaoAoVivo_(v, agora)) return '';
+  var g = CacheService.getScriptCache().get('chao:' + v.id), c = g ? JSON.parse(g) : null, d = c && coordDe_(v.destino);
+  return d && distKm_([c.lat, c.lon], d) < 8 ? c.quando : '';
+}
+
 /** O voo pode estar no ar agora? (de 15 min antes da partida até 3 h depois da chegada prevista) */
 function podeEstarNoAr_(v, agora) {
   return v.status !== 'cancelado' && v.status !== 'realizado' && !v.real_chegada
@@ -81,12 +111,17 @@ function posicaoAoVivo_(v, agora) {
   if (!podeEstarNoAr_(v, agora)) return null;
   var cache = CacheService.getScriptCache(), k = 'pos:' + v.id, g = cache.get(k);
   if (g) return JSON.parse(g);
-  var pos = null, espera = 180;
+  var pos = null, chao = null, espera = 180;
   try {
     var cs = indicativos_(v.voo);
-    for (var i = 0; i < cs.length && !pos; i++) pos = posicaoAdsb_(adsb_('callsign/' + cs[i]), agora);
+    for (var i = 0; i < cs.length && !pos && !chao; i++) {
+      var ac = adsb_('callsign/' + cs[i]);
+      pos = posicaoAdsb_(ac, agora);
+      chao = pos ? null : noChaoAdsb_(ac, agora);
+      if (chao) cache.put('chao:' + v.id, JSON.stringify(chao), 1800);
+    }
     // Companhia que muda o código no rádio: procura pela matrícula. O app confere se está na rota.
-    if (!pos && /^[A-Z0-9-]{4,8}$/.test(str_(v.matricula))) {
+    if (!pos && !chao && /^[A-Z0-9-]{4,8}$/.test(str_(v.matricula))) {
       pos = posicaoAdsb_(adsb_('registration/' + v.matricula), agora);
       if (pos && !mesmoVoo_(pos.sinal, v)) pos = null;
     }
