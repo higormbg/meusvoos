@@ -2,7 +2,7 @@
 // Nunca guarda respostas da API.
 
 // Mantenha igual a CONFIG.VERSION (js/config.js). Mudar este valor publica uma versão nova.
-const VERSION = 'mv-1.18.1';
+const VERSION = 'mv-1.18.2';
 // Sessão do aparelho (o app grava aqui) para buscar o texto do aviso quando chega um push.
 const SESSAO = 'mv-sessao';
 // Arquivos grandes que mudam pouco (biblioteca do mapa e imagens da Terra): ficam guardados entre
@@ -101,11 +101,14 @@ async function avisosRecentes() {
     if (!d.ok) return null;
     if (typeof d.session === 'string' && d.session.length < 2048) await cache.put('./__sessao', new Response(JSON.stringify({ api, s: d.session })));
     const agora = Date.now();
-    const avisos = (d.result.avisos || []).filter((a) => agora - Date.parse(a.quando) < 2 * 3600e3);
+    // Só os que saíram juntos: um aviso de horas antes não entra na conta do "(+1 aviso)".
+    const avisos = juntos((d.result.avisos || []).filter((a) => agora - Date.parse(a.quando) < 2 * 3600e3));
     const teste = d.result.teste && agora - Date.parse(d.result.teste) < 5 * 60e3 && !(avisos[0] && Date.parse(avisos[0].quando) > Date.parse(d.result.teste));
     return { avisos, teste };
   } catch { return null; }
 }
+
+const juntos = (xs) => xs.filter((a) => Date.parse(xs[0].quando) - Date.parse(a.quando) < 5 * 60e3);
 
 self.addEventListener('push', (event) => {
   event.waitUntil((async () => {

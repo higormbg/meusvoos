@@ -14,7 +14,7 @@ var COLS = ['id', 'data', 'voo', 'origem', 'destino', 'partida', 'chegada', 'dia
   'criado', 'atualizado', 'quem',
   // Dados ao vivo e reais (0.9): decolagem e pouso reais em UTC, chegada, esteira, posição e vigia de horário.
   'real_partida', 'real_chegada', 'api_portao_chegada', 'api_terminal_chegada', 'api_esteira', 'api_posicao', 'api_vigia',
-  'real_aprox']; // '1' = a API disse "em voo" sem dar a hora da decolagem
+  'real_aprox']; // horas aproximadas (a API não deu a certa): '1' decolagem, '2' pouso, '3' as duas
 var COLS_AVISOS = ['quando', 'id', 'voo', 'tipo', 'mensagem', 'fonte'];
 var COLS_AUDITORIA = ['quando', 'email', 'acao', 'detalhe'];
 var STATUS_VALIDOS = ['programado', 'realizado', 'alterado', 'atrasado', 'cancelado', 'desviado', 'verificar'];

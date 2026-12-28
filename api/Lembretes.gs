@@ -62,15 +62,14 @@ function lembretes_(voos, agora) {
     var janela = janelaCheckin_(v);
     if (h <= janela && h > 1.5 && !marcas[marca('ck')]) {
       avisos.push(aviso_(v, 'checkin', 'check-in aberto (' + cia + ' abre ' + janela + ' h antes). '
-        + v.voo + ' sai ' + diaSemana_(v.data) + (v.partida ? ' às ' + v.partida : '') + ' de ' + v.origem + '.' + loc + seguem, 'lembrete'));
+        + 'Sai ' + diaSemana_(v.data) + (v.partida ? ' às ' + v.partida : '') + '.' + loc + seguem, 'lembrete'));
       props.setProperty(marca('ck'), agoraIso_());
     }
     var intl = internacional_(v) || depois.some(internacional_);
     var antes = Number(props.getProperty(intl ? 'SAIDA_INTERNACIONAL' : 'SAIDA_NACIONAL')) || (intl ? 4 : 3);
     if (v.partida && h <= antes && h > 0.5 && !marcas[marca('sd')]) {
-      var onde = [v.api_terminal ? 'terminal ' + v.api_terminal : '', v.api_portao ? 'portão ' + v.api_portao : ''].filter(Boolean).join(', ');
-      avisos.push(aviso_(v, 'saida', v.voo + ' sai às ' + v.partida + ' de ' + v.origem + (onde ? ' (' + onde + ')' : '')
-        + '. Hora de ir para o aeroporto: o recomendado é chegar ' + (intl ? '3 h' : '2 h') + ' antes.' + seguem, 'lembrete'));
+      var onde = ['sai às ' + v.partida, v.api_terminal ? 'terminal ' + v.api_terminal : '', v.api_portao ? 'portão ' + v.api_portao : ''].filter(Boolean).join(', ');
+      avisos.push(aviso_(v, 'saida', 'hora de ir para o aeroporto: ' + onde + '. O recomendado é chegar ' + (intl ? '3 h' : '2 h') + ' antes.' + seguem, 'lembrete'));
       props.setProperty(marca('sd'), agoraIso_());
     }
   });

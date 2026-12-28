@@ -2,7 +2,7 @@
 // distância, duração, fusos, estatísticas do Passaporte e agrupamento de viagens.
 // Tudo roda no aparelho; a API só guarda e devolve os voos.
 
-import { hojeIso } from './ui.js?v=1.18.1';
+import { hojeIso } from './ui.js?v=1.18.2';
 
 let AEROS = null;
 let carregando = null;
@@ -230,7 +230,7 @@ export function enriquecer(v, agora = Date.now()) {
     ...v, visto, o, d, km, dur, durAprox, depUtc, arrUtc, status, passou, fusoO, fusoD, pessoas: pessoasDe(v.quem),
     realDep, realArr, emVoo, voandoPrevisto: voandoPrevisto || (visto && !emVoo), posApi, espera: Math.round(espera / 60000),
     atrasoPartida: realDep && depUtc ? Math.round((realDep - depUtc) / 60000) : null,
-    atrasoChegada: realArr && arrUtc ? Math.round((realArr - arrUtc) / 60000) : null,
+    atrasoChegada: realArr && arrUtc && !(Number(v.real_aprox) & 2) ? Math.round((realArr - arrUtc) / 60000) : null,
     fusoDif: fusoO !== null && fusoD !== null ? fusoD - fusoO : 0,
     cia: p ? p.cia : '', vooTxt: p ? p.texto : String(v.voo || ''), ciaNome: p ? nomeCia(p.cia) : '',
     ano: String(v.data || '').slice(0, 4),
@@ -238,7 +238,8 @@ export function enriquecer(v, agora = Date.now()) {
   };
   // Pouso esperado: o que a API previu; senão, o programado mais o atraso (até 15 min de táxi já estão no horário).
   out.pousoPrev = !arrUtc ? null : v.api_chegada ? previsto(arrUtc, v.chegada, v.api_chegada) : arrUtc + Math.max(0, (out.atrasoPartida || 0) - 15) * 60000;
-  out.decolouTxt = v.real_aprox ? 'saiu por volta de' : 'decolou';
+  out.aproxDep = !!(Number(v.real_aprox) & 1); out.aproxArr = !!(Number(v.real_aprox) & 2);
+  out.decolouTxt = out.aproxDep ? 'saiu por volta de' : 'decolou';
   out.pos = posicaoEstimada(out, agora);
   return out;
 }

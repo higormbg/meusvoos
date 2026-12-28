@@ -169,6 +169,10 @@ test('Avião estimado: anda pela rota, recomeça da posição da API e estima pe
   const saiu = (min, mais = {}) => enriquecer({ ...base, ...mais, real_partida: new Date(dep + min * 60000).toISOString() }, meio);
   assert.equal(saiu(7).pousoPrev, saiu(7).arrUtc); assert.equal(saiu(45).pousoPrev - saiu(45).arrUtc, 30 * 60000);
   assert.equal(saiu(7).decolouTxt, 'decolou'); assert.equal(saiu(0, { real_aprox: '1' }).decolouTxt, 'saiu por volta de');
+  const pousou = (x) => enriquecer({ ...base, real_chegada: new Date(arr + 9 * 60000).toISOString(), real_aprox: x }, arr + 3600e3);
+  assert.equal(pousou('').atrasoChegada, 9); assert.equal(pousou('2').atrasoChegada, null, 'hora aproximada não entra na pontualidade');
+  const juntos = new Function(readFileSync(new URL('sw.js', raiz), 'utf8').match(/const juntos = .+;/)[0] + 'return juntos;')();
+  assert.equal(juntos([{ quando: '2030-01-01T15:04:08Z' }, { quando: '2030-01-01T15:04:00Z' }, { quando: '2030-01-01T13:12:00Z' }]).length, 2); assert.equal(juntos([]).length, 0);
   // 3) API fora: sem decolagem confirmada e sem consulta desde antes da partida → pelo horário.
   const fora = enriquecer({ ...base, api_checado: new Date(dep - 2 * 3600e3).toISOString() }, meio);
   assert.equal(fora.voandoPrevisto, true);

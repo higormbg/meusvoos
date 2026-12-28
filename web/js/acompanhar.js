@@ -3,12 +3,12 @@
 // só a API do Apps Script recebe o token, e ela devolve apenas os trechos daquela viagem, sem
 // nomes, localizador, assento ou anotações (api/Acompanhar.gs). Atualiza sozinha a cada 5 min.
 
-import { CONFIG } from './config.js?v=1.18.1';
-import { esc, icon, diaSemana, dataCurta, duracao } from './ui.js?v=1.18.1';
-import { carregarAeroportos, enriquecer, paraGlobo } from './dados.js?v=1.18.1';
-import { cartaoTrecho, horaEm, relogioAoVivo, aviaoDe } from './cartao.js?v=1.18.1';
-import { criarGlobo } from './globo.js?v=1.18.1';
-import { ligarLogos } from './logos.js?v=1.18.1';
+import { CONFIG } from './config.js?v=1.18.2';
+import { esc, icon, diaSemana, dataCurta, duracao } from './ui.js?v=1.18.2';
+import { carregarAeroportos, enriquecer, paraGlobo } from './dados.js?v=1.18.2';
+import { cartaoTrecho, horaEm, relogioAoVivo, aviaoDe } from './cartao.js?v=1.18.2';
+import { criarGlobo } from './globo.js?v=1.18.2';
+import { ligarLogos } from './logos.js?v=1.18.2';
 
 const view = document.getElementById('view');
 const token = new URLSearchParams(location.hash.slice(1)).get('t') || '';
@@ -33,7 +33,7 @@ function resumo(trechos) {
   const prox = ok.find((t) => !t.passou);
   const ult = [...ok].reverse().find((t) => t.passou);
   if (ult && ult.realArr && agora - ult.realArr < 12 * 3600e3) {
-    return `<b>Pousou em ${esc(ult.d.cidade)}</b> às ${esc(horaEm(ult.realArr, ult.d))} (hora local).${prox ? ` Próximo voo: ${esc(diaSemana(prox.data))}, ${esc(prox.partida || '')} ${esc(prox.o.cidade)} → ${esc(prox.d.cidade)}.` : ''}`;
+    return `<b>Pousou em ${esc(ult.d.cidade)}</b> ${ult.aproxArr ? 'por volta das' : 'às'} ${esc(horaEm(ult.realArr, ult.d))} (hora local).${prox ? ` Próximo voo: ${esc(diaSemana(prox.data))}, ${esc(prox.partida || '')} ${esc(prox.o.cidade)} → ${esc(prox.d.cidade)}.` : ''}`;
   }
   if (prox) {
     const h = prox.depUtc ? (prox.depUtc - agora) / 3600e3 : null;

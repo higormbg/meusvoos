@@ -1062,7 +1062,9 @@ test('e-mail do aviso: nome das cidades e link do check-in; no app a mensagem se
   ctx.notificar_(av);
   const corpo = enviados[0].body;
   assert.match(corpo, /^LA 9001 · Porto Alegre \(POA\) → São Paulo \(GRU\), 10\/03: check-in aberto/);
-  assert.match(corpo, /às 13:00 de Porto Alegre \(POA\)\./);
+  assert.match(corpo, /\. Sai dom[^.]* às 13:00\./); assert.equal(corpo.split('LA 9001').length, 2, 'número do voo uma vez só');
+  const sd = ctx.lembretes_([{ ...voo(), voo: 'LA 9001', api_portao: '12', partida_utc: new Date(base).toISOString() }], base - 2.5 * 3600e3).find((a) => a.tipo === 'saida');
+  assert.match(sd.mensagem, /: hora de ir para o aeroporto: sai às 13:00, portão 12\. O recomendado é chegar 2 h antes\./);
   assert.match(corpo, /Fazer o check-in na LATAM: https:\/\/www\.latamairlines\.com\/br\/pt\/check-in\n/);
   assert.match(JSON.stringify(abas.Avisos.linhas), /POA → GRU/);
   // Outros tipos não levam link; sigla fora da rota e aeroporto desconhecido ficam como estão.
@@ -1185,4 +1187,12 @@ test('API diz "em voo" sem a hora: quem confirma é o sinal do avião; sem sinal
   // "Pousou" sem hora com o avião ainda no ar: espera.
   [ctx, v] = monta([sem({ status: 'landed' }), aviao({ lat: -24, lon: -47 })]); v.real_partida = '2030-03-10T16:20:00.000Z';
   assert.equal(ctx.verificarVoo_(v, Date.parse('2030-03-10T17:52:00Z')).avisos.length, 0); assert.ok(!v.real_chegada);
+  // Já no chão, ainda sem a hora: não usa a da consulta; quando a certa chega, corrige calado e fecha a duração.
+  const chegou = (o) => { const x = sem({ status: 'landed', ...o }); x.body.data[0].arrival.estimated = null; return x; };
+  [ctx, v] = monta([chegou({}), nada, nada, chegou({ decolou: '2030-03-10T13:17:00+00:00', pousou: '2030-03-10T14:44:00+00:00' })]);
+  v.real_partida = '2030-03-10T16:20:00.000Z'; v.real_aprox = '1';
+  r = ctx.verificarVoo_(v, Date.parse('2030-03-10T18:04:00Z'));
+  assert.match(r.avisos[0].mensagem, /já pousou em GRU\.$/); assert.equal(v.real_chegada, '2030-03-10T17:50:00.000Z'); assert.equal(v.real_aprox, '3'); assert.equal(v.duracao, 110);
+  r = ctx.verificarVoo_(v, Date.parse('2030-03-10T18:44:00Z'));
+  assert.ok(!r.avisos.some((x) => x.tipo === 'pousou')); assert.equal(v.real_chegada, '2030-03-10T17:44:00.000Z'); assert.equal(v.real_aprox, '');
 });

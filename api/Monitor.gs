@@ -481,6 +481,10 @@ function verificarVoo_(v, agora) {
   return { avisos: avisos };
 }
 
+/** real_aprox: 1 = hora da decolagem aproximada, 2 = do pouso, 3 = as duas. */
+function aprox_(v, bit) { return !!(Number(v.real_aprox) & bit); }
+function marcarAprox_(v, bit, sim) { var n = Number(v.real_aprox) || 0; n = sim ? n | bit : n & ~bit; v.real_aprox = n ? String(n) : ''; }
+
 /** Decolagem, pouso, esteira e posição: avisa uma vez cada e guarda os horários reais em UTC. */
 function aoVivo_(v, f, h, tinhaEsteira) {
   var avisos = [];
@@ -491,7 +495,9 @@ function aoVivo_(v, f, h, tinhaEsteira) {
   };
   var hora = function (iso, cod) { return Utilities.formatDate(new Date(iso), fusoDe_(cod) || TZ, 'HH:mm'); };
   // Decolou.
-  if (f.decolou && v.real_aprox && f.real_partida) { v.real_partida = f.real_partida; v.real_aprox = ''; } // a hora certa chegou depois
+  // A hora certa chegou depois: troca a aproximada, sem avisar de novo.
+  if (f.real_partida && aprox_(v, 1)) { v.real_partida = f.real_partida; marcarAprox_(v, 1, false); }
+  if (f.real_chegada && aprox_(v, 2)) { v.real_chegada = f.real_chegada; marcarAprox_(v, 2, false); }
   // Sem a hora, o "em voo" da API é só um palpite pelo horário (28/12/2026: disse às 13:12 e o avião saiu do chão por volta de 13:28).
   // Quem confirma é o sinal do avião, que também dá a matrícula. Sem sinal (região sem antena), espera 40 min e aceita a API.
   var agora = progPartida - h * 3600e3, saida = previstoMs_(progPartida, v.partida, v.api_partida);
@@ -499,11 +505,11 @@ function aoVivo_(v, f, h, tinhaEsteira) {
   if (sinal && sinal.matricula) v.matricula = sinal.matricula;
   if (sinal && sinal.modelo && !v.aeronave) v.aeronave = sinal.modelo;
   if ((sinal || (f.decolou && (f.real_partida || f.chegou || agora - saida > 40 * 60000))) && !v.real_partida && h < 1) {
-    v.real_aprox = f.real_partida || f.chegou ? '' : '1';
+    marcarAprox_(v, 1, !f.real_partida && !f.chegou);
     v.real_partida = f.real_partida || (f.chegou ? '' : sinal ? sinal.quando : new Date(saida).toISOString());
     if (v.real_partida && !f.chegou) {
       var prevC = f.prev_chegada_utc ? ', chegada prevista às ' + hora(f.prev_chegada_utc, v.destino) : '';
-      avisos.push(aviso_(v, 'decolou', sinal ? 'decolou por volta das ' + hora(v.real_partida, v.origem) + prevC + '.' : v.real_aprox ? 'já está em voo' + prevC + '.' : 'decolou às ' + hora(v.real_partida, v.origem) + ' (' + dif(v.real_partida, progPartida) + ')' + prevC + '.'));
+      avisos.push(aviso_(v, 'decolou', sinal ? 'decolou por volta das ' + hora(v.real_partida, v.origem) + prevC + '.' : aprox_(v, 1) ? 'já está em voo' + prevC + '.' : 'decolou às ' + hora(v.real_partida, v.origem) + ' (' + dif(v.real_partida, progPartida) + ')' + prevC + '.'));
     }
   }
   // Posição (só no ar).
@@ -512,11 +518,13 @@ function aoVivo_(v, f, h, tinhaEsteira) {
   if (f.chegou && !f.real_chegada && !v.real_chegada && posicaoAoVivo_(v, agora)) f.chegou = false;
   // Pousou.
   if (f.chegou && !v.real_chegada) {
-    v.real_chegada = f.real_chegada || f.prev_chegada_utc || agoraIso_();
+    // Sem a hora do pouso, vale a chegada prevista, marcada como aproximada (28/12/2026: a consulta das 15:04 virou "pousou 15:04"; foi 14:54).
+    marcarAprox_(v, 2, !f.real_chegada);
+    v.real_chegada = f.real_chegada || new Date(Math.min(agora, Date.parse(f.prev_chegada_utc) || previstoMs_(progChegada, v.chegada, v.api_chegada))).toISOString();
     var extra = [v.api_portao_chegada ? 'portão ' + v.api_portao_chegada : '', v.api_esteira ? 'bagagem na esteira ' + v.api_esteira : ''].filter(Boolean).join(', ');
-    avisos.push(aviso_(v, 'pousou', 'pousou em ' + v.destino + ' às ' + hora(v.real_chegada, v.destino) + ' (' + dif(v.real_chegada, progChegada) + ')' + (extra ? '; ' + extra : '') + '.'));
+    avisos.push(aviso_(v, 'pousou', (aprox_(v, 2) ? 'já pousou em ' + v.destino : 'pousou em ' + v.destino + ' às ' + hora(v.real_chegada, v.destino) + ' (' + dif(v.real_chegada, progChegada) + ')') + (extra ? '; ' + extra : '') + '.'));
     if (f.duracao_real) v.duracao = f.duracao_real;
-    else if (v.real_partida && !v.real_aprox && Date.parse(v.real_chegada) > Date.parse(v.real_partida)) v.duracao = Math.round((Date.parse(v.real_chegada) - Date.parse(v.real_partida)) / 60000);
+    else if (v.real_partida && !str_(v.real_aprox) && Date.parse(v.real_chegada) > Date.parse(v.real_partida)) v.duracao = Math.round((Date.parse(v.real_chegada) - Date.parse(v.real_partida)) / 60000);
     // Sem esteira ainda: uma consulta a mais em 40 min só para ela.
     v.status = v.api_esteira ? 'realizado' : v.status;
     return avisos;
