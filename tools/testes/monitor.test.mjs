@@ -1226,3 +1226,17 @@ test('link da família: atraso não derruba, voo trocado entra no mesmo link, e 
   ctx.handleAcompDesligar_({ token: tok }, 'a@b.com'); assert.equal(abre('2026-12-29T00:00:00Z').titulo, 'Link desativado');
   assert.match(abre('2030-06-12T00:00:00Z', 'f'.repeat(32)).message, /não existe/);
 });
+
+test('link da família rápido: não relê a planilha a cada abertura, vale na hora quando muda, e a posição vem à parte', () => {
+  const { ctx } = ambiente([aviaoSerp({})]); const mem = comCache(ctx);
+  const t0 = Date.parse('2030-05-01T12:40:00Z');
+  ctx.gravarVoo_({ id: 'a1', voo: 'LA 9001', data: '2030-05-01', origem: 'POA', destino: 'GRU', partida: '09:00', chegada: '10:40', partida_utc: '2030-05-01T12:00:00.000Z', chegada_utc: '2030-05-01T13:40:00.000Z', status: 'programado', api_portao: '1' });
+  const tok = ctx.handleAcompLink_({ ids: ['a1'], titulo: 'SP' }, 'a@b.com').token;
+  let leituras = 0; const ler = ctx.lerVoos_; ctx.lerVoos_ = () => { leituras += 1; return ler(); };
+  const abre = (pos) => JSON.parse(ctx.acompanharGet_(tok, t0, pos).texto);
+  assert.equal(abre().result.trechos[0].api_portao, '1'); assert.equal(abre().result.trechos[0].api_posicao, ''); assert.equal(leituras, 1, 'a segunda vem da memória, sem esperar o avião');
+  assert.equal(abre(true).pos.a1.fonte, 'adsb'); const n = leituras;
+  assert.equal(JSON.parse(abre().result.trechos[0].api_posicao).alt, 9144, 'já achada, vai junto'); assert.equal(leituras, n);
+  const v = ler()[0]; v.api_portao = '2'; ctx.gravarVoo_(v); assert.equal(abre().result.trechos[0].api_portao, '2', 'mudou o portão: vale na hora');
+  ctx.handleAcompDesligar_({ token: tok }, 'a@b.com'); assert.equal(abre().ok, false); assert.ok(mem.size);
+});

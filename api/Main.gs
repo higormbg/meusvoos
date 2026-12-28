@@ -100,7 +100,7 @@ function doGet(e) {
     try { return agendaGet_(str_(par.cal)); } catch (err) { return ContentService.createTextOutput('Erro').setMimeType(ContentService.MimeType.TEXT); }
   }
   if (par.acomp) {
-    try { return acompanharGet_(str_(par.acomp).slice(0, 64)); } catch (err) { return json_({ ok: false, error: err.code || 'INTERNAL', message: err.code ? err.message : 'Tente de novo em instantes.' }); }
+    try { return acompanharGet_(str_(par.acomp).slice(0, 64), 0, par.pos === '1'); } catch (err) { return json_({ ok: false, error: err.code || 'INTERNAL', message: err.code ? err.message : 'Tente de novo em instantes.' }); }
   }
   if (par.relogio) {
     try { return relogioGet_(str_(par.relogio), str_(par.q).slice(0, 20)); } catch (err) { return ContentService.createTextOutput('Erro: ' + (err.code ? err.message : 'tente de novo')).setMimeType(ContentService.MimeType.TEXT); }

@@ -124,8 +124,9 @@ test('Página pública de acompanhamento: CSP fechada, sem login do Google e sem
   assert.match(csp, /connect-src 'self' https:\/\/script\.google\.com https:\/\/script\.googleusercontent\.com;/);
   assert.match(html, /noindex, nofollow/);
   const js = readFileSync(new URL('js/acompanhar.js', raiz), 'utf8');
-  assert.match(js, /location\.hash/, 'o token vem depois do #');
-  assert.ok(!/localStorage|mv_session/.test(js), 'não usa a sessão do app');
+  assert.match(readFileSync(new URL('js/acomp-ja.js', raiz), 'utf8'), /location\.hash/, 'o token vem depois do #');
+  assert.ok(!/mv_session|sessao/i.test(js), 'não usa a sessão do app');
+  assert.equal([...js.matchAll(/localStorage\.\w+\((\w+)/g)].every((m) => m[1] === 'GUARDA'), true, 'só guarda a própria resposta');
   // App principal: libera o Open-Meteo para o clima.
   const app = readFileSync(new URL('index.html', raiz), 'utf8');
   assert.match(app, /connect-src [^;]*https:\/\/api\.open-meteo\.com https:\/\/archive-api\.open-meteo\.com/);

@@ -60,6 +60,7 @@ function handleAcompLink_(params, email) {
     m[tok].ids = ids; m[tok].ate = ate; // a viagem pode ter mudado de data ou de voos
   }
   p.setProperty('ACOMP', JSON.stringify(m));
+  voosMudaram_();
   return { token: tok, ate: new Date(ate).toISOString() };
 }
 
@@ -70,6 +71,7 @@ function handleAcompDesligar_(params, email) {
   var tok = str_(params && params.token);
   Object.keys(m).forEach(function (k) { if (mesmoToken_(k, tok)) m[k] = { ids: [], ate: Date.now(), off: 1 }; });
   p.setProperty('ACOMP', JSON.stringify(m));
+  voosMudaram_(); // a resposta guardada para de valer na hora
   audit_(email, 'acomp.desligar', 'Link de acompanhamento desativado');
   return { ok: true };
 }
@@ -95,32 +97,59 @@ function trechoPublico_(v, agora) {
   var out = {};
   ACOMP_CAMPOS_.forEach(function (c) { out[c] = str_(v[c]); });
   try {
-    var viva = posicaoAoVivo_(v, agora);
-    if (viva) { out.api_posicao = JSON.stringify(viva); return out; }
-  } catch (e) { console.warn('Posição: ' + e.message); }
-  try {
     var pos = v.api_posicao ? JSON.parse(v.api_posicao) : null;
     if (!pos || agora - Date.parse(pos.quando) > 3 * 3600e3) out.api_posicao = '';
   } catch (e) { out.api_posicao = ''; }
   return out;
 }
 
-/** GET ?acomp=<token> → JSON para a página pública. */
-function acompanharGet_(token, agora) {
+/**
+ * GET ?acomp=<token> → JSON para a página pública. Rápido de propósito: a resposta fica guardada até
+ * algum voo mudar (no máximo 5 min) e nunca espera o serviço de posição.
+ * GET ?acomp=<token>&pos=1 → { pos: { id: posição } }: a página pede à parte, a cada minuto, com voo no ar.
+ */
+function acompanharGet_(token, agora, soPos) {
   rateLimit_('acomp', 60);
   agora = agora || Date.now();
-  var p = propsScript_();
-  var m = lerAcomp_(p, agora);
+  var cache = CacheService.getScriptCache(), chave = 'ac:' + token + ':' + (cache.get('voos:v') || '0');
+  var g = /^[a-f0-9]{32}$/.test(token) ? cache.get(chave) : null, r = g ? JSON.parse(g) : null;
+  if (!r) {
+    r = montarAcomp_(token, agora);
+    if (r.ok) cache.put(chave, JSON.stringify(r), 300);
+  }
+  if (!r.ok) return json_(r);
+  if (soPos) return json_({ ok: true, pos: posicoesAcomp_(r.result.trechos, agora) });
+  r.result.agora = new Date(agora).toISOString();
+  r.result.trechos.forEach(function (t) { var p = cache.get('pos:' + t.id); if (p && p !== 'null') t.api_posicao = p; });
+  return json_(r);
+}
+
+function montarAcomp_(token, agora) {
+  var m = lerAcomp_(propsScript_(), agora);
   var achado = null;
   Object.keys(m).forEach(function (k) { if (mesmoToken_(k, token)) achado = m[k]; });
   if (!achado) suspeita_('link', 'familia');
-  if (!achado) return json_({ ok: false, error: 'NOT_FOUND', message: 'Este link não existe. Peça de novo para quem está viajando.' });
-  if (achado.off) return json_({ ok: false, error: 'NOT_FOUND', titulo: 'Link desativado', message: 'Quem está viajando desativou este link pelo app.' });
-  if (achado.ate < agora) return json_({ ok: false, error: 'NOT_FOUND', titulo: 'Viagem encerrada', message: 'Os voos já aconteceram, e este link venceu em ' + dataBr_(iso_(new Date(achado.ate))) + ', como previsto.' });
+  if (!achado) return { ok: false, error: 'NOT_FOUND', message: 'Este link não existe. Peça de novo para quem está viajando.' };
+  if (achado.off) return { ok: false, error: 'NOT_FOUND', titulo: 'Link desativado', message: 'Quem está viajando desativou este link pelo app.' };
+  if (achado.ate < agora) return { ok: false, error: 'NOT_FOUND', titulo: 'Viagem encerrada', message: 'Os voos já aconteceram, e este link venceu em ' + dataBr_(iso_(new Date(achado.ate))) + ', como previsto.' };
   var trechos = lerVoos_().filter(function (v) { return achado.ids.indexOf(v.id) >= 0; })
     .sort(function (a, b) { return (partidaMs_(a) || 0) - (partidaMs_(b) || 0); })
     .map(function (v) { return trechoPublico_(v, agora); });
-  if (!trechos.length) return json_({ ok: false, error: 'NOT_FOUND', titulo: 'Voos retirados', message: 'Os voos desta viagem foram apagados do app. Fale com quem está viajando.' });
+  if (!trechos.length) return { ok: false, error: 'NOT_FOUND', titulo: 'Voos retirados', message: 'Os voos desta viagem foram apagados do app. Fale com quem está viajando.' };
   registrarSync_('acompanhar', true, 'link de acompanhamento aberto', false);
-  return json_({ ok: true, result: { titulo: achado.titulo, ate: new Date(achado.ate).toISOString(), agora: new Date(agora).toISOString(), trechos: trechos } });
+  return { ok: true, result: { titulo: achado.titulo, ate: new Date(achado.ate).toISOString(), trechos: trechos } };
+}
+
+/** Posição ao vivo dos voos que podem estar no ar agora. */
+function posicoesAcomp_(trechos, agora) {
+  var out = {}, voos = null, cache = CacheService.getScriptCache();
+  trechos.forEach(function (t) {
+    if (!podeEstarNoAr_(t, agora)) return;
+    var g = cache.get('pos:' + t.id);
+    if (g) { out[t.id] = JSON.parse(g); return; }
+    voos = voos || lerVoos_();
+    var v = voos.filter(function (x) { return x.id === t.id; })[0];
+    try { out[t.id] = v ? posicaoAoVivo_(v, agora) : null; } catch (e) { out[t.id] = null; }
+  });
+  return out;
 }

@@ -102,12 +102,16 @@ function lerVoos_() {
   }).filter(function (v) { return v.id; });
 }
 
+/** Mudou algum voo: as respostas guardadas do link da família deixam de valer. */
+function voosMudaram_() { try { CacheService.getScriptCache().put('voos:v', String(Date.now()) + Math.random(), 21600); } catch (e) { /* sem cache */ } }
+
 function gravarVoo_(v) {
   var sh = aba_('Voos', COLS);
   var cab = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].map(str_);
   var linha = cab.map(function (c) { return seguro_(v[c]); });
   if (v._linha) sh.getRange(v._linha, 1, 1, cab.length).setValues([linha]);
   else { sh.appendRow(linha); v._linha = sh.getLastRow(); }
+  voosMudaram_();
 }
 
 function publico_(v) {
@@ -267,6 +271,7 @@ function handleExcluir_(params, email) {
     var v = lerVoos_().filter(function (x) { return x.id === id; })[0];
     if (!v) throw apiError_('NOT_FOUND', 'Voo não encontrado.');
     aba_('Voos', COLS).deleteRow(v._linha);
+    voosMudaram_();
     audit_(email, 'voo.excluir', v.voo + ' ' + v.data);
     return { ok: true };
   } finally {
