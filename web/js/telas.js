@@ -2,22 +2,22 @@
 // Cada tela devolve { html, depois(raiz) }: o HTML é montado de uma vez e "depois" liga o que
 // precisa de JavaScript (globo, larguras das barras, campos com sugestão).
 
-import { direitos } from './direitos.js?v=1.18.2';
-import { CONFIG } from './config.js?v=1.18.2';
-import { api, conferidoEm, versaoPublicada } from './api.js?v=1.18.2';
-import { esc, icon, dataCurta, mesesAte, diaSemana, duracao, num, toast } from './ui.js?v=1.18.2';
+import { direitos } from './direitos.js?v=1.18.3';
+import { CONFIG } from './config.js?v=1.18.3';
+import { api, conferidoEm, versaoPublicada } from './api.js?v=1.18.3';
+import { esc, icon, dataCurta, mesesAte, diaSemana, duracao, num, toast } from './ui.js?v=1.18.3';
 import { talvezNoAr,
   aero, buscarAeroportos, enriquecer, ordenarPorData, viagens, diasAte, estatisticas, paraGlobo, partesVoo,
   nomeAeronave, nomePais, STATUS, utcDe, dicaVoo, conexao, cidadeCasa, agruparViagens, ordenarTrechos,
   fusoTxt, difFuso, continente, offsetMin, pessoasDe, quemTxt, viajantes, CIAS,
-} from './dados.js?v=1.18.2';
-import { criarGlobo, juntarCeu } from './globo.js?v=1.18.2';
-import { logoCia } from './logos.js?v=1.18.2';
-import { abrirMapa, MODOS_MAPA } from './mapa.js?v=1.18.2';
-import { pill, badge, horaEm, difTxt, cartaoTrecho, relogioAoVivo, aviaoDe } from './cartao.js?v=1.18.2';
-import { estadias, ligarClima } from './clima.js?v=1.18.2';
-import { moedaViagem, ligarCambio } from './cambio.js?v=1.18.2';
-import { silhueta, statsAeronaves, paisMatricula } from './aeronaves.js?v=1.18.2';
+} from './dados.js?v=1.18.3';
+import { criarGlobo, juntarCeu } from './globo.js?v=1.18.3';
+import { logoCia } from './logos.js?v=1.18.3';
+import { abrirMapa, MODOS_MAPA } from './mapa.js?v=1.18.3';
+import { pill, badge, horaEm, difTxt, cartaoTrecho, relogioAoVivo, aviaoDe } from './cartao.js?v=1.18.3';
+import { estadias, ligarClima } from './clima.js?v=1.18.3';
+import { moedaViagem, ligarCambio } from './cambio.js?v=1.18.3';
+import { silhueta, statsAeronaves, paisMatricula } from './aeronaves.js?v=1.18.3';
 
 /** As estatísticas agrupam pela companhia (nome); o logo precisa do código IATA. */
 const logoNome = (nome, tam = 'peq') => logoCia(Object.keys(CIAS).find((c) => CIAS[c] === nome) || nome, tam);
@@ -497,6 +497,19 @@ function posicaoHtml(v) {
       <p class="fine muted">${viva ? 'Sinal do próprio avião, captado por antenas de voluntários (<a class="fonte" href="https://adsb.fi/" target="_blank" rel="noopener">adsb.fi</a>). Atualiza a cada minuto.' : 'Sem sinal do avião agora (normal sobre o oceano), ele anda pela rota no ritmo do pouso previsto. Quando o sinal volta, o cálculo recomeça dali.'}</p>`;
 }
 
+/** Link para a família acompanhar: na viagem e no voo, enquanto a viagem não terminou. */
+function familiaHtml(d, voos, titulo) {
+  if (api.mode !== 'live' || !voos.some((v) => v.conta && (!v.passou || (v.arrUtc && Date.now() - v.arrUtc < 2 * 864e5)))) return '';
+  const ids = voos.filter((v) => v.conta).map((v) => v.id);
+  const ativo = (d.acomp || []).find((l) => l.ids.some((x) => ids.includes(x)));
+  const ate = ativo ? new Date(ativo.ate).toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' }) : '';
+  return ativo
+    ? `<section class="acomp is-on">${icon('users')}<div><b>A família pode acompanhar</b><span class="muted">Link ativo até ${esc(ate)}: mostra voos, horários, portão e o avião no mapa, sem nomes nem localizador.</span>
+        <div class="acoes"><button class="btn btn-peq" data-action="acomp-copiar" data-token="${esc(ativo.token)}">${icon('share')} Enviar link</button><button class="btn btn-peq" data-action="acomp-desligar" data-token="${esc(ativo.token)}">Desativar</button></div></div></section>`
+    : `<section class="acomp">${icon('users')}<div><b>Família acompanhando</b><span class="muted">Um link para alguém ver os voos desta viagem ao vivo, sem login: horários, atrasos, portão, pouso e o avião no mapa. Sem nomes nem localizador; vence 2 dias depois da volta.</span>
+        <div class="acoes"><button class="btn btn-peq btn-pri" data-action="acomp-criar" data-ids="${esc(ids.join(','))}" data-titulo="${esc(titulo)}">${icon('share')} Criar link</button></div></div></section>`;
+}
+
 export async function telaVoo(id) {
   const d = await api.listar();
   const cru = d.voos.find((v) => String(v.id) === String(id));
@@ -523,6 +536,7 @@ export async function telaVoo(id) {
       ${direitosHtml(v)}
       ${g ? `<div class="globo-caixa globo-mini"><canvas id="globo" class="globo" aria-label="${pos ? 'Mapa com o avião agora' : 'Mapa da rota'}. Toque para abrir o mapa grande"></canvas>${BOTAO_AMPLIAR}</div>` : ''}
       <div id="posicao">${posicaoHtml(v)}</div>
+      ${vg ? familiaHtml(d, vg.trechos, vg.titulo) : ''}
       <section class="bloco campos">
         ${campo('Quem', quemTxt(v.pessoas), v.pessoas.length === 1 ? lista('quem', v.pessoas[0]) : '')}
         ${campo('Companhia', v.ciaNome, v.ciaNome ? lista('cia', v.ciaNome) : '')}
@@ -629,18 +643,7 @@ export async function telaLista(tipo, valor, ano = 'todos', pessoa = '') {
   const min = feitos.reduce((s, v) => s + (v.dur || 0), 0);
   const paises = new Set(feitos.flatMap((v) => [v.o && v.o.pais, v.d && v.d.pais]).filter(Boolean));
   const g = paraGlobo(feitos);
-  // Família acompanhando: só para viagem que ainda não terminou.
-  let acompHtml = '';
-  if (tipo === 'viagem' && api.mode === 'live' && voos.some((v) => v.conta && (!v.passou || (v.arrUtc && Date.now() - v.arrUtc < 2 * 864e5)))) {
-    const ids = voos.filter((v) => v.conta).map((v) => v.id);
-    const ativo = (d.acomp || []).find((l) => l.ids.some((x) => ids.includes(x)));
-    const ate = ativo ? new Date(ativo.ate).toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' }) : '';
-    acompHtml = ativo
-      ? `<section class="acomp is-on">${icon('users')}<div><b>A família pode acompanhar</b><span class="muted">Link ativo até ${esc(ate)}: mostra voos, horários, portão e o avião no mapa, sem nomes nem localizador.</span>
-          <div class="acoes"><button class="btn btn-peq" data-action="acomp-copiar" data-token="${esc(ativo.token)}">${icon('share')} Enviar link</button><button class="btn btn-peq" data-action="acomp-desligar" data-token="${esc(ativo.token)}">Desativar</button></div></div></section>`
-      : `<section class="acomp">${icon('users')}<div><b>Família acompanhando</b><span class="muted">Um link para alguém ver os voos desta viagem ao vivo, sem login: horários, atrasos, portão, pouso e o avião no mapa. Sem nomes nem localizador; vence 2 dias depois da volta.</span>
-          <div class="acoes"><button class="btn btn-peq btn-pri" data-action="acomp-criar" data-ids="${esc(ids.join(','))}" data-titulo="${esc(titulo)}">${icon('share')} Criar link</button></div></div></section>`;
-  }
+  const acompHtml = tipo === 'viagem' ? familiaHtml(d, voos, titulo) : '';
   const plural = (n, s1, p = `${s1}s`) => `${num(n)} ${n === 1 ? s1 : p}`;
   return {
     volta,
@@ -1196,7 +1199,7 @@ const quandoTxt = (iso) => { const x = new Date(iso); return Number.isNaN(+x) ? 
 
 function acompMaisHtml(d) {
   const links = d.acomp || [];
-  if (!links.length) return '';
+  if (!links.length) return `<section class="bloco"><h2>Família acompanhando</h2><p class="muted">Nenhum link ativo. Abra um voo que ainda vai acontecer e toque em <b>Criar link</b>.</p></section>`;
   return `<section class="bloco"><h2>Família acompanhando</h2>
     <p class="muted">Links ativos. Cada um mostra só os voos da viagem e para de funcionar 2 dias depois da volta.</p>
     <ul class="lista-simples">${links.map((l) => `<li><span><b>${esc(l.titulo || 'Viagem')}</b><span class="muted">até ${esc(quandoTxt(l.ate))}</span></span><span class="acoes-linha"><button class="link" data-action="acomp-copiar" data-token="${esc(l.token)}">Enviar</button><button class="link link-perigo" data-action="acomp-desligar" data-token="${esc(l.token)}">Desativar</button></span></li>`).join('')}</ul>

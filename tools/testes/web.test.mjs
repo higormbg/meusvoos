@@ -546,3 +546,9 @@ test('globo adianta os pedaços da outra metade do dia, só depois dos que estã
   const g = readFileSync(new URL('js/globo.js', raiz), 'utf8');
   assert.match(g, /quantasPecas\(\) === plano\.nx \* plano\.ny\) adiantar\(camadas\[0\] === 'dia' \? 'noite' : 'dia'/);
 });
+
+test('link da família aparece na viagem, dentro do voo e no Mais', () => {
+  const js = readFileSync(new URL('js/telas.js', raiz), 'utf8');
+  assert.match(js, /familiaHtml\(d, vg\.trechos, vg\.titulo\)/); assert.match(js, /familiaHtml\(d, voos, titulo\)/);
+  assert.match(js, /Nenhum link ativo\. Abra um voo/);
+});
