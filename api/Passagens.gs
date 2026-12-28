@@ -261,7 +261,9 @@ function handlePassagensVendedores_(params) {
 
 // ---------- Aviso de preço ----------
 // Cada aviso é uma rota com datas e um valor máximo (propriedade PRECO_ALVOS, até 5). O monitor
-// confere uma vez por semana e só avisa quando o preço chega no valor; depois, só se cair mais.
+// confere uma vez por semana e só avisa quando o preço chega no valor; depois, a cada preço menor.
+// Toda mudança de preço vai para a aba "Precos" da planilha, e o aviso guarda o menor já visto (valor,
+// dia e hora). "Já comprei" para as conferências e os avisos, sem apagar o que foi visto.
 
 var PRECO_MAX_ = 5;
 var PRECO_DIAS_ = 7;
@@ -305,6 +307,42 @@ function handlePrecoExcluir_(params, email) {
   return { precos: l };
 }
 
+/** "Já comprei" (ou voltar a conferir). O histórico fica. */
+function handlePrecoComprado_(params, email) {
+  var id = str_(params.id), sim = params.comprado !== false;
+  var l = mudarAlvos_(function (l) { l.forEach(function (x) { if (x.id === id) { if (sim) x.comprado = agoraIso_(); else { delete x.comprado; x.avisado = 0; } } }); return l; });
+  audit_(email, 'preco.comprado', id + (sim ? '' : ' (voltou a conferir)'));
+  return { precos: l };
+}
+
+var COLS_PRECOS = ['quando', 'id', 'rota', 'preco', 'ida', 'volta', 'antes', 'menor_visto'];
+
+/** O menor preço já visto: { preco, quando, ida, volta }. Quem foi criado antes desta conta começa pelo último preço. */
+function menorVisto_(x) {
+  if (x.menor && x.menor.preco) return x.menor;
+  if (!x.preco || !x.quando) return null;
+  var p = x.melhor || x.mais || { ida: x.ida, volta: x.volta };
+  return { preco: x.preco, quando: x.quando, ida: p.ida, volta: p.volta };
+}
+
+/** Guarda o preço desta conferência: só escreve se mudou. Devolve { menor, reg } para o aviso. */
+function anotarPreco_(x, p, quando) {
+  var menor = menorVisto_(x), reg = x.reg || (x.preco && x.quando ? [[x.quando, x.preco]] : []);
+  if (!p || !p.preco) return { menor: menor, reg: reg };
+  if (!menor || p.preco < menor.preco) menor = { preco: p.preco, quando: quando, ida: p.ida, volta: p.volta };
+  var antes = reg.length ? reg[reg.length - 1][1] : null;
+  if (p.preco !== antes) {
+    reg = reg.concat([[quando, p.preco]]).slice(-10); // no app, as últimas; na planilha, todas
+    try {
+      aba_('Precos', COLS_PRECOS).appendRow([quando, x.id, x.de + '-' + x.para, p.preco, p.ida || '', p.volta || '', antes || '', menor.preco].map(seguro_));
+    } catch (e) { console.warn('Precos: ' + e.message); }
+  }
+  return { menor: menor, reg: reg };
+}
+
+/** "28/12 às 17:32", na hora de casa. */
+function diaHora_(iso) { var d = new Date(iso); return dataBr_(Utilities.formatDate(d, TZ, 'yyyy-MM-dd')) + ' às ' + Utilities.formatDate(d, TZ, 'HH:mm'); }
+
 function reais_(n) { return 'R$ ' + String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '.'); }
 
 /** Roda no monitor (de hora em hora): confere no máximo um aviso vencido por vez. Devolve os avisos. */
@@ -318,6 +356,7 @@ function vigiaPrecos_(agora) {
   if (hora < 8 || hora > 21) return []; // ninguém quer aviso de preço de madrugada
   var cota = usoPassagens_(), livres = cota.limite - cota.usadas, cada = diasFlex_(l);
   var x = l.filter(function (y) {
+    if (y.comprado) return false;
     if (y.flex && (!janelaFlex_(y, hoje) || livres - duracoesFlex_(y).length < FLEX_.folga)) return false;
     return !y.quando || agora - Date.parse(y.quando) >= (y.flex ? cada : PRECO_DIAS_) * 864e5 - 1800e3;
   })[0];
@@ -326,7 +365,7 @@ function vigiaPrecos_(agora) {
     mudarAlvos_(function (t) { t.forEach(function (y) { if (y.id === x.id) Object.keys(campos).forEach(function (k) { y[k] = campos[k]; }); }); return t; });
   };
   if (x.flex) {
-    try { r = conferirFlex_(x, hoje); } catch (e) {
+    try { r = conferirFlex_(x, hoje, new Date(agora).toISOString()); } catch (e) {
       atualiza({ quando: new Date(agora - (cada - 1) * 864e5).toISOString() }); // tenta de novo amanhã
       registrarSync_('precos', false, e.message);
       return [];
@@ -341,13 +380,15 @@ function vigiaPrecos_(agora) {
     registrarSync_('precos', false, e.message);
     return [];
   }
-  var menor = r.itens.length ? r.itens[0].preco : null, avisado = Number(x.avisado) || 0;
-  if (menor && menor <= x.max && (!avisado || menor < avisado * 0.97)) {
+  var menor = r.itens.length ? r.itens[0].preco : null, avisado = Number(x.avisado) || 0, quando = new Date(agora).toISOString();
+  var antes = menorVisto_(x), nota = anotarPreco_(x, { preco: menor, ida: x.ida, volta: x.volta }, quando);
+  if (menor && menor <= x.max && (!avisado || menor < avisado)) {
     avisos.push({ quando: agoraIso_(), id: '', voo: '', tipo: 'preco', fonte: 'google flights',
-      mensagem: x.de + ' → ' + x.para + ', ' + dataBr_(x.ida) + (x.volta ? ' a ' + dataBr_(x.volta) : '') + ': ' + reais_(menor) + ' por pessoa' + (pessoas_(x.pessoas) > 1 ? ', com 2 lugares' : '') + ' (seu limite: ' + reais_(x.max) + '). Confira logo, o preço muda.' });
+      mensagem: x.de + ' → ' + x.para + ', ' + dataBr_(x.ida) + (x.volta ? ' a ' + dataBr_(x.volta) : '') + ': ' + reais_(menor) + ' por pessoa' + (pessoas_(x.pessoas) > 1 ? ', com 2 lugares' : '') + ' (seu limite: ' + reais_(x.max) + ').'
+        + recorde_(antes, menor) + ' Confira logo, o preço muda.' });
     avisado = menor;
   } else if (menor && menor > x.max) avisado = 0;
-  atualiza({ quando: new Date(agora).toISOString(), preco: menor, avisado: avisado });
+  atualiza({ quando: quando, preco: menor, avisado: avisado, menor: nota.menor, reg: nota.reg });
   registrarSync_('precos', true, 'conferiu 1 preço' + (avisos.length ? ', 1 aviso' : ''), true);
   return avisos;
 }
@@ -356,8 +397,8 @@ function vigiaPrecos_(agora) {
 // Destino, quantos dias e, se quiser, a janela de saída. Uma busca do calendário de preços traz a
 // janela inteira para uma duração; então cada conferência gasta uma busca por duração (de 5 a 7 dias,
 // mais as 2 extras = 5). Achou preço bom, confirma com uma busca normal antes de avisar.
-// Mora na mesma lista dos avisos de preço (PRECO_ALVOS), com flex: 1. Sem valor máximo, "barato" é
-// 20% abaixo do que o app viu como menor preço nas últimas conferências.
+// Mora na mesma lista dos avisos de preço (PRECO_ALVOS), com flex: 1. Avisa quando chega ao valor
+// máximo (sem valor, 20% abaixo do comum nas últimas conferências) e toda vez que bate o menor já visto.
 
 var FLEX_ = {
   extra: 2,        // olha até 2 dias além do máximo: só aparece se for bem mais barato
@@ -395,8 +436,8 @@ function salvarFlex_(params, email) {
   var novo = l.filter(function (y) { return y.id && y.id === x.id; })[0], cota = usoPassagens_();
   if (novo && propsScript_().getProperty('SERPAPI_KEY') && janelaFlex_(novo, hoje) && cota.limite - cota.usadas - duracoesFlex_(novo).length >= FLEX_.folga) {
     try {
-      var r = conferirFlex_(novo, hoje);
-      r.campos.quando = agoraIso_();
+      var agora = agoraIso_(), r = conferirFlex_(novo, hoje, agora);
+      r.campos.quando = agora;
       l = mudarAlvos_(function (t) { t.forEach(function (y) { if (y.id === novo.id) Object.keys(r.campos).forEach(function (k) { y[k] = r.campos[k]; }); }); return t; });
       registrarSync_('precos', true, 'monitorou ' + x.de + '-' + x.para, true);
     } catch (e) { console.warn('Monitorar: ' + e.message); registrarSync_('precos', false, e.message); }
@@ -409,7 +450,7 @@ function duracoesFlex_(x) { var out = []; for (var d = x.dmin; d <= x.dmax + FLE
 
 /** De quantos em quantos dias conferir, para todos caberem na verba do mês (no mínimo 2). */
 function diasFlex_(l) {
-  var custo = l.filter(function (x) { return x.flex; }).reduce(function (s, x) { return s + duracoesFlex_(x).length; }, 0);
+  var custo = l.filter(function (x) { return x.flex && !x.comprado; }).reduce(function (s, x) { return s + duracoesFlex_(x).length; }, 0);
   return Math.max(2, Math.ceil(custo * 30 / FLEX_.verba));
 }
 
@@ -440,8 +481,13 @@ function calendarioFlex_(r, j, dias) {
 
 function mediana_(l) { var s = l.slice().sort(function (a, b) { return a - b; }); return s.length ? s[Math.floor(s.length / 2)] : 0; }
 
+/** " É o menor preço já visto. Antes: R$ 8.972, em 28/12 às 17:32." ou vazio. */
+function recorde_(antes, preco) {
+  return antes && preco < antes.preco ? ' É o menor preço já visto. Antes: ' + reais_(antes.preco) + ', em ' + diaHora_(antes.quando) + '.' : '';
+}
+
 /** Confere um monitoramento. Devolve { campos (para guardar), avisos }. */
-function conferirFlex_(x, hoje) {
+function conferirFlex_(x, hoje, quando) {
   var j = janelaFlex_(x, hoje), melhor = null, mais = null;
   var ds = duracoesFlex_(x), respostas = serpapiTodas_(ds.map(function (d) { return pedidoFlex_(x, j, d); }));
   ds.forEach(function (d, i) {
@@ -450,22 +496,29 @@ function conferirFlex_(x, hoje) {
     if (d <= x.dmax) { if (!melhor || p.preco < melhor.preco) melhor = p; } else if (!mais || p.preco < mais.preco) mais = p;
   });
   if (melhor && mais && mais.preco > melhor.preco * 0.9) mais = null; // dias a mais só se compensar mesmo (10%)
-  var hist = (x.hist || []).slice(-19), topo = melhor || mais;
+  var hist = (x.hist || []).slice(-19), topo = melhor || mais, antes = menorVisto_(x);
   var costuma = hist.length >= FLEX_.minimo ? mediana_(hist) : 0;
-  var limite = x.max || Math.round(costuma * 0.8);
-  var campos = { preco: topo ? topo.preco : null, melhor: melhor, mais: mais, hist: topo ? hist.concat(topo.preco) : hist, costuma: costuma };
-  var c = [melhor, mais].filter(function (p) { return p && p.preco <= limite; })[0], avisado = Number(x.avisado) || 0;
-  if (!c) { campos.avisado = 0; return { campos: campos, avisos: [] }; }
-  if (avisado && c.preco >= avisado * 0.97) return { campos: campos, avisos: [] };
-  // O calendário pode estar atrasado: confirma o preço de verdade, já com o número de pessoas.
-  var v = null, preco = c.preco;
-  try { v = buscarRota_({ de: x.de, para: x.para, cidade: true, ida: c.ida, volta: c.volta, direto: x.direto, pessoas: x.pessoas }).itens[0]; } catch (e) { console.warn('Monitorar: ' + e.message); }
-  if (v) { preco = v.preco; c.cia = v.cias.join(', '); }
-  if (preco > limite * 1.03) return { campos: campos, avisos: [] };
-  var trecho = function (p) { return p.dias + ' dias, de ' + dataBr_(p.ida) + ' a ' + dataBr_(p.volta); };
-  campos.avisado = preco;
-  return { campos: campos, avisos: [{ quando: agoraIso_(), id: '', voo: '', tipo: 'preco', fonte: 'google flights',
-    mensagem: x.de + ' → ' + (v ? v.para : x.para) + ', ' + trecho(c) + ': ' + reais_(preco) + ' por pessoa' + (v && x.pessoas > 1 ? ', com 2 lugares' : '') + (c.cia ? ', ' + c.cia : '')
-      + ' (' + (x.max ? 'seu limite: ' + reais_(x.max) : 'costuma custar ' + reais_(costuma)) + ').'
-      + (mais && c !== mais ? ' Ficando ' + trecho(mais) + ', sai por ' + reais_(mais.preco) + '.' : '') + ' Confira logo, o preço muda.' }] };
+  var limite = x.max || Math.round(costuma * 0.8), avisado = Number(x.avisado) || 0;
+  var c = [melhor, mais].filter(function (p) { return p && p.preco <= limite; })[0];
+  if (c && avisado && c.preco >= avisado * 0.97) c = null; // já avisou por este valor
+  var bateu = topo && antes && topo.preco < antes.preco;
+  var alvo = bateu ? topo : c, avisos = [];
+  if (alvo) {
+    // O calendário pode estar atrasado: confirma o preço de verdade, já com o número de pessoas.
+    var v = null;
+    try { v = buscarRota_({ de: x.de, para: x.para, cidade: true, ida: alvo.ida, volta: alvo.volta, direto: x.direto, pessoas: x.pessoas }).itens[0]; } catch (e) { console.warn('Monitorar: ' + e.message); }
+    if (v) { alvo.preco = v.preco; alvo.cia = v.cias.join(', '); }
+    var noLimite = limite && alvo.preco <= limite * 1.03 && (!avisado || alvo.preco < avisado * 0.97), recorde = antes && alvo === topo && alvo.preco < antes.preco;
+    if (noLimite || recorde) {
+      var trecho = function (p) { return p.dias + ' dias, de ' + dataBr_(p.ida) + ' a ' + dataBr_(p.volta); };
+      var ref = noLimite && x.max ? 'seu limite: ' + reais_(x.max) : costuma ? 'costuma custar ' + reais_(costuma) : '';
+      avisado = alvo.preco;
+      avisos.push({ quando: agoraIso_(), id: '', voo: '', tipo: 'preco', fonte: 'google flights',
+        mensagem: x.de + ' → ' + (v ? v.para : x.para) + ', ' + trecho(alvo) + ': ' + reais_(alvo.preco) + ' por pessoa' + (v && x.pessoas > 1 ? ', com 2 lugares' : '') + (alvo.cia ? ', ' + alvo.cia : '')
+          + (ref ? ' (' + ref + ')' : '') + '.' + (recorde ? recorde_(antes, alvo.preco) : '')
+          + (mais && alvo !== mais ? ' Ficando ' + trecho(mais) + ', sai por ' + reais_(mais.preco) + '.' : '') + ' Confira logo, o preço muda.' });
+    }
+  } else if (![melhor, mais].some(function (p) { return p && p.preco <= limite; })) avisado = 0; // saiu do limite: a próxima queda avisa de novo
+  var nota = anotarPreco_(x, topo, quando);
+  return { campos: { preco: topo ? topo.preco : null, melhor: melhor, mais: mais, hist: topo ? hist.concat(topo.preco) : hist, costuma: costuma, avisado: avisado, menor: nota.menor, reg: nota.reg }, avisos: avisos };
 }

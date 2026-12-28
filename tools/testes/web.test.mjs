@@ -489,7 +489,13 @@ test('Monitorar: confere o formulário, mostra o melhor preço e quando a venda 
   const h = monitoradoHtml({ id: '"><x', flex: 1, de: 'POA', para: 'JFK', sai1: '2030-12-20', ida: '2030-12-23', dmin: 5, dmax: 7, max: 3500, quando: '' }, '2030-01-10');
   assert.match(h, /abrem a venda por volta de 29 jan 2030/); assert.ok(!h.includes('"><x'));
   const m = monitoradoHtml({ id: 'a', flex: 1, de: 'POA', para: 'JFK', sai1: '', ida: '', dmin: 5, dmax: 7, max: 0, costuma: 4000, quando: '2030-01-10T00:00:00Z', melhor: { ida: '2030-03-02', volta: '2030-03-08', preco: 3890, dias: 6 }, mais: { ida: '2030-03-02', volta: '2030-03-10', preco: 3300, dias: 8 } }, '2030-01-10');
-  assert.match(m, /3\.890/); assert.match(m, /Com 8 dias/); assert.match(m, /3\.200/);
+  assert.match(m, /3\.890/); assert.match(m, /Com 8 dias/); assert.match(m, /Já comprei/);
+  const y = { id: 'a', flex: 1, de: 'POA', para: 'BKK', sai1: '', ida: '', dmin: 10, dmax: 10, max: 0, preco: 9400, quando: '2030-01-10T15:00:00Z', melhor: { ida: '2030-05-02', volta: '2030-05-12', preco: 9400, dias: 10 },
+    menor: { preco: 8500, quando: '2030-01-05T17:40:00Z', ida: '2030-05-05', volta: '2030-05-15' }, reg: [['2030-01-02T15:00:00Z', 8972], ['2030-01-05T17:40:00Z', 8500], ['2030-01-10T15:00:00Z', 9400]] };
+  const c = monitoradoHtml(y, '2030-01-10');
+  assert.match(c, /Menor já visto: <b>R\$\s?8\.500<\/b>, em 05\/01 às \d\d:40/); assert.match(c, /R\$\s?900 mais caro/); assert.match(c, /▼ R\$\s?472/); assert.match(c, /▲ R\$\s?900/);
+  const k = monitoradoHtml({ ...y, comprado: '2030-01-11T15:00:00Z' }, '2030-01-12'); assert.match(k, /Comprado em 11\/01/); assert.match(k, /Voltar a conferir/); assert.ok(!/Ver voos|Aviso toda vez/.test(k));
+  assert.equal(diasFlex([{ flex: 1, dmin: 5, dmax: 9 }, { flex: 1, dmin: 5, dmax: 9, comprado: 'x' }]), 2);
   assert.equal(diasFlex([{ flex: 1, dmin: 5, dmax: 7 }]), 2); assert.equal(diasFlex([1, 2, 3].map(() => ({ flex: 1, dmin: 5, dmax: 7 }))), 5);
   assert.match(lerMonitor({ de: '', para: 'JFK' }).erro, /origem/);
 });

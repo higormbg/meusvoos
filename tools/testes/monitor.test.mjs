@@ -833,7 +833,7 @@ test('aviso de preço: confere uma vez por semana, avisa só no limite e só de 
   const a = ctx.vigiaPrecos_(t0 + 2 * S);
   assert.equal(a.length, 1); assert.equal(a[0].tipo, 'preco');
   assert.match(a[0].mensagem, /POA → GRU.*R\$ 480 por pessoa \(seu limite: R\$ 510\)/);
-  assert.equal(ctx.vigiaPrecos_(t0 + 3 * S).length, 0, 'quase igual: não repete');
+  assert.match(ctx.vigiaPrecos_(t0 + 3 * S)[0].mensagem, /R\$ 478.*menor preço já visto\. Antes: R\$ 480, em \d\d\/\d\d às 15:00\./, 'cada preço menor avisa de novo');
   assert.equal(ctx.vigiaPrecos_(t0 + 4 * S).length, 1, 'caiu mais: avisa');
   assert.equal(ctx.vigiaPrecos_(t0 + 5 * S).length, 0, 'erro da busca não derruba o monitor');
   assert.equal(JSON.parse(props.SYNC_precos).ok, false);
@@ -1106,7 +1106,8 @@ test('monitorar destino: avisa com o preço confirmado, a opção de mais dias e
   const voo1 = (p) => ({ code: 200, body: { best_flights: [{ price: p, total_duration: 900, flights: [{ departure_airport: { id: 'POA', time: '2030-12-20 01:20' }, arrival_airport: { id: 'EWR', time: '2030-12-20 15:00' }, airline: 'Copa Airlines', flight_number: 'CM 1' }] }] } });
   const { ctx, props } = ambiente([
     cal(['2030-12-20', '2030-12-25', 3400], ['2030-12-01', '2030-12-06', 900]), cal(), cal(), cal(['2030-12-20', '2030-12-28', 3000]), cal(), voo1(3450),
-    cal(['2030-12-20', '2030-12-25', 3380]), cal(), cal(), cal(), cal(),
+    cal(['2030-12-20', '2030-12-25', 3380]), cal(), cal(), cal(), cal(), voo1(3380),
+    cal(['2030-12-20', '2030-12-25', 3390]), cal(), cal(), cal(), cal(),
     cal(['2030-12-20', '2030-12-25', 2900]), cal(), cal(), cal(), cal(), voo1(5200),
     { code: 500, body: {} },
   ]);
@@ -1115,13 +1116,17 @@ test('monitorar destino: avisa com o preço confirmado, a opção de mais dias e
   const a = ctx.vigiaPrecos_(t);
   assert.equal(a.length, 1); assert.equal(a[0].tipo, 'preco');
   assert.match(a[0].mensagem, /^POA → EWR, 5 dias, de 20\/12 a 25\/12: R\$ 3\.450 por pessoa, Copa Airlines \(seu limite: R\$ 3\.500\)\. Ficando 8 dias, de 20\/12 a 28\/12, sai por R\$ 3\.000\./);
-  assert.equal(ctx.lerAlvos_()[0].melhor.preco, 3400, 'fora da janela de saída não conta');
+  assert.equal(ctx.lerAlvos_()[0].melhor.preco, 3450, 'fica o preço confirmado; fora da janela de saída não conta');
   assert.equal(ctx.vigiaPrecos_(t + D).length, 0, 'só de 2 em 2 dias');
-  assert.equal(ctx.vigiaPrecos_(t + 2 * D).length, 0, 'quase igual: não repete');
-  assert.equal(ctx.vigiaPrecos_(t + 4 * D).length, 0, 'calendário velho: a busca de verdade deu mais caro');
-  assert.equal(ctx.vigiaPrecos_(t + 6 * D).length, 0); assert.equal(JSON.parse(props.SYNC_precos).ok, false);
+  assert.match(ctx.vigiaPrecos_(t + 2 * D)[0].mensagem, /R\$ 3\.380.*É o menor preço já visto\. Antes: R\$ 3\.450, em 10\/02 às 12:00\./);
+  assert.equal(ctx.vigiaPrecos_(t + 4 * D).length, 0, 'subiu um pouco: não repete');
+  assert.equal(ctx.vigiaPrecos_(t + 6 * D).length, 0, 'calendário velho: a busca de verdade deu mais caro');
+  const x = ctx.lerAlvos_()[0];
+  assert.equal(x.menor.preco, 3380); assert.equal(x.menor.quando, '2030-02-12T15:00:00.000Z', 'preço que não se confirmou não vira o menor');
+  assert.deepEqual([...x.reg].map((y) => y[1]), [3450, 3380, 3390, 5200]);
+  assert.equal(ctx.vigiaPrecos_(t + 8 * D).length, 0); assert.equal(JSON.parse(props.SYNC_precos).ok, false);
   props[ctx.chaveUsoPassagens_()] = '210';
-  assert.equal(ctx.vigiaPrecos_(t + 9 * D).length, 0); assert.equal(props[ctx.chaveUsoPassagens_()], '210', 'guarda buscas para vocês');
+  assert.equal(ctx.vigiaPrecos_(t + 11 * D).length, 0); assert.equal(props[ctx.chaveUsoPassagens_()], '210', 'guarda buscas para vocês');
 });
 
 test('monitorar destino sem valor: aprende o preço comum e avisa 20% abaixo; sem data não vence', () => {
@@ -1135,7 +1140,7 @@ test('monitorar destino sem valor: aprende o preço comum e avisa 20% abaixo; se
   ctx.mudarAlvos_((l) => { l[0].quando = ''; return l; }); pedidos.length = 0;
   const D = 864e5, t = Date.parse('2030-02-10T15:00:00Z');
   for (let i = 0; i < 4; i++) { preco = 4000 + i * 10; assert.equal(ctx.vigiaPrecos_(t + i * 2 * D).length, 0, 'ainda aprendendo'); }
-  preco = 3500; assert.equal(ctx.vigiaPrecos_(t + 10 * D).length, 0, '12% abaixo não é muito barato');
+  preco = 3500; assert.match(ctx.vigiaPrecos_(t + 10 * D)[0].mensagem, /R\$ 3\.500 por pessoa.*menor preço já visto/, 'não é 20% abaixo, mas é o menor que já apareceu');
   preco = 2900; const a = ctx.vigiaPrecos_(t + 12 * D);
   assert.equal(a.length, 1); assert.match(a[0].mensagem, /R\$ 2\.900 por pessoa \(costuma custar R\$ 4\.0\d0\)/);
   assert.equal(pedidos[0].date_range_start, '2030-02-25'); assert.equal(pedidos[0].arrival_id, 'MIA');
@@ -1239,4 +1244,23 @@ test('link da família rápido: não relê a planilha a cada abertura, vale na h
   assert.equal(JSON.parse(abre().result.trechos[0].api_posicao).alt, 9144, 'já achada, vai junto'); assert.equal(leituras, n);
   const v = ler()[0]; v.api_portao = '2'; ctx.gravarVoo_(v); assert.equal(abre().result.trechos[0].api_portao, '2', 'mudou o portão: vale na hora');
   ctx.handleAcompDesligar_({ token: tok }, 'a@b.com'); assert.equal(abre().ok, false); assert.ok(mem.size);
+});
+
+test('preço monitorado: registra só quando muda, e "Já comprei" para tudo sem apagar', () => {
+  const { ctx, props } = ambiente([]); props.SERPAPI_KEY = 'x';
+  let preco = 4000, buscas = 0;
+  ctx.serpapiTodas_ = (l) => l.map((q) => { buscas += 1; const o = q.date_range_start; return q.engine === 'google_flights_calendar' && q.round_trip_days === '10' ? { prices: [{ outbound_date: o, return_date: ctx.somarDias_(o, 10), price: preco }] } : {}; });
+  const linhas = []; const aba = ctx.aba_; ctx.aba_ = (n, c) => (n === 'Precos' ? { appendRow: (l) => linhas.push(l) } : aba(n, c));
+  const D = 864e5, t = Date.parse('2030-02-10T15:00:00Z');
+  const id = ctx.handlePrecoSalvar_({ flex: 1, de: 'POA', para: 'BKK', dmin: 10, dmax: 10 }, 'a@b.com').precos[0].id;
+  // Monitoramento de antes desta versão: tem preço, mas não o "menor". Começa pelo que tem.
+  ctx.mudarAlvos_((l) => { delete l[0].menor; delete l[0].reg; l[0].quando = '2030-02-08T12:00:00.000Z'; return l; }); linhas.length = 0;
+  assert.equal(ctx.vigiaPrecos_(t + 2 * D).length, 0); assert.equal(linhas.length, 0, 'igual: não registra');
+  preco = 4300; assert.equal(ctx.vigiaPrecos_(t + 4 * D).length, 0); assert.equal(linhas.length, 1);
+  preco = 3990; const a = ctx.vigiaPrecos_(t + 6 * D);
+  assert.match(a[0].mensagem, /R\$ 3\.990 por pessoa\. É o menor preço já visto\. Antes: R\$ 4\.000, em 08\/02 às 09:00\./);
+  assert.deepEqual([linhas[1][2], linhas[1][3], linhas[1][6], linhas[1][7]].map(String), ['POA-BKK', '3990', '4300', '3990']);
+  ctx.handlePrecoComprado_({ id }, 'a@b.com'); const n = buscas; preco = 1000;
+  assert.equal(ctx.vigiaPrecos_(t + 20 * D).length, 0); assert.equal(buscas, n, 'comprado não gasta busca'); assert.equal(ctx.lerAlvos_()[0].menor.preco, 3990);
+  ctx.handlePrecoComprado_({ id, comprado: false }, 'a@b.com'); assert.equal(ctx.vigiaPrecos_(t + 20 * D).length, 1, 'voltou a conferir');
 });

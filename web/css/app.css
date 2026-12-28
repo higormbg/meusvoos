@@ -623,5 +623,12 @@ body.publica .trecho { cursor: default; }
 .vista { margin-bottom: var(--s2); }
 #p-alvos { scroll-margin-top: 110px; }
 .mon { flex-wrap: wrap; row-gap: 0; }
+/* Mudanças de preço: fechadas até tocar. */
+.mon-reg summary { min-height: 36px; display: flex; align-items: center; color: var(--accent); font-size: var(--t-footnote); font-weight: 600; cursor: pointer; }
+.mon-reg summary::after { content: "▾"; margin-left: 6px; }
+.mon-reg[open] summary::after { content: "▴"; }
+.mon-reg ul { margin: 0 0 6px; padding: 0; list-style: none; font-size: var(--t-footnote); }
+.mon-reg li { padding: 4px 0; }
+.mon-caiu { color: var(--ok); }
 .mon-det { flex: 0 0 100%; gap: 3px; padding-bottom: 4px; }
 .mon .link-btn { justify-self: start; min-height: 36px; font-size: var(--t-footnote); }

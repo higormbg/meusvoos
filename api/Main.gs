@@ -54,6 +54,7 @@ function handlers_() {
     'cambio.excluir': handleCambioExcluir_,
     'preco.salvar': handlePrecoSalvar_,
     'preco.excluir': handlePrecoExcluir_,
+    'preco.comprado': handlePrecoComprado_,
   };
 }
 
