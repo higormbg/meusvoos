@@ -1067,3 +1067,13 @@ test('e-mail do aviso: nome das cidades e link do check-in; no app a mensagem se
   const t = ctx.textoEmail_([{ voo: 'G3 9002', tipo: 'pousou', mensagem: 'POA → XQX, 10/03: pousou em XQX; saiu de POA, em CGH não.' }]);
   assert.equal(t, 'G3 9002 · Porto Alegre (POA) → XQX, 10/03: pousou em XQX; saiu de Porto Alegre (POA), em CGH não.');
 });
+
+test('teste de notificação vai só para quem pediu, e o registro diz isso; aviso de voo vai para todos', () => {
+  const { ctx, props } = ambiente([{ code: 201 }, { code: 201 }, { code: 201 }]);
+  ctx.autorizacaoVapid_ = () => 'x'; ctx.chavesVapid_ = () => ({ d: '1', pub: 'p' });
+  props.PUSH_SUBS = JSON.stringify([{ endpoint: 'https://web.push.apple.com/a', email: 'a@b.com' }, { endpoint: 'https://web.push.apple.com/b', email: 'c@d.com' }]);
+  assert.equal(ctx.handlePushTeste_({}, 'c@d.com').enviados, 1);
+  assert.equal(JSON.parse(props.SYNC_push).m, 'teste, só para quem pediu: entregue a 1 de 1 aparelho');
+  assert.equal(ctx.enviarPush_(ctx.lerAssinaturas_()), 2);
+  assert.equal(JSON.parse(props.SYNC_push).m, 'entregue a 2 de 2 aparelhos');
+});

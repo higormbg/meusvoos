@@ -178,7 +178,7 @@ function handlePushCancelar_(params, email) {
 function handlePushTeste_(params, email) {
   var xs = lerAssinaturas_().filter(function (s) { return s.email === email; });
   try { CacheService.getScriptCache().put('PUSH_TESTE', String(Date.now()), 300); } catch (e) { /* sem cache: aviso genérico */ }
-  return { enviados: enviarPush_(xs) };
+  return { enviados: enviarPush_(xs, true) };
 }
 
 /**
@@ -192,7 +192,7 @@ function handleAvisosUltimos_() {
 }
 
 /** Manda uma notificação (sem conteúdo) a cada aparelho. Endereço que expirou sai da lista. */
-function enviarPush_(alvos) {
+function enviarPush_(alvos, teste) {
   if (!alvos.length) { registrarSync_('push', true, 'nenhum aparelho com avisos ligados', true); return 0; }
   var chaves = chavesVapid_(), agora = Math.floor(Date.now() / 1000), ok = 0, mortos = {}, falhas = [];
   alvos.forEach(function (s) {
@@ -212,7 +212,7 @@ function enviarPush_(alvos) {
   });
   var nMortos = Object.keys(mortos).length;
   if (nMortos) gravarAssinaturas_(lerAssinaturas_().filter(function (s) { return !mortos[s.endpoint]; }));
-  registrarSync_('push', ok > 0 || !falhas.length, 'entregue a ' + ok + ' de ' + plural_(alvos.length, 'aparelho', 'aparelhos')
+  registrarSync_('push', ok > 0 || !falhas.length, (teste ? 'teste, só para quem pediu: ' : '') + 'entregue a ' + ok + ' de ' + plural_(alvos.length, 'aparelho', 'aparelhos')
     + (nMortos ? '; ' + plural_(nMortos, 'aparelho saiu', 'aparelhos saíram') + ' da lista' : '') + (falhas.length ? '; falha: ' + falhas[0] : ''), true);
   return ok;
 }
