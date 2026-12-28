@@ -3,12 +3,12 @@
 // só a API do Apps Script recebe o token, e ela devolve apenas os trechos daquela viagem, sem
 // nomes, localizador, assento ou anotações (api/Acompanhar.gs). Atualiza sozinha a cada 5 min.
 
-import { CONFIG } from './config.js?v=1.17.7';
-import { esc, icon, diaSemana, dataCurta, duracao } from './ui.js?v=1.17.7';
-import { carregarAeroportos, enriquecer, paraGlobo } from './dados.js?v=1.17.7';
-import { cartaoTrecho, horaEm, relogioAoVivo, aviaoDe } from './cartao.js?v=1.17.7';
-import { criarGlobo } from './globo.js?v=1.17.7';
-import { ligarLogos } from './logos.js?v=1.17.7';
+import { CONFIG } from './config.js?v=1.18.0';
+import { esc, icon, diaSemana, dataCurta, duracao } from './ui.js?v=1.18.0';
+import { carregarAeroportos, enriquecer, paraGlobo } from './dados.js?v=1.18.0';
+import { cartaoTrecho, horaEm, relogioAoVivo, aviaoDe } from './cartao.js?v=1.18.0';
+import { criarGlobo } from './globo.js?v=1.18.0';
+import { ligarLogos } from './logos.js?v=1.18.0';
 
 const view = document.getElementById('view');
 const token = new URLSearchParams(location.hash.slice(1)).get('t') || '';
@@ -27,7 +27,7 @@ function resumo(trechos) {
   const ok = trechos.filter((t) => t.conta);
   const noAr = ok.find((t) => t.emVoo || t.voandoPrevisto);
   if (noAr) {
-    const chega = noAr.arrUtc ? noAr.arrUtc + (noAr.atrasoPartida > 0 ? noAr.atrasoPartida * 60000 : 0) : 0;
+    const chega = noAr.pousoPrev || 0;
     return `<b>${noAr.emVoo ? 'No ar agora' : 'Deve estar no ar agora'}</b>: ${esc(noAr.vooTxt)} ${esc(noAr.o.cidade)} → ${esc(noAr.d.cidade)}${chega ? `, chega por volta das ${esc(horaEm(chega, noAr.d))} (hora de ${esc(noAr.d.cidade)})` : ''}.`;
   }
   const prox = ok.find((t) => !t.passou);

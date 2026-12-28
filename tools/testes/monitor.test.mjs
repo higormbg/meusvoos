@@ -512,15 +512,17 @@ test('ao vivo: avisa decolou, pousou e esteira uma vez cada; voo vira Realizado 
   assert.equal(String(v.duracao), '106');
 });
 
-test('voo longo: no meio do voo consulta a cada 3 h, perto do pouso de hora em hora', () => {
+test('voo longo: no meio do voo consulta a cada 3 h, perto do pouso mira a hora certa', () => {
   const { ctx } = ambiente([]);
   const v = { voo: 'LA 9120', data: '2030-06-12', origem: 'GRU', destino: 'FCO', partida: '17:50', chegada: '10:15', dias: 1,
     partida_utc: '2030-06-12T20:50:00.000Z', chegada_utc: '2030-06-13T08:15:00.000Z', real_partida: '2030-06-12T21:05:00.000Z', status: 'programado' };
   const H = 3600e3;
   assert.equal(ctx.proximaConsultaMs_(v, Date.parse('2030-06-12T22:00:00Z')), 3 * H);
   assert.equal(ctx.proximaConsultaMs_(v, Date.parse('2030-06-13T05:00:00Z')), 1.75 * H);
-  assert.equal(ctx.proximaConsultaMs_(v, Date.parse('2030-06-13T07:00:00Z')), H);
-  assert.equal(ctx.proximaConsultaMs_({ ...v, real_partida: '' }, Date.parse('2030-06-12T21:00:00Z')), H);
+  assert.equal(ctx.proximaConsultaMs_(v, Date.parse('2030-06-13T07:05:00Z')), 78 * 60000, 'mira 8 min depois do pouso previsto');
+  assert.equal(ctx.proximaConsultaMs_(v, Date.parse('2030-06-13T08:30:00Z')), 15 * 60000);
+  assert.equal(ctx.proximaConsultaMs_(v, Date.parse('2030-06-13T10:00:00Z')), H, 'passou muito: volta ao normal');
+  assert.equal(ctx.proximaConsultaMs_({ ...v, real_partida: '' }, Date.parse('2030-06-12T21:00:00Z')), 15 * 60000);
 });
 
 test('vigia: com sobra de cota, olha o horário de costume e avisa mudança uma vez; sem sobra, não gasta', () => {
@@ -1138,4 +1140,33 @@ test('monitorar destino sem valor: aprende o preço comum e avisa 20% abaixo; se
   assert.equal(ctx.lerAlvos_().length, 1);
   assert.throws(() => ctx.handlePrecoSalvar_({ flex: 1, de: 'POA', para: 'MIA', dmin: 5, dmax: 12 }, 'a@b.com'), /4 de diferença/);
   assert.throws(() => ctx.handlePrecoSalvar_({ flex: 1, de: 'POA', para: 'MIA', dmin: 5, dmax: 7, sai1: '2030-05-01' }, 'a@b.com'), /duas datas/);
+});
+
+test('perto da decolagem e do pouso: rodada extra marcada para a hora certa, sem acumular gatilhos', () => {
+  const { ctx, props } = ambiente([]);
+  let gat = [{ f: 'monitorar' }, { f: 'lerEmails' }];
+  ctx.ScriptApp = { getProjectTriggers: () => gat.map((g) => ({ g, getHandlerFunction: () => g.f })), deleteTrigger: (t) => { gat = gat.filter((g) => g !== t.g); },
+    newTrigger: (f) => ({ timeBased: () => ({ after: (ms) => ({ create: () => { gat.push({ f, ms }); } }) }) }) };
+  const M = 60000, dep = Date.parse('2030-03-10T16:00:00Z');
+  const v = { ...voo(), partida: '13:00', chegada: '14:50', partida_utc: '2030-03-10T16:00:00.000Z', chegada_utc: '2030-03-10T17:50:00.000Z', real_partida: '', real_chegada: '' };
+  const roda = (agora) => { v.api_proxima = new Date(agora + ctx.proximaConsultaMs_(v, agora)).toISOString(); ctx.agendarPerto_([v], agora); return gat.filter((g) => g.f === 'monitorarPerto').map((g) => Math.round(g.ms / M)); };
+  assert.deepEqual(roda(dep - 5 * 3600e3), [], 'longe: só o de hora em hora');
+  assert.deepEqual(roda(dep - 33 * M), [45], '12 min depois da partida');
+  assert.deepEqual(roda(dep + 12 * M), [15], 'ainda no chão: de novo em 15');
+  v.api_partida = '13:40'; assert.deepEqual(roda(dep + 12 * M), [40], 'atrasou 40: acompanha'); v.api_partida = '';
+  v.real_partida = '2030-03-10T16:10:00.000Z';
+  assert.deepEqual(roda(dep + 75 * M), [43], '8 min depois do pouso previsto');
+  v.real_chegada = '2030-03-10T17:52:00.000Z'; assert.deepEqual(roda(dep + 120 * M), [40], 'esteira');
+  v.status = 'realizado'; assert.deepEqual(roda(dep + 160 * M), []); assert.equal(props.PERTO, undefined);
+  assert.deepEqual(gat.map((g) => g.f), ['monitorar', 'lerEmails'], 'os gatilhos fixos ficam');
+});
+
+test('API diz "em voo" sem a hora: não inventa a decolagem, e corrige quando ela chega', () => {
+  const { ctx, props } = ambiente([{ code: 200, body: avs({ status: 'active' }) }, { code: 200, body: avs({ status: 'active', decolou: '2030-03-10T13:17:00+00:00' }) }]);
+  soAvs(ctx, props);
+  const v = { ...voo(), chegada_utc: '2030-03-10T17:50:00.000Z', duracao: 110 };
+  let r = ctx.verificarVoo_(v, Date.parse('2030-03-10T16:07:00Z'));
+  assert.match(r.avisos[0].mensagem, /já está em voo, chegada prevista às 14:50\./); assert.equal(v.real_aprox, '1');
+  r = ctx.verificarVoo_(v, Date.parse('2030-03-10T16:40:00Z'));
+  assert.equal(r.avisos.length, 0); assert.equal(v.real_partida, '2030-03-10T16:17:00.000Z'); assert.equal(v.real_aprox, '');
 });

@@ -165,6 +165,10 @@ test('Avião estimado: anda pela rota, recomeça da posição da API e estima pe
   // Posição velha de outro voo (antes da decolagem) é ignorada.
   const velha = { ...p, quando: new Date(dep - 5 * 3600e3).toISOString() };
   assert.equal(enriquecer({ ...base, real_partida: new Date(dep).toISOString(), api_posicao: JSON.stringify(velha) }, meio).pos.base, 'decolagem');
+  // "Chega em": até 15 min de táxi ainda é no horário; atraso maior empurra a chegada.
+  const saiu = (min, mais = {}) => enriquecer({ ...base, ...mais, real_partida: new Date(dep + min * 60000).toISOString() }, meio);
+  assert.equal(saiu(7).pousoPrev, saiu(7).arrUtc); assert.equal(saiu(45).pousoPrev - saiu(45).arrUtc, 30 * 60000);
+  assert.equal(saiu(7).decolouTxt, 'decolou'); assert.equal(saiu(0, { real_aprox: '1' }).decolouTxt, 'saiu por volta de');
   // 3) API fora: sem decolagem confirmada e sem consulta desde antes da partida → pelo horário.
   const fora = enriquecer({ ...base, api_checado: new Date(dep - 2 * 3600e3).toISOString() }, meio);
   assert.equal(fora.voandoPrevisto, true);

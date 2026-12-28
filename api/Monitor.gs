@@ -97,9 +97,24 @@ function intervaloMs_(h) {
  * decolagem e na última 1 h 30 antes do pouso; no meio de voo longo, a cada 3 h. Depois do pouso,
  * uma consulta 40 min depois só para a esteira.
  */
+/**
+ * Hora que importa: da véspera da decolagem até ela sair, e do pouso previsto até ele acontecer. Em
+ * quanto tempo olhar de novo (12 min depois da partida prevista, 8 depois do pouso previsto e, se
+ * ainda não aconteceu, de 15 em 15 por até 90 min). 0 = fora dessas janelas.
+ */
+function pertoMs_(v, agora) {
+  var M = 60000;
+  if (v.real_chegada) return 0;
+  var alvo = v.real_partida ? previstoMs_(chegadaMs_(v), v.chegada, v.api_chegada) : previstoMs_(partidaMs_(v), v.partida, v.api_partida);
+  if (!(agora > alvo - 75 * M && agora < alvo + 90 * M)) return 0;
+  return Math.max(alvo + (v.real_partida ? 8 : 12) * M - agora, 15 * M);
+}
+
 function proximaConsultaMs_(v, agora) {
   var H = 3600e3;
   if (v.real_chegada && v.status !== 'realizado') return 40 * 60000;
+  var perto = pertoMs_(v, agora);
+  if (perto) return perto;
   var h = (partidaMs_(v) - agora) / H;
   if (h > 0) return intervaloMs_(h);
   if (!v.real_partida) return H;
@@ -476,11 +491,14 @@ function aoVivo_(v, f, h, tinhaEsteira) {
   };
   var hora = function (iso, cod) { return Utilities.formatDate(new Date(iso), fusoDe_(cod) || TZ, 'HH:mm'); };
   // Decolou.
+  if (f.decolou && v.real_aprox && f.real_partida) { v.real_partida = f.real_partida; v.real_aprox = ''; } // a hora certa chegou depois
   if (f.decolou && !v.real_partida && h < 1) {
-    v.real_partida = f.real_partida || (f.chegou ? '' : agoraIso_());
+    // "Em voo" sem a hora: vale a partida prevista, marcada como aproximada (não a hora da consulta).
+    v.real_aprox = f.real_partida || f.chegou ? '' : '1';
+    v.real_partida = f.real_partida || (f.chegou ? '' : new Date(Math.min(Date.now(), previstoMs_(progPartida, v.partida, v.api_partida))).toISOString());
     if (v.real_partida && !f.chegou) {
       var prevC = f.prev_chegada_utc ? ', chegada prevista às ' + hora(f.prev_chegada_utc, v.destino) : '';
-      avisos.push(aviso_(v, 'decolou', 'decolou às ' + hora(v.real_partida, v.origem) + ' (' + dif(v.real_partida, progPartida) + ')' + prevC + '.'));
+      avisos.push(aviso_(v, 'decolou', v.real_aprox ? 'já está em voo' + prevC + '.' : 'decolou às ' + hora(v.real_partida, v.origem) + ' (' + dif(v.real_partida, progPartida) + ')' + prevC + '.'));
     }
   }
   // Posição (só no ar).
@@ -491,7 +509,7 @@ function aoVivo_(v, f, h, tinhaEsteira) {
     var extra = [v.api_portao_chegada ? 'portão ' + v.api_portao_chegada : '', v.api_esteira ? 'bagagem na esteira ' + v.api_esteira : ''].filter(Boolean).join(', ');
     avisos.push(aviso_(v, 'pousou', 'pousou em ' + v.destino + ' às ' + hora(v.real_chegada, v.destino) + ' (' + dif(v.real_chegada, progChegada) + ')' + (extra ? '; ' + extra : '') + '.'));
     if (f.duracao_real) v.duracao = f.duracao_real;
-    else if (v.real_partida && Date.parse(v.real_chegada) > Date.parse(v.real_partida)) v.duracao = Math.round((Date.parse(v.real_chegada) - Date.parse(v.real_partida)) / 60000);
+    else if (v.real_partida && !v.real_aprox && Date.parse(v.real_chegada) > Date.parse(v.real_partida)) v.duracao = Math.round((Date.parse(v.real_chegada) - Date.parse(v.real_partida)) / 60000);
     // Sem esteira ainda: uma consulta a mais em 40 min só para ela.
     v.status = v.api_esteira ? 'realizado' : v.status;
     return avisos;
@@ -539,6 +557,26 @@ function conexoesEmRisco_(voos, agora) {
   return avisos;
 }
 
+/**
+ * O monitor roda de hora em hora. Perto da decolagem e do pouso isso é pouco: aqui ele marca uma
+ * rodada extra para a hora certa (gatilho de uma vez só, apagado na rodada seguinte).
+ */
+function monitorarPerto() { monitorar(); }
+
+function agendarPerto_(lista, agora) {
+  var p = propsScript_(), proxima = 0;
+  lista.forEach(function (v) {
+    if (v.status === 'cancelado' || v.status === 'realizado' || !(v.real_chegada || pertoMs_(v, agora))) return;
+    var t = Date.parse(v.api_proxima);
+    if (t > agora && t - agora < 58 * 60000 && (!proxima || t < proxima)) proxima = t;
+  });
+  if (!proxima && !p.getProperty('PERTO')) return;
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'monitorarPerto') ScriptApp.deleteTrigger(t); });
+  if (!proxima) { p.deleteProperty('PERTO'); return; }
+  ScriptApp.newTrigger('monitorarPerto').timeBased().after(Math.max(60000, proxima - agora + 5000)).create();
+  p.setProperty('PERTO', new Date(proxima).toISOString());
+}
+
 function monitorar() {
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(10000)) return;
@@ -582,6 +620,7 @@ function monitorar() {
     try { vigiados = vigia_(lista, agora); avisos = avisos.concat(vigiados); } catch (e) { console.warn('Vigia: ' + e.message); erros.push('vigia: ' + e.message); }
   }
   lock.releaseLock();
+  try { agendarPerto_(lista, Date.now()); } catch (e) { console.warn('Rodada extra: ' + e.message); }
   var nAvisos = avisos.length - lembretes.length - vigiados.length;
   var msg = parou ? 'parou: ' + parou
     : (consultados ? plural_(consultados, 'voo consultado', 'voos consultados') + ' na API' : 'nenhum voo para consultar agora')

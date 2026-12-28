@@ -1,8 +1,8 @@
 // Cartão de um trecho de voo (Próximos, Voo e a página pública de acompanhamento).
 
-import { esc, icon, dataCurta, diaSemana, duracao, num } from './ui.js?v=1.17.7';
-import { STATUS, difFuso, progressoVoo, posicaoEstimada, talvezNoAr, receberPosicao } from './dados.js?v=1.17.7';
-import { logoCia } from './logos.js?v=1.17.7';
+import { esc, icon, dataCurta, diaSemana, duracao, num } from './ui.js?v=1.18.0';
+import { STATUS, difFuso, progressoVoo, posicaoEstimada, talvezNoAr, receberPosicao } from './dados.js?v=1.18.0';
+import { logoCia } from './logos.js?v=1.18.0';
 
 export const pill = (status) => {
   const s = STATUS[status] || STATUS.programado;
@@ -21,8 +21,8 @@ export const difTxt = (min) => (min === null || min === undefined ? '' : Math.ab
 export function aoVivoHtml(v) {
   if (v.emVoo || v.voandoPrevisto) {
     const pr = progressoVoo(v);
-    const chega = v.arrUtc ? Math.max(0, v.arrUtc + (v.atrasoPartida > 0 ? v.atrasoPartida * 60000 : 0) - Date.now()) : 0;
-    const inicio = v.emVoo ? `<b>No ar</b> · decolou ${esc(horaEm(v.realDep, v.o))}` : v.visto ? '<b>No ar</b> · avião localizado' : '<b>Deve estar no ar</b> · pelo horário (a API não respondeu)';
+    const chega = v.pousoPrev ? Math.max(0, v.pousoPrev - Date.now()) : 0;
+    const inicio = v.emVoo ? `<b>No ar</b> · ${v.decolouTxt} ${esc(horaEm(v.realDep, v.o))}` : v.visto ? '<b>No ar</b> · avião localizado' : '<b>Deve estar no ar</b> · pelo horário (a API não respondeu)';
     return `<div class="ao-vivo" data-id="${esc(v.id)}"><span class="pulso" aria-hidden="true"></span><span>${inicio}${chega ? ` · chega em ${esc(duracao(Math.round(chega / 60000)))}` : ''}${pr ? ` · faltam ${num(pr.falta)} km` : ''}</span>${pr ? `<span class="progresso"><span data-w="${Math.round(pr.frac * 100)}"></span></span>` : ''}</div>`;
   }
   if (v.realArr && Date.now() - v.realArr < 12 * 3600e3) {

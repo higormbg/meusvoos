@@ -13,7 +13,8 @@ var COLS = ['id', 'data', 'voo', 'origem', 'destino', 'partida', 'chegada', 'dia
   'api_status', 'api_partida', 'api_chegada', 'api_terminal', 'api_portao', 'api_checado', 'api_proxima', 'api_falhas',
   'criado', 'atualizado', 'quem',
   // Dados ao vivo e reais (0.9): decolagem e pouso reais em UTC, chegada, esteira, posição e vigia de horário.
-  'real_partida', 'real_chegada', 'api_portao_chegada', 'api_terminal_chegada', 'api_esteira', 'api_posicao', 'api_vigia'];
+  'real_partida', 'real_chegada', 'api_portao_chegada', 'api_terminal_chegada', 'api_esteira', 'api_posicao', 'api_vigia',
+  'real_aprox']; // '1' = a API disse "em voo" sem dar a hora da decolagem
 var COLS_AVISOS = ['quando', 'id', 'voo', 'tipo', 'mensagem', 'fonte'];
 var COLS_AUDITORIA = ['quando', 'email', 'acao', 'detalhe'];
 var STATUS_VALIDOS = ['programado', 'realizado', 'alterado', 'atrasado', 'cancelado', 'desviado', 'verificar'];
@@ -187,7 +188,7 @@ function validarVoo_(entrada, existente) {
   var base = existente || {};
   var outro = !existente || existente.voo !== v.voo || existente.data !== v.data;
   ['api_status', 'api_partida', 'api_chegada', 'api_terminal', 'api_portao', 'api_checado', 'api_proxima', 'api_falhas', 'criado',
-    'real_partida', 'real_chegada', 'api_portao_chegada', 'api_terminal_chegada', 'api_esteira', 'api_posicao', 'api_vigia'].forEach(function (k) {
+    'real_partida', 'real_chegada', 'api_portao_chegada', 'api_terminal_chegada', 'api_esteira', 'api_posicao', 'api_vigia', 'real_aprox'].forEach(function (k) {
     v[k] = outro && k !== 'criado' ? '' : str_(base[k]);
   });
   if (existente && existente.partida_utc !== v.partida_utc) v.api_proxima = '';

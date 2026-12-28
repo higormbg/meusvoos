@@ -13,7 +13,7 @@ var ACOMP_MAX_ = 10; // links ativos ao mesmo tempo
 var ACOMP_FOLGA_MS_ = 2 * 86400e3;
 var ACOMP_CAMPOS_ = ['id', 'data', 'voo', 'origem', 'destino', 'partida', 'chegada', 'dias', 'duracao', 'aeronave', 'status',
   'partida_utc', 'chegada_utc', 'api_partida', 'api_chegada', 'api_terminal', 'api_portao', 'api_checado',
-  'real_partida', 'real_chegada', 'api_portao_chegada', 'api_terminal_chegada', 'api_esteira', 'api_posicao'];
+  'real_partida', 'real_chegada', 'api_portao_chegada', 'api_terminal_chegada', 'api_esteira', 'api_posicao', 'real_aprox'];
 
 function lerAcomp_(p, agora) {
   var m = {};

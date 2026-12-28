@@ -2,7 +2,7 @@
 // distância, duração, fusos, estatísticas do Passaporte e agrupamento de viagens.
 // Tudo roda no aparelho; a API só guarda e devolve os voos.
 
-import { hojeIso } from './ui.js?v=1.17.7';
+import { hojeIso } from './ui.js?v=1.18.0';
 
 let AEROS = null;
 let carregando = null;
@@ -236,6 +236,9 @@ export function enriquecer(v, agora = Date.now()) {
     ano: String(v.data || '').slice(0, 4),
     conta: status !== 'cancelado',
   };
+  // Pouso esperado: o que a API previu; senão, o programado mais o atraso (até 15 min de táxi já estão no horário).
+  out.pousoPrev = !arrUtc ? null : v.api_chegada ? previsto(arrUtc, v.chegada, v.api_chegada) : arrUtc + Math.max(0, (out.atrasoPartida || 0) - 15) * 60000;
+  out.decolouTxt = v.real_aprox ? 'saiu por volta de' : 'decolou';
   out.pos = posicaoEstimada(out, agora);
   return out;
 }
@@ -273,7 +276,7 @@ export function posicaoEstimada(v, agora = Date.now()) {
   if (!v || !v.o || !v.d || !(v.emVoo || v.voandoPrevisto)) return null;
   const decolou = v.realDep || (v.depUtc + 15 * 60000);
   const durMs = (v.dur || Math.round(distKm(v.o, v.d) / 780 * 60 + 28)) * 60000;
-  const pouso = (v.arrUtc || decolou + durMs) + (v.atrasoPartida > 0 ? v.atrasoPartida * 60000 : 0);
+  const pouso = v.pousoPrev || (v.arrUtc || decolou + durMs) + (v.atrasoPartida > 0 ? v.atrasoPartida * 60000 : 0);
   let base = v.o, t0 = decolou, tipo = v.realDep ? 'decolagem' : 'horario', real = null;
   const p = v.posApi;
   if (p && posPlausivel(p, v)) {
