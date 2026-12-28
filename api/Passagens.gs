@@ -20,21 +20,30 @@ function usoPassagens_() {
 }
 
 /** Uma busca na SerpApi. Sem resultado volta {}. A URL (que leva a chave) nunca entra nas mensagens. */
-function serpapi_(params) {
+function serpapi_(params) { return serpapiTodas_([params])[0]; }
+
+/** Várias buscas ao mesmo tempo, na mesma ordem. Cada uma conta na cota. */
+function serpapiTodas_(lista) {
   var p = propsScript_();
   var u = usoPassagens_();
-  if (u.usadas >= u.limite) throw apiError_('RATE_LIMITED', 'As buscas grátis de passagens deste mês acabaram. Voltam no mês que vem.');
-  var q = { api_key: p.getProperty('SERPAPI_KEY'), hl: 'pt-br', gl: 'br', currency: 'BRL' };
-  Object.keys(params).forEach(function (k) { q[k] = params[k]; });
-  var url = PASSAGENS_URL_ + '?' + Object.keys(q).map(function (k) { return k + '=' + encodeURIComponent(q[k]); }).join('&');
-  var cod, j;
+  if (u.usadas + lista.length > u.limite) throw apiError_('RATE_LIMITED', 'As buscas grátis de passagens deste mês acabaram. Voltam no mês que vem.');
+  var urls = lista.map(function (params) {
+    var q = { api_key: p.getProperty('SERPAPI_KEY'), hl: 'pt-br', gl: 'br', currency: 'BRL' };
+    Object.keys(params).forEach(function (k) { q[k] = params[k]; });
+    return PASSAGENS_URL_ + '?' + Object.keys(q).map(function (k) { return k + '=' + encodeURIComponent(q[k]); }).join('&');
+  });
+  var respostas;
   try {
-    var res = UrlFetchApp.fetch(url, { muteHttpExceptions: true });
-    cod = res.getResponseCode();
-    j = JSON.parse(res.getContentText());
+    respostas = (urls.length === 1 ? [UrlFetchApp.fetch(urls[0], { muteHttpExceptions: true })]
+      : UrlFetchApp.fetchAll(urls.map(function (x) { return { url: x, muteHttpExceptions: true }; })))
+      .map(function (res) { return { cod: res.getResponseCode(), j: JSON.parse(res.getContentText()) }; });
   } catch (e) {
     throw apiError_('UNAVAILABLE', 'A busca de passagens não respondeu. Tente de novo em instantes.');
   }
+  return respostas.map(function (r) { return lerSerpapi_(r.cod, r.j); });
+}
+
+function lerSerpapi_(cod, j) {
   if (cod === 401 || cod === 403) throw apiError_('MISCONFIGURED', 'A chave da SerpApi foi recusada. Confira SERPAPI_KEY no Apps Script.');
   if (cod === 429) throw apiError_('RATE_LIMITED', 'As buscas grátis de passagens acabaram por agora. Tente mais tarde.');
   if (cod !== 200 || !j) throw apiError_('UNAVAILABLE', 'A busca de passagens falhou (código ' + cod + '). Tente de novo.');
@@ -42,7 +51,7 @@ function serpapi_(params) {
     if (/any results/i.test(j.error)) return {};
     throw apiError_('UNAVAILABLE', 'O Google Flights não respondeu a esta busca. Tente de novo.');
   }
-  p.setProperty(chaveUsoPassagens_(), String(u.usadas + 1));
+  propsScript_().setProperty(chaveUsoPassagens_(), String(usoPassagens_().usadas + 1));
   return j;
 }
 
@@ -382,6 +391,16 @@ function salvarFlex_(params, email) {
     l.push(x);
     return l;
   });
+  // Primeira conferência na hora, para quem criou já ver o preço. Se falhar, fica para o monitor.
+  var novo = l.filter(function (y) { return y.id && y.id === x.id; })[0], cota = usoPassagens_();
+  if (novo && propsScript_().getProperty('SERPAPI_KEY') && janelaFlex_(novo, hoje) && cota.limite - cota.usadas - duracoesFlex_(novo).length >= FLEX_.folga) {
+    try {
+      var r = conferirFlex_(novo, hoje);
+      r.campos.quando = agoraIso_();
+      l = mudarAlvos_(function (t) { t.forEach(function (y) { if (y.id === novo.id) Object.keys(r.campos).forEach(function (k) { y[k] = r.campos[k]; }); }); return t; });
+      registrarSync_('precos', true, 'monitorou ' + x.de + '-' + x.para, true);
+    } catch (e) { console.warn('Monitorar: ' + e.message); registrarSync_('precos', false, e.message); }
+  }
   audit_(email, 'preco.monitorar', x.de + '-' + x.para + ' ' + x.dmin + ' a ' + x.dmax + ' dias' + (x.max ? ' até R$ ' + x.max : ''));
   return { precos: l };
 }
@@ -403,12 +422,17 @@ function janelaFlex_(x, hoje) {
   return de > ate ? null : { de: de, ate: ate };
 }
 
-/** Preços do calendário para uma duração: [{ ida, volta, preco, dias }], do mais barato para o mais caro (por pessoa). */
-function calendarioFlex_(x, j, dias) {
+/** O pedido do calendário de preços para uma duração. */
+function pedidoFlex_(x, j, dias) {
   var q = { engine: 'google_flights_calendar', departure_id: destinoFlex_(x.de), arrival_id: destinoFlex_(x.para), type: '1', adults: '1',
     date_range_start: j.de, date_range_end: j.ate, round_trip_days: String(dias) };
   if (x.direto) q.stops = '1';
-  return (serpapi_(q).prices || []).map(function (p) {
+  return q;
+}
+
+/** Preços do calendário: [{ ida, volta, preco, dias }], do mais barato para o mais caro (por pessoa). */
+function calendarioFlex_(r, j, dias) {
+  return (r.prices || []).map(function (p) {
     return { ida: diaIso_(p.outbound_date), volta: diaIso_(p.return_date), preco: preco_(p.price), dias: dias };
   }).filter(function (p) { return p.preco && p.ida >= j.de && p.ida <= j.ate && diasEntre_(p.ida, p.volta) === dias; })
     .sort(function (a, b) { return a.preco - b.preco; });
@@ -419,8 +443,9 @@ function mediana_(l) { var s = l.slice().sort(function (a, b) { return a - b; })
 /** Confere um monitoramento. Devolve { campos (para guardar), avisos }. */
 function conferirFlex_(x, hoje) {
   var j = janelaFlex_(x, hoje), melhor = null, mais = null;
-  duracoesFlex_(x).forEach(function (d) {
-    var p = calendarioFlex_(x, j, d)[0];
+  var ds = duracoesFlex_(x), respostas = serpapiTodas_(ds.map(function (d) { return pedidoFlex_(x, j, d); }));
+  ds.forEach(function (d, i) {
+    var p = calendarioFlex_(respostas[i], j, d)[0];
     if (!p) return;
     if (d <= x.dmax) { if (!melhor || p.preco < melhor.preco) melhor = p; } else if (!mais || p.preco < mais.preco) mais = p;
   });

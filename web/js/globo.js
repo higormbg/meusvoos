@@ -8,7 +8,7 @@
 // pedaços nítidos da região na tela (mesmas imagens da NASA, servidas pela EOX, como no mapa grande).
 // Se as imagens não carregarem, usa a máscara simples de terra e mar (data/terra.png).
 
-import { pontoSubsolar } from './sol.js?v=1.17.0';
+import { pontoSubsolar } from './sol.js?v=1.17.1';
 
 const RAD = Math.PI / 180;
 const LUT = 8192; // tabela seno da latitude → linha da imagem (evita um asin por pixel)
@@ -68,7 +68,7 @@ export function carregarTerra() {
 const EOX = 'https://tiles.maps.eox.at/wmts/1.0.0';
 const CAMADAS = { dia: 'bluemarble_3857', noite: 'blackmarble_3857' };
 const PECA = 256, MAX_PECAS = 16;
-const mosaicos = new Map(); // os últimos já montados, para voltar à tela sem baixar de novo
+const pecas = new Map(); // os últimos pedaços, para voltar à tela sem baixar de novo
 
 const mercY = (senLat) => 0.5 - Math.log((1 + senLat) / (1 - senLat)) / (4 * Math.PI);
 
@@ -89,28 +89,49 @@ export function planoDetalhe(amostras, pxGrau) {
   return null;
 }
 
-function mosaico(camada, { z, x0, y0, nx, ny }) {
-  const chave = [camada, z, x0, y0, nx, ny].join('/');
-  if (mosaicos.has(chave)) return mosaicos.get(chave);
-  const n = 2 ** z;
-  const c = document.createElement('canvas');
-  c.width = nx * PECA; c.height = ny * PECA;
-  const g = c.getContext('2d', { willReadFrequently: true });
-  const pecas = [];
-  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
-    pecas.push(new Promise((ok, falha) => {
+/** Um pedaço (256×256) como pixels. Fica na memória; no aparelho, quem guarda é o service worker. */
+function peca(camada, z, x, y) {
+  const chave = `${camada}/${z}/${y}/${x}`;
+  if (!pecas.has(chave)) {
+    const p = new Promise((ok, falha) => {
       const img = new Image();
       img.crossOrigin = 'anonymous'; img.decoding = 'async';
-      img.onload = () => { g.drawImage(img, i * PECA, j * PECA, PECA, PECA); ok(); };
+      img.onload = () => {
+        const c = document.createElement('canvas');
+        c.width = c.height = PECA;
+        const g = c.getContext('2d', { willReadFrequently: true });
+        g.drawImage(img, 0, 0, PECA, PECA);
+        const px = new Uint32Array(g.getImageData(0, 0, PECA, PECA).data.buffer);
+        c.width = c.height = 0; // o iPhone tem limite de memória para canvas: devolve já
+        ok(px);
+      };
       img.onerror = () => falha(new Error('pedaço do mapa'));
-      img.src = `${EOX}/${CAMADAS[camada]}/default/g/${z}/${y0 + j}/${(((x0 + i) % n) + n) % n}.jpg`;
-    }));
+      img.src = `${EOX}/${CAMADAS[camada]}/default/g/${z}/${y}/${x}.jpg`;
+    });
+    p.catch(() => pecas.delete(chave));
+    pecas.set(chave, p);
+    while (pecas.size > 60) pecas.delete(pecas.keys().next().value);
   }
-  const p = Promise.all(pecas).then(() => new Uint32Array(g.getImageData(0, 0, c.width, c.height).data.buffer));
-  p.catch(() => mosaicos.delete(chave));
-  mosaicos.set(chave, p);
-  while (mosaicos.size > 4) mosaicos.delete(mosaicos.keys().next().value);
-  return p;
+  return pecas.get(chave);
+}
+
+/**
+ * Monta uma camada da região. Cada pedaço entra assim que chega (chegou()); o que falhar é tentado
+ * de novo três vezes (e a cada minuto) e, até lá, aquele canto segue com a foto do app.
+ */
+function montarCamada(camada, { z, x0, y0, nx, ny }, chegou, vivo, desistiu) {
+  const w = nx * PECA, m = { px: new Uint32Array(w * ny * PECA), tem: new Uint8Array(nx * ny) }, n = 2 ** z;
+  const pedir = (i, j, vez) => peca(camada, z, (((x0 + i) % n) + n) % n, y0 + j).then((px) => {
+    if (!vivo()) return;
+    for (let l = 0; l < PECA; l++) m.px.set(px.subarray(l * PECA, (l + 1) * PECA), (j * PECA + l) * w + i * PECA);
+    m.tem[j * nx + i] = 1;
+    chegou();
+  }).catch(() => { if (vez > 3) desistiu(); else setTimeout(() => { if (vivo()) pedir(i, j, vez + 1); }, vez * vez * 1000); });
+  // Do centro para fora: a rota fica nítida primeiro.
+  const ordem = [];
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) ordem.push([i, j, Math.hypot(i - (nx - 1) / 2, j - (ny - 1) / 2)]);
+  ordem.sort((p, q) => p[2] - q[2]).forEach(([i, j]) => pedir(i, j, 1));
+  return m;
 }
 
 /** Cor num ponto entre pixels (mistura os 4 vizinhos). volta: a imagem emenda na horizontal. */
@@ -251,12 +272,13 @@ export function criarGlobo(canvas, { rotas = [], pontos = [], rotulos = true, av
     if (st.detChave === chave) return;
     st.detChave = chave;
     if (!plano) { st.det = null; return; }
-    Promise.all(camadas.map((c) => mosaico(c, plano))).then((imgs) => {
-      if (st.detChave !== chave || !canvas.isConnected) return;
-      st.det = { ...plano, chave, w: plano.nx * PECA, h: plano.ny * PECA };
-      camadas.forEach((c, i) => { st.det[c] = imgs[i]; });
-      pedir();
-    }).catch(() => { setTimeout(() => { if (st.detChave === chave) st.detChave = ''; }, 50000); }); // sem rede: fica a foto do mundo
+    const det = { ...plano, chave, v: 0, w: plano.nx * PECA, h: plano.ny * PECA };
+    let espera = 0;
+    const chegou = () => { // junta os que chegam colados, para não repintar um por um
+      if (espera) return;
+      espera = setTimeout(() => { espera = 0; if (st.detChave !== chave) return; det.v += 1; st.det = det; pedir(); }, 120);
+    };
+    camadas.forEach((c) => { det[c] = montarCamada(c, plano, chegou, () => st.detChave === chave && canvas.isConnected, () => { st.faltou = true; }); });
   }
 
   function pintarEsfera(R, escala) {
@@ -265,7 +287,7 @@ export function criarGlobo(canvas, { rotas = [], pontos = [], rotulos = true, av
     const sol = TEX ? pontoSubsolar(new Date()) : null;
     const lado = Math.ceil(2 * R * escala) + 2;
     const iw = Math.min(lado, Math.ceil(W * escala) + 2), ih = Math.min(lado, Math.ceil(H * escala) + 2);
-    const key = `${iw}x${ih}|${lado}|${st.lon.toFixed(2)}|${st.lat.toFixed(2)}|${cor.escuro}|${sol ? `${sol.lon.toFixed(1)},${sol.lat.toFixed(1)}` : ''}|${st.det ? st.det.chave : ''}|${st.arrastando}`;
+    const key = `${iw}x${ih}|${lado}|${st.lon.toFixed(2)}|${st.lat.toFixed(2)}|${cor.escuro}|${sol ? `${sol.lon.toFixed(1)},${sol.lat.toFixed(1)}` : ''}|${st.det ? `${st.det.chave}#${st.det.v}` : ''}|${st.arrastando}`;
     if (st.img && st.imgKey === key) return st.img;
     // Reaproveita o mesmo buffer enquanto o tamanho não muda (menos memória e coleta de lixo no arraste).
     const img = st.buf && st.buf.width === iw && st.buf.height === ih ? st.buf : (st.buf = ctx.createImageData(iw, ih));
@@ -305,16 +327,17 @@ export function criarGlobo(canvas, { rotas = [], pontos = [], rotulos = true, av
           const luz = (0.62 + 0.38 * Math.min(1, Math.max(0, s) * 1.6)) * (0.8 + 0.2 * z) * dia;
           // Uint32 em little-endian: R no byte baixo.
           const lz = noite * 1.45;
-          let fx = 0, fy = 0, dentro = false;
+          let fx = 0, fy = 0, qual = -1; // qual pedaço da região cobre este ponto
           if (det && !st.arrastando) {
             const n = 2 ** det.z;
             fx = ((lonC / RAD + 180) / 360 * n - det.x0) * PECA - 0.5; fy = (mercY(Math.max(-0.9999, Math.min(0.9999, sl))) * n - det.y0) * PECA - 0.5;
-            dentro = fx > -1 && fy > -1 && fx < det.w && fy < det.h;
+            const pi = Math.floor((fx + 0.5) / PECA), pj = Math.floor((fy + 0.5) / PECA);
+            if (pi >= 0 && pj >= 0 && pi < det.nx && pj < det.ny) qual = pj * det.nx + pi;
           }
           if (suave) {
             const bx = (lon + 180) * lw - 0.5, by = (0.5 - Math.asin(sl) / Math.PI) * TEX.h - 0.5;
-            if (dia > 0) { if (dentro && det.dia) misturar(det.dia, det.w, det.h, fx, fy, false, cd); else misturar(TEX.dia, w, TEX.h, bx, by, true, cd); }
-            if (noite > 0) { if (dentro && det.noite) misturar(det.noite, det.w, det.h, fx, fy, false, cn); else misturar(TEX.noite, w, TEX.h, bx, by, true, cn); }
+            if (dia > 0) { if (qual >= 0 && det.dia && det.dia.tem[qual]) misturar(det.dia.px, det.w, det.h, fx, fy, false, cd); else misturar(TEX.dia, w, TEX.h, bx, by, true, cd); }
+            if (noite > 0) { if (qual >= 0 && det.noite && det.noite.tem[qual]) misturar(det.noite.px, det.w, det.h, fx, fy, false, cn); else misturar(TEX.noite, w, TEX.h, bx, by, true, cn); }
           } else {
             const pd = TEX.dia[idx], pn = TEX.noite[idx];
             cd[0] = pd & 255; cd[1] = (pd >>> 8) & 255; cd[2] = (pd >>> 16) & 255;
@@ -548,7 +571,7 @@ export function criarGlobo(canvas, { rotas = [], pontos = [], rotulos = true, av
 
   // O Sol anda 0,25° por minuto: repinta a linha do dia e da noite a cada minuto (só se visível).
   // O avião estimado também anda a cada minuto.
-  const relogio = setInterval(() => { if ((TEX || typeof aviao === 'function') && !document.hidden && canvas.isConnected) pedir(); }, 60000);
+  const relogio = setInterval(() => { if (st.faltou) { st.faltou = false; st.detChave = ''; } if ((TEX || typeof aviao === 'function') && !document.hidden && canvas.isConnected) pedir(); }, 60000);
 
   carregarTerra().then(() => { cor = cores(); st.img = null; pedir(); }).catch(() => pedir());
   medir();

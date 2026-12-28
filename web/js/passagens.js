@@ -1,10 +1,10 @@
 // Passagens: busca por rota e data, aviso de preço e promoções saindo de Porto Alegre (preços do Google Flights).
 
-import { api } from './api.js?v=1.17.0';
-import { esc, icon, dataCurta, diaSemana, duracao, num, hojeIso } from './ui.js?v=1.17.0';
-import { aero } from './dados.js?v=1.17.0';
-import { feriadoes } from './feriados.js?v=1.17.0';
-import { logoCia } from './logos.js?v=1.17.0';
+import { api } from './api.js?v=1.17.1';
+import { esc, icon, dataCurta, diaSemana, duracao, num, hojeIso } from './ui.js?v=1.17.1';
+import { aero } from './dados.js?v=1.17.1';
+import { feriadoes } from './feriados.js?v=1.17.1';
+import { logoCia } from './logos.js?v=1.17.1';
 
 const PERIODOS = [['fds', '2 a 4 dias'], ['semana', '1 semana'], ['quinzena', '2 semanas'], ['feriado', 'Feriadão']];
 const PESSOAS_KEY = 'mv_passagens_pessoas';
@@ -128,11 +128,12 @@ export function monitoradoHtml(x, hoje = hojeIso()) {
   const ver = (p, rot) => `<button type="button" class="link-btn" data-action="mon-ver" data-id="${esc(x.id)}" data-ida="${esc(p.ida)}" data-volta="${esc(p.volta)}">${rot}</button>`;
   const menor = x.melhor || x.mais;
   const estado = abre > hoje ? `As companhias abrem a venda por volta de ${esc(dataCurta(abre))}. Começo a conferir nesse dia.`
-    : !x.quando ? 'A primeira conferência sai em até 1 hora (entre 8h e 21h).'
+    : !x.quando ? 'Ainda não consegui ver os preços. Tento de novo em até 1 hora (entre 8h e 21h).'
       : !menor ? 'Nenhum preço nessas datas por enquanto.' : '';
   return `<div class="oferta mon"><span class="oferta-txt"><b>${esc((aero(x.de) || {}).cidade || x.de)} → ${esc((d || {}).cidade || x.para)}</b>
       <span class="fine muted">${esc(diasTxt(x.dmin, x.dmax))} · ${x.ida ? `saindo de ${esc(dataCurta(x.sai1, false))} a ${esc(dataCurta(x.ida))}` : 'qualquer data nos próximos 6 meses'}${x.direto ? ' · direto' : ''}${x.pessoas > 1 ? ' · 2 pessoas' : ''}</span>
       ${estado ? `<span class="fine">${estado}</span>` : ''}
+      ${menor && x.max && menor.preco <= x.max ? '<span class="fine"><b>Já está no seu limite!</b></span>' : ''}
       ${menor ? `<span class="fine">Mais barato: <b>${reais(menor.preco)}</b>, ${esc(periodo(menor.ida, menor.volta))} (${menor.dias} dias)</span>${ver(menor, 'Ver voos')}` : ''}
       ${x.mais && x.melhor ? `<span class="fine">Com ${x.mais.dias} dias: <b>${reais(x.mais.preco)}</b>, ${esc(periodo(x.mais.ida, x.mais.volta))}</span>${ver(x.mais, `Ver com ${x.mais.dias} dias`)}` : ''}</span>
     <span class="oferta-preco"><span class="fine muted">avisar em</span><b>${x.max ? reais(x.max) : x.costuma ? reais(Math.round(x.costuma * 0.8)) : 'muito barato'}</b></span>
@@ -181,13 +182,14 @@ async function criarMonitor(raiz, form) {
   const falha = (m) => { erro.textContent = m; erro.hidden = false; };
   erro.hidden = true;
   if (f.erro) { falha(f.erro); return; }
-  botao.disabled = true;
+  const rotulo = botao.innerHTML;
+  botao.disabled = true; botao.classList.add('girando'); botao.innerHTML = `${icon('refresh')} Vendo os preços…`;
   try {
     mostrarAlvos(raiz, await api.precos('salvar', { ...f, pessoas: est.pessoas }));
     form.elements.para.value = ''; form.elements.max.value = ''; raiz.querySelector('#d-mpara').textContent = '';
     raiz.querySelector('#p-alvos').scrollIntoView({ behavior: 'smooth', block: 'start' });
   } catch (e) { falha(e.message); }
-  botao.disabled = false;
+  botao.disabled = false; botao.classList.remove('girando'); botao.innerHTML = rotulo;
 }
 
 export function trocarVista(raiz, el) { mostrarVista(raiz, el.dataset.vista); }

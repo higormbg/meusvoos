@@ -2,12 +2,16 @@
 // Nunca guarda respostas da API.
 
 // Mantenha igual a CONFIG.VERSION (js/config.js). Mudar este valor publica uma versão nova.
-const VERSION = 'mv-1.17.0';
+const VERSION = 'mv-1.17.1';
 // Sessão do aparelho (o app grava aqui) para buscar o texto do aviso quando chega um push.
 const SESSAO = 'mv-sessao';
 // Arquivos grandes que mudam pouco (biblioteca do mapa e imagens da Terra): ficam guardados entre
 // versões do app, pelo endereço completo (com ?v=), e só baixam de novo quando o ?v= muda.
 const PESADOS = 'mv-pesados';
+// Pedaços nítidos do globo (imagens da Terra, NASA/EOX): baixam uma vez e ficam no aparelho.
+const MAPAS = 'mv-mapas';
+const MAPAS_MAX = 150;
+const EH_MAPA = /^https:\/\/tiles\.maps\.eox\.at\/wmts\/1\.0\.0\/(blue|black)marble_3857\//;
 const EH_PESADO = /\/(vendor\/maplibre\/|data\/terra-(dia|noite)\.jpg)/;
 const SHELL = [
   './', './index.html', './manifest.webmanifest', './css/app.css', './fonts/inter.woff2',
@@ -31,12 +35,26 @@ self.addEventListener('install', (event) => {
 // Os outros apps moram no mesmo endereço e dividem este espaço: só apaga o que é deste app (mv-).
 self.addEventListener('activate', (event) => {
   event.waitUntil(caches.keys()
-    .then((keys) => Promise.all(keys.filter((k) => k.startsWith('mv-') && k !== VERSION && k !== SESSAO && k !== PESADOS).map((k) => caches.delete(k))))
+    .then((keys) => Promise.all(keys.filter((k) => k.startsWith('mv-') && k !== VERSION && k !== SESSAO && k !== PESADOS && k !== MAPAS).map((k) => caches.delete(k))))
     .then(() => self.clients.claim()));
 });
 
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
+  if (event.request.method === 'GET' && event.request.mode === 'cors' && EH_MAPA.test(url.href)) {
+    event.respondWith(caches.open(MAPAS).then(async (cache) => {
+      const salvo = await cache.match(event.request.url);
+      if (salvo) return salvo;
+      const res = await fetch(event.request);
+      if (res.ok) {
+        const chaves = await cache.keys();
+        if (chaves.length >= MAPAS_MAX) await Promise.all(chaves.slice(0, 30).map((r) => cache.delete(r))); // sai o mais antigo
+        await cache.put(event.request.url, res.clone());
+      }
+      return res;
+    }));
+    return;
+  }
   if (event.request.method !== 'GET' || url.origin !== self.location.origin || url.pathname.endsWith('/sw.js')) return;
   if (EH_PESADO.test(url.pathname)) {
     event.respondWith(caches.open(PESADOS).then(async (cache) => {

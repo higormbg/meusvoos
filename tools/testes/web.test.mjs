@@ -490,3 +490,11 @@ test('botão Atualizar da Sincronização mostra que está buscando e avisa se f
   assert.match(js, /recarregar: async \(el\) => \{\s+el\.disabled = true; el\.classList\.add\('girando'\)/);
   assert.match(readFileSync(new URL('css/app.css', raiz), 'utf8'), /\.girando \.ico \{ animation: gira/);
 });
+
+test('pedaços do mapa ficam guardados no aparelho entre versões, com limite', () => {
+  const sw = readFileSync(new URL('sw.js', raiz), 'utf8');
+  assert.match(sw, /k !== PESADOS && k !== MAPAS/); assert.match(sw, /chaves\.length >= MAPAS_MAX/);
+  const re = new RegExp(sw.match(/const EH_MAPA = \/(.+)\/;/)[1]);
+  assert.ok(re.test('https://tiles.maps.eox.at/wmts/1.0.0/blackmarble_3857/default/g/5/18/11.jpg'));
+  assert.ok(!re.test('https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/5/18/11.jpg'), 'o satélite do mapa grande não entra');
+});

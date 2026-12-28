@@ -53,7 +53,7 @@ function ambiente(respostas) {
       computeDigest: (alg, txt) => [...cripto.createHash('sha256').update(String(txt)).digest()].map((b) => (b > 127 ? b - 256 : b)),
       base64EncodeWebSafe: (b) => Buffer.from((typeof b === 'string' ? Buffer.from(b) : b.map((x) => x & 255))).toString('base64url') + '=',
     },
-    UrlFetchApp: { fetch: (url) => {
+    UrlFetchApp: { fetchAll: (l) => l.map((x) => ctx.UrlFetchApp.fetch(x.url)), fetch: (url) => {
       if (String(url).includes('aeroportos.json')) return { getResponseCode: () => 200, getContentText: () => JSON.stringify(AEROPORTOS) };
       const r = respostas.shift(); return { getResponseCode: () => r.code, getContentText: () => JSON.stringify(r.body ?? '') };
     } },
@@ -1123,11 +1123,14 @@ test('monitorar destino: avisa com o preço confirmado, a opção de mais dias e
 test('monitorar destino sem valor: aprende o preço comum e avisa 20% abaixo; sem data não vence', () => {
   const { ctx, props } = ambiente([]);
   props.SERPAPI_KEY = 'x';
-  ctx.handlePrecoSalvar_({ flex: 1, de: 'POA', para: 'MIA', dmin: 7, dmax: 7 }, 'a@b.com');
   let preco = 4000; const pedidos = [];
-  ctx.serpapi_ = (q) => { pedidos.push(q); if (q.engine !== 'google_flights_calendar') return {}; const o = q.date_range_start; return { prices: q.round_trip_days === '7' ? [{ outbound_date: o, return_date: ctx.somarDias_(o, 7), price: preco }] : [] }; };
+  ctx.serpapiTodas_ = (l) => l.map((x) => um(x));
+  const um = (q) => { pedidos.push(q); if (q.engine !== 'google_flights_calendar') return {}; const o = q.date_range_start; return { prices: q.round_trip_days === '7' ? [{ outbound_date: o, return_date: ctx.somarDias_(o, 7), price: preco }] : [] }; };
+  const criado = ctx.handlePrecoSalvar_({ flex: 1, de: 'POA', para: 'MIA', dmin: 7, dmax: 7 }, 'a@b.com').precos[0];
+  assert.equal(criado.preco, 4000, 'quem cria já vê o preço'); assert.ok(criado.quando);
+  ctx.mudarAlvos_((l) => { l[0].quando = ''; return l; }); pedidos.length = 0;
   const D = 864e5, t = Date.parse('2030-02-10T15:00:00Z');
-  for (let i = 0; i < 5; i++) { preco = 4000 + i * 10; assert.equal(ctx.vigiaPrecos_(t + i * 2 * D).length, 0, 'ainda aprendendo'); }
+  for (let i = 0; i < 4; i++) { preco = 4000 + i * 10; assert.equal(ctx.vigiaPrecos_(t + i * 2 * D).length, 0, 'ainda aprendendo'); }
   preco = 3500; assert.equal(ctx.vigiaPrecos_(t + 10 * D).length, 0, '12% abaixo não é muito barato');
   preco = 2900; const a = ctx.vigiaPrecos_(t + 12 * D);
   assert.equal(a.length, 1); assert.match(a[0].mensagem, /R\$ 2\.900 por pessoa \(costuma custar R\$ 4\.0\d0\)/);
