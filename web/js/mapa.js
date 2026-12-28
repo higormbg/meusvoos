@@ -7,9 +7,9 @@
 // Nada dos voos sai do aparelho: os servidores de mapa só recebem os pedaços (tiles) que aparecem
 // na tela, como em qualquer mapa.
 
-import { pontoSubsolar } from './sol.js?v=1.17.3';
-import { fichaAviao, trechoDoAviao, pertoDeMim } from './aviao.js?v=1.17.3';
-import { carregarTerra, texturaNoite, seguirReto } from './globo.js?v=1.17.3';
+import { pontoSubsolar } from './sol.js?v=1.17.4';
+import { fichaAviao, trechoDoAviao, pertoDeMim } from './aviao.js?v=1.17.4';
+import { carregarTerra, texturaNoite, seguirReto } from './globo.js?v=1.17.4';
 
 const MLV = '5.24.2';
 const BASE = 'vendor/maplibre/';
@@ -416,11 +416,21 @@ export async function abrirMapa(caixa, ctx, { aoErro = () => {}, aoMudarModo = (
   map.on('mouseenter', 'aeros', () => { map.getCanvas().style.cursor = 'pointer'; });
   map.on('mouseleave', 'aeros', () => { map.getCanvas().style.cursor = ''; });
 
+  // Pedaço que não chegou (internet oscilando): tenta de novo sozinho. Só avisa se o mesmo pedaço
+  // falhar três vezes, porque quase sempre a segunda resolve.
   let avisouErro = false;
+  const falhas = new Map();
   map.on('error', (ev) => {
-    if (avisouErro) return;
     const msg = String((ev && ev.error && ev.error.message) || '');
-    if (/AJAXError|Failed to fetch|NetworkError|Load failed/.test(msg)) { avisouErro = true; aoErro(navigator.onLine === false ? 'Sem internet: o mapa precisa de conexão.' : 'Parte do mapa não carregou. Tente de novo em instantes.'); }
+    if (!/AJAXError|Failed to fetch|NetworkError|Load failed/.test(msg)) return;
+    const c = ev.tile && ev.tile.tileID && ev.tile.tileID.canonical, k = c ? `${ev.sourceId}/${c.z}/${c.x}/${c.y}` : msg.slice(0, 80);
+    const n = (falhas.get(k) || 0) + 1;
+    falhas.set(k, n);
+    if (c && n < 3 && navigator.onLine !== false) {
+      setTimeout(() => { try { if (map.getSource(ev.sourceId)) map.refreshTiles(ev.sourceId, [{ z: c.z, x: c.x, y: c.y }]); } catch { /* mapa fechado ou trocado */ } }, n * 1500);
+      return;
+    }
+    if (!avisouErro) { avisouErro = true; aoErro(navigator.onLine === false ? 'Sem internet: o mapa precisa de conexão.' : 'Parte do mapa não carregou. Tente de novo em instantes.'); }
   });
 
   // O avião estimado anda pela rota: atualiza a cada 30 s.

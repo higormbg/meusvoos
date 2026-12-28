@@ -8,7 +8,7 @@
 // pedaços nítidos da região na tela (mesmas imagens da NASA, servidas pela EOX, como no mapa grande).
 // Se as imagens não carregarem, usa a máscara simples de terra e mar (data/terra.png).
 
-import { pontoSubsolar } from './sol.js?v=1.17.3';
+import { pontoSubsolar } from './sol.js?v=1.17.4';
 
 const RAD = Math.PI / 180;
 let MASCARA = null; // { w, h, bits: Uint8Array }
@@ -143,6 +143,7 @@ function claridade(s) { let t = (s + 0.1) / 0.18; t = t < 0 ? 0 : t > 1 ? 1 : t;
 
 // As últimas pinturas prontas, por vista: reabrir a tela não começa borrado nem pinta de novo.
 const prontas = new Map();
+let ritmo = 1.3; // resolução do arraste (pixels por ponto); aprende com o aparelho
 
 function cores() {
   const escuro = document.documentElement.dataset.theme === 'dark'
@@ -349,6 +350,10 @@ export function criarGlobo(canvas, { rotas = [], pontos = [], rotulos = true, av
 
     // A conta da esfera é cara e muda devagar: faz só nos cantos de quadradinhos e, por dentro, segue
     // em linha reta. Na borda do globo e nos polos, onde a curva é forte, faz pixel a pixel.
+    const d32 = new Uint32Array(d.buffer), NOITE = new Uint32Array(768);
+    for (let c = 0; c < 256; c++) { // cor da noite já pronta, por canal
+      NOITE[c] = Math.min(255, Math.round(c * 1.45 + 4)); NOITE[256 + c] = Math.min(255, Math.round(c * 1.45 + 7)) << 8; NOITE[512 + c] = (Math.min(255, Math.round(c * 1.45 + 16)) << 16) >>> 0;
+    }
     const Q = suave ? 8 : 4, cols = Math.ceil(iw / Q) + 1, lins = Math.ceil(ih / Q) + 1;
     const nos = new Float64Array(cols * lins * 6), dentro = new Uint8Array(cols * lins);
     for (let j = 0; j < lins; j++) for (let i = 0; i < cols; i++) {
@@ -364,6 +369,52 @@ export function criarGlobo(canvas, { rotas = [], pontos = [], rotulos = true, av
         const i1 = Math.min(iw, (ci + 1) * Q), j1 = Math.min(ih, (cj + 1) * Q);
         const reto = dentro[k] && dentro[k + 1] && dentro[k + cols] && dentro[k + cols + 1]
           && Math.abs(nos[A] - nos[B]) + Math.abs(nos[C] - nos[D]) + Math.abs(nos[A] - nos[C]) < 60 * lw;
+        const sn = [nos[A + 2], nos[B + 2], nos[C + 2], nos[D + 2]];
+        const denoite = TEX && Math.max(...sn) <= -0.1, dedia = TEX && !denoite && Math.min(...sn) >= 0.08;
+        if (reto && (denoite || dedia)) {
+          // De onde vem a cor: um pedaço nítido, se cobre o quadradinho inteiro, ou a foto do mundo.
+          let px = denoite ? TEX.noite : TEX.dia, pw = w, ph = th, q = 0;
+          const cam = suave && det && (denoite ? det.noite : det.dia);
+          if (cam) {
+            const pi = Math.floor((Math.min(nos[A + 4], nos[C + 4]) + 0.5) / PECA), pj = Math.floor((Math.min(nos[A + 5], nos[B + 5]) + 0.5) / PECA);
+            const pi2 = Math.floor((Math.max(nos[B + 4], nos[D + 4]) + 0.5) / PECA), pj2 = Math.floor((Math.max(nos[C + 5], nos[D + 5]) + 0.5) / PECA);
+            if (pi === pi2 && pj === pj2 && pi >= 0 && pj >= 0 && pi < det.nx && pj < det.ny && cam.tem[pj * det.nx + pi]) { px = cam.px; pw = det.w; ph = det.h; q = 4; } else if (cam.tem.some(Boolean)) q = -1;
+          }
+          if (q >= 0) {
+            const giro = q ? 0 : pw; // a foto do mundo emenda na horizontal
+            for (let j = cj * Q; j < j1; j++) {
+              const v = (j - cj * Q) / Q, ini = (c) => nos[A + c] + (nos[C + c] - nos[A + c]) * v, fim = (c) => nos[B + c] + (nos[D + c] - nos[B + c]) * v;
+              let fx = ini(q), fy = ini(q + 1), sen = ini(2), z = ini(3);
+              const ax = (fim(q) - fx) / Q, ay = (fim(q + 1) - fy) / Q, as = (fim(2) - sen) / Q, az = (fim(3) - z) / Q;
+              for (let i = ci * Q, o = j * iw + i; i < i1; i++, o++) {
+                let cor32;
+                if (suave) {
+                  let x0 = Math.floor(fx), y0 = Math.floor(fy);
+                  const wx = ((fx - x0) * 256) | 0, wy = ((fy - y0) * 256) | 0;
+                  let x1 = x0 + 1, y1 = y0 + 1;
+                  if (giro) { x0 = ((x0 % pw) + pw) % pw; x1 = x0 + 1 === pw ? 0 : x0 + 1; } else { if (x0 < 0) x0 = 0; if (x1 < 0) x1 = 0; if (x1 >= pw) x1 = pw - 1; }
+                  if (y0 < 0) y0 = 0; if (y1 < 0) y1 = 0; if (y1 >= ph) y1 = ph - 1; if (y0 >= ph) y0 = ph - 1;
+                  const a = px[y0 * pw + x0], b = px[y0 * pw + x1], c = px[y1 * pw + x0], f = px[y1 * pw + x1];
+                  // Dois canais por vez (vermelho+azul juntos, verde à parte), só com inteiros.
+                  const ux = 256 - wx, uy = 256 - wy;
+                  const rb1 = (((a & 0xff00ff) * ux + (b & 0xff00ff) * wx) >>> 8) & 0xff00ff, rb2 = (((c & 0xff00ff) * ux + (f & 0xff00ff) * wx) >>> 8) & 0xff00ff;
+                  const g1 = ((a >>> 8) & 255) * ux + ((b >>> 8) & 255) * wx, g2 = ((c >>> 8) & 255) * ux + ((f >>> 8) & 255) * wx;
+                  cor32 = (((rb1 * uy + rb2 * wy) >>> 8) & 0xff00ff) | (((g1 * uy + g2 * wy) >>> 8) & 0xff00);
+                } else {
+                  const u = Math.floor(fx + 0.5) % pw, y0 = Math.floor(fy + 0.5);
+                  cor32 = px[(y0 < 0 ? 0 : y0 >= ph ? ph - 1 : y0) * pw + (u < 0 ? u + pw : u)];
+                }
+                if (denoite) d32[o] = (0xff000000 | NOITE[cor32 & 255] | NOITE[256 + ((cor32 >>> 8) & 255)] | NOITE[512 + ((cor32 >>> 16) & 255)]) >>> 0;
+                else {
+                  const luz = (0.62 + 0.38 * Math.min(1, sen * 1.6)) * (0.8 + 0.2 * z);
+                  d32[o] = (0xff000000 | ((((cor32 >>> 16) & 255) * luz + 0.5) << 16) | ((((cor32 >>> 8) & 255) * luz + 0.5) << 8) | ((cor32 & 255) * luz + 0.5)) >>> 0;
+                }
+                fx += ax; fy += ay; sen += as; z += az;
+              }
+            }
+            continue;
+          }
+        }
         if (reto) {
           for (let j = cj * Q; j < j1; j++) {
             const v = (j - cj * Q) / Q;
@@ -399,7 +450,7 @@ export function criarGlobo(canvas, { rotas = [], pontos = [], rotulos = true, av
     const c = key ? document.createElement('canvas') : tmp;
     if (c.width !== img.width || c.height !== img.height) { c.width = img.width; c.height = img.height; }
     c.getContext('2d').putImageData(img, 0, 0);
-    st.pintada = { c, w: img.width, h: img.height, e, key, pecas: key ? quantasPecas() : 0, em: performance.now() };
+    st.pintada = { c, w: img.width, h: img.height, e, key, pecas: key ? quantasPecas() : 0, em: performance.now(), vista: st.vista };
     if (!key || st.arrastando) return;
     prontas.delete(st.vista); prontas.set(st.vista, st.pintada);
     while (prontas.size > 3) prontas.delete(prontas.keys().next().value);
@@ -414,14 +465,18 @@ export function criarGlobo(canvas, { rotas = [], pontos = [], rotulos = true, av
     if (!TEX && !MASCARA) return;
     const vista = [W, H, R.toFixed(1), st.lon.toFixed(2), st.lat.toFixed(2), cor.escuro, Boolean(TEX)].join('|');
     if (st.arrastando || st.vista !== vista) {
+      if (st.arrastando && st.vista === vista) return;
       st.vista = vista; st.obra = null;
       const pronta = !st.arrastando && prontas.get(vista);
       if (pronta) st.pintada = pronta;
-      else {
-        const faz = pintarEsfera(R, rapida, true);
+      else if (st.arrastando || !st.pintada || st.pintada.vista !== vista) {
+        // Tudo num quadro só. A resolução se ajusta para caber em uns 9 ms: nítida em celular bom, sem travar nos outros.
+        const t = performance.now(), faz = pintarEsfera(R, st.arrastando ? ritmo : rapida, !st.arrastando);
         let p = faz.next();
         while (!p.done) p = faz.next();
-        guardar(p.value, rapida, '');
+        guardar(p.value, st.arrastando ? ritmo : rapida, '');
+        const ms = performance.now() - t;
+        if (st.arrastando) ritmo = Math.max(0.6, Math.min(escala, ms > 9 ? ritmo * 0.88 : ms < 6 ? ritmo * 1.06 : ritmo));
       }
       if (st.arrastando) return;
     }
@@ -456,7 +511,7 @@ export function criarGlobo(canvas, { rotas = [], pontos = [], rotulos = true, av
     // custa tempo. Rotas e rótulos continuam na resolução da tela.
     // Com os pedaços nítidos da região, aí sim vale a resolução da tela.
     detalhar(R);
-    const rapida = Math.min(1, dpr) * 0.6, escala = st.arrastando ? rapida : Math.min(dpr, st.det ? 2 : 1.5);
+    const rapida = Math.min(1, dpr) * 0.6, escala = Math.min(dpr, st.det ? 2 : 1.5);
     esfera(R, escala, rapida);
     if (st.pintada) {
       const { c, w, h, e } = st.pintada;
@@ -580,9 +635,7 @@ export function criarGlobo(canvas, { rotas = [], pontos = [], rotulos = true, av
   const toques = new Map();
   let pinca = 0, inicio = null;
   canvas.addEventListener('pointerdown', (e) => {
-    canvas.setPointerCapture(e.pointerId);
     toques.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    st.arrastando = true;
     inicio = toques.size === 1 ? { x: e.clientX, y: e.clientY, t: performance.now(), moveu: false } : null;
     if (toques.size === 2) { const [a, b] = [...toques.values()]; pinca = Math.hypot(a.x - b.x, a.y - b.y); }
   });
@@ -591,7 +644,13 @@ export function criarGlobo(canvas, { rotas = [], pontos = [], rotulos = true, av
     if (!ant) return;
     const atual = { x: e.clientX, y: e.clientY };
     toques.set(e.pointerId, atual);
-    if (inicio && Math.hypot(atual.x - inicio.x, atual.y - inicio.y) > 8) inicio.moveu = true;
+    if (inicio && !inicio.moveu) {
+      const dx = Math.abs(atual.x - inicio.x), dy = Math.abs(atual.y - inicio.y);
+      if (Math.hypot(dx, dy) > 8) { inicio.moveu = true; inicio.gira = e.pointerType === 'mouse' || dx > dy; if (inicio.gira) canvas.setPointerCapture(e.pointerId); }
+    }
+    // Dedo para cima ou para baixo é a página rolando: o globo fica parado (nem gira nem repinta).
+    if (toques.size === 1 && !(inicio && inicio.gira)) return;
+    st.arrastando = true;
     if (toques.size === 2) {
       const [a, b] = [...toques.values()];
       const dist = Math.hypot(a.x - b.x, a.y - b.y);
@@ -615,7 +674,7 @@ export function criarGlobo(canvas, { rotas = [], pontos = [], rotulos = true, av
     toques.delete(e.pointerId);
     if (toques.size < 2) pinca = 0;
     if (!toques.size) {
-      st.arrastando = false; setTimeout(pedir, 60);
+      if (st.arrastando) { st.arrastando = false; pedir(); }
       const toque = inicio && !inicio.moveu && e.type === 'pointerup' && performance.now() - inicio.t < 350;
       inicio = null;
       if (toque && aoTocar) aoTocar({ lon: st.lon, lat: st.lat, zoom: st.zoom });

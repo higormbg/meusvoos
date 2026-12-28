@@ -509,3 +509,10 @@ test('globo pinta aos poucos, guarda a última pintura e para quando a tela fech
   assert.match(js, /function\* pintarEsfera/); assert.match(js, /performance\.now\(\) < fim/);
   assert.match(js, /prontas\.get\(vista\)/); assert.match(js, /if \(st\.morto \|\|/);
 });
+
+test('rolar a página com o dedo no globo não gira nem repinta; mapa grande tenta de novo antes de avisar', () => {
+  const g = readFileSync(new URL('js/globo.js', raiz), 'utf8');
+  assert.match(g, /if \(toques\.size === 1 && !\(inicio && inicio\.gira\)\) return;/);
+  assert.ok(!/pointerdown', \(e\) => \{\s+canvas\.setPointerCapture/.test(g), 'só prende o dedo quando está girando');
+  assert.match(readFileSync(new URL('js/mapa.js', raiz), 'utf8'), /map\.refreshTiles\(ev\.sourceId/);
+});
