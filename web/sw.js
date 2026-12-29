@@ -2,7 +2,7 @@
 // Nunca guarda respostas da API.
 
 // Mantenha igual a CONFIG.VERSION (js/config.js). Mudar este valor publica uma versão nova.
-const VERSION = 'mv-1.22.1';
+const VERSION = 'mv-1.23.0';
 // Sessão do aparelho (o app grava aqui) para buscar o texto do aviso quando chega um push.
 const SESSAO = 'mv-sessao';
 // Arquivos grandes que mudam pouco (biblioteca do mapa e imagens da Terra): ficam guardados entre
@@ -79,7 +79,7 @@ self.addEventListener('fetch', (event) => {
 const TITULOS = {
   cancelado: 'Voo cancelado', horario: 'Horário mudou', atraso: 'Voo atrasado', portao: 'Portão do voo', desviado: 'Voo desviado',
   sumiu: 'Confira seu voo', email: 'E-mail da companhia', conexao: 'Conexão em risco', checkin: 'Check-in aberto',
-  saida: 'Hora de ir para o aeroporto', importado: 'Voo novo pelo e-mail', completado: 'Histórico completado',
+  saida: 'Hora de ir para o aeroporto', resumo: 'Resumo da viagem', importado: 'Voo novo pelo e-mail', completado: 'Histórico completado',
   decolou: 'Decolou', pousou: 'Pousou', esteira: 'Bagagem na esteira', preco: 'Passagem no seu preço', cambio: 'Câmbio no seu valor',
 };
 
@@ -119,7 +119,7 @@ self.addEventListener('push', (event) => {
       : a ? `${a.voo ? `${a.voo} · ` : ''}${a.mensagem}${r.avisos.length > 1 ? ` (+${r.avisos.length - 1} aviso${r.avisos.length > 2 ? 's' : ''})` : ''}`
         : 'Novidade nos seus voos. Toque para ver.';
     await self.registration.showNotification(titulo, {
-      body: corpo.slice(0, 240),
+      body: corpo.slice(0, 340),
       icon: './assets/icons/icon-192.png',
       badge: './assets/icons/icon-192.png',
       tag: a ? `${a.tipo}-${a.id || a.voo}` : 'voo',

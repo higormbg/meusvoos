@@ -1072,6 +1072,38 @@ test('e-mail do aviso: nome das cidades e link do check-in; no app a mensagem se
   assert.equal(t, 'G3 9002 · Porto Alegre (POA) → XQX, 10/03: pousou em XQX; saiu de Porto Alegre (POA), em CGH não.');
 });
 
+test('resumo da viagem: uma vez, às 7 h do dia ou às 19 h da véspera, com conexão, mala e clima', () => {
+  const clima = { code: 200, body: { daily: { weather_code: [61], temperature_2m_min: [18.6], temperature_2m_max: [28.2] } } };
+  const v = (x) => ({ id: 'r1', voo: 'LA 9001', data: '2030-06-12', origem: 'POA', destino: 'GRU', partida: '13:45', chegada: '15:35', partida_utc: '2030-06-12T16:45:00.000Z', chegada_utc: '2030-06-12T18:35:00.000Z', status: 'programado', api_terminal: '1', api_portao: '12', ...x });
+  const seg = { id: 'r2', voo: 'LA 9120', data: '2030-06-12', origem: 'GRU', destino: 'FCO', partida: '17:50', chegada: '10:15', partida_utc: '2030-06-12T20:50:00.000Z', chegada_utc: '2030-06-13T08:15:00.000Z', status: 'programado' };
+  const roda = (ctx, l, iso) => Array.from(ctx.lembretes_(l, Date.parse(iso))).filter((a) => a.tipo === 'resumo').map((a) => a.mensagem);
+  let { ctx } = ambiente([clima]);
+  assert.equal(roda(ctx, [v(), seg], '2030-06-12T09:32:00Z').length, 0, '6h32: cedo');
+  const [m] = roda(ctx, [v(), seg], '2030-06-12T10:32:00Z');
+  assert.equal(m, 'POA → GRU, 12/06: resumo da viagem: saia de casa às 09:45; o voo sai às 13:45 (terminal 1, portão 12). Depois: LA 9120 GRU → FCO às 17:50 (2h15 de conexão). Mala: confira se a etiqueta vai até FCO. Tempo em FCO: 19° a 28°, chuva.');
+  assert.equal(roda(ctx, [v(), seg], '2030-06-12T11:32:00Z').length, 0, 'não repete');
+  // Voo cedo: vai na véspera; sem resposta do clima, sai sem ele.
+  ({ ctx } = ambiente([{ code: 429 }]));
+  const cedo = v({ partida: '05:35', chegada: '07:25', partida_utc: '2030-06-12T08:35:00.000Z', chegada_utc: '2030-06-12T10:25:00.000Z', api_terminal: '', api_portao: '' });
+  assert.equal(roda(ctx, [cedo], '2030-06-11T21:32:00Z').length, 0);
+  assert.deepEqual(roda(ctx, [cedo], '2030-06-11T22:32:00Z'), ['POA → GRU, 12/06: resumo da viagem: saia de casa às 02:35 de amanhã; o voo sai às 05:35.']);
+  // Voo cadastrado em cima da hora: só o lembrete de saída.
+  assert.equal(roda(ambiente([]).ctx, [v()], '2030-06-12T13:40:00Z').length, 0);
+});
+
+test('e-mail com vários avisos do mesmo voo: rota uma vez só e assunto que diz o que houve', () => {
+  const { ctx, enviados } = ambiente([]);
+  const a = (tipo, texto, x = {}) => ({ id: 'v1', voo: 'LA 9001', tipo, mensagem: 'POA → GRU, 10/03: ' + texto, quando: '2030-03-10T10:00:00Z', ...x });
+  const portao = a('portao', 'portão de embarque 122, terminal 1.'), ck = a('checkin', 'check-in aberto (LATAM abre 48 h antes). Sai de POA às 13:00.');
+  ctx.notificar_([portao, ck]);
+  assert.equal(enviados[0].subject, 'LA 9001: portão 122 e check-in aberto');
+  assert.match(enviados[0].body, /^LA 9001 · Porto Alegre \(POA\) → São Paulo \(GRU\), 10\/03\n• portão de embarque 122, terminal 1\.\n• check-in aberto \(LATAM abre 48 h antes\)\. Sai de Porto Alegre \(POA\) às 13:00\.\nFazer o check-in na LATAM: https/);
+  assert.equal(ctx.assuntoEmail_([a('portao', 'portão mudou de 108 para 120.')]), 'LA 9001: portão 120');
+  assert.equal(ctx.assuntoEmail_([portao, a('decolou', 'x', { id: 'v2', voo: 'G3 9002' })]), 'LA 9001 e G3 9002: 2 avisos');
+  assert.equal(ctx.assuntoEmail_([{ tipo: 'preco', mensagem: 'x' }]), 'Meus Voos: passagem no preço que você queria');
+  assert.equal(ctx.textoEmail_([portao, a('decolou', 'x', { id: 'v2', voo: 'G3 9002' })]).split('\n\n').length, 2, 'voos diferentes seguem separados');
+});
+
 test('teste de notificação vai só para quem pediu, e o registro diz isso; aviso de voo vai para todos', () => {
   const { ctx, props } = ambiente([{ code: 201 }, { code: 201 }, { code: 201 }]);
   ctx.autorizacaoVapid_ = () => 'x'; ctx.chavesVapid_ = () => ({ d: '1', pub: 'p' });

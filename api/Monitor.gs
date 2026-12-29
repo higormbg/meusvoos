@@ -680,14 +680,46 @@ function textoEmail_(avisos) {
     } catch (e) { console.warn('Cidades do e-mail: ' + e); } // sem os nomes, vai com os códigos
   }
   var nome = function (cod) { return base[cod] && base[cod][1] ? base[cod][1] + ' (' + cod + ')' : cod; };
-  return avisos.map(function (a) {
+  var escrever = function (txt, a) {
     var rota = {};
-    var txt = str_(a.mensagem).replace(/\b([A-Z]{3}) → ([A-Z]{3})\b/g, function (t, x, y) { rota[x] = rota[y] = 1; return nome(x) + ' → ' + nome(y); })
+    txt = txt.replace(/\b([A-Z]{3}) → ([A-Z]{3})\b/g, function (t, x, y) { rota[x] = rota[y] = 1; return nome(x) + ' → ' + nome(y); })
       // "sai de POA", "pousou em GRU": só os aeroportos da rota, para não trocar outra sigla.
       .replace(/\b(de|em) ([A-Z]{3})\b/g, function (t, p, cod) { return rota[cod] ? p + ' ' + nome(cod) : t; });
     var cia = str_(a.voo).slice(0, 2), link = a.tipo === 'checkin' && CHECKIN_LINK_[cia];
-    return (a.voo ? a.voo + ' · ' : '') + txt + (link ? '\nFazer o check-in na ' + NOMES_CIA_[cia] + ': ' + link : '');
+    return txt + (link ? '\nFazer o check-in na ' + NOMES_CIA_[cia] + ': ' + link : '');
+  };
+  // Vários avisos do mesmo voo: a rota e a data aparecem uma vez só, no título do grupo.
+  var grupos = [];
+  avisos.forEach(function (a) {
+    var m = /^([A-Z]{3} → [A-Z]{3}, \d\d\/\d\d): ([\s\S]+)$/.exec(str_(a.mensagem));
+    var k = m && a.id ? a.id + m[1] : '', g = k && grupos.filter(function (x) { return x.k === k; })[0];
+    if (!g) grupos.push(g = { k: k, rota: m && m[1], itens: [] });
+    g.itens.push({ a: a, texto: m ? m[2] : '' });
+  });
+  return grupos.map(function (g) {
+    var a = g.itens[0].a, voo = a.voo ? a.voo + ' · ' : '';
+    if (g.itens.length === 1) return voo + escrever(str_(a.mensagem), a);
+    return voo + escrever(g.rota, {}) + '\n' + g.itens.map(function (i) {
+      return '• ' + escrever(g.rota + ': ' + i.texto, i.a).slice(escrever(g.rota, {}).length + 2);
+    }).join('\n');
   }).join('\n\n');
+}
+
+var ASSUNTOS_ = { cancelado: 'cancelado', horario: 'horário mudou', atraso: 'atrasado', portao: 'portão', desviado: 'desviado', sumiu: 'conferir', email: 'e-mail da companhia', conexao: 'conexão em risco', decolou: 'decolou', pousou: 'pousou', esteira: 'esteira da bagagem', checkin: 'check-in aberto', saida: 'hora de ir para o aeroporto', resumo: 'resumo da viagem', importado: 'voo novo do e-mail', completado: 'histórico completado', preco: 'passagem no preço que você queria', cambio: 'câmbio no valor que você queria' };
+
+/** Assunto que já diz o que houve: "LA 3165: portão 122 e check-in aberto". Remetente já é "Meus Voos". */
+function assuntoEmail_(avisos) {
+  var voos = [], partes = [];
+  avisos.forEach(function (a) {
+    if (voos.indexOf(str_(a.voo)) < 0) voos.push(str_(a.voo));
+    var n = a.tipo === 'portao' ? /portão (?:de embarque |mudou de \S+ para )([A-Z0-9]+)/.exec(str_(a.mensagem)) : a.tipo === 'esteira' ? /esteira ([A-Z0-9]+)/.exec(str_(a.mensagem)) : null;
+    var p = n ? (a.tipo === 'portao' ? 'portão ' : 'esteira ') + n[1] : ASSUNTOS_[a.tipo] || 'aviso';
+    if (partes.indexOf(p) < 0) partes.push(p);
+  });
+  var junta = function (l) { return l.length < 2 ? l.join('') : l.slice(0, -1).join(', ') + ' e ' + l[l.length - 1]; };
+  if (voos.length === 1) return (voos[0] || 'Meus Voos') + ': ' + (partes.length > 3 ? partes.slice(0, 2).join(', ') + ' e mais ' + (partes.length - 2) : junta(partes));
+  voos = voos.filter(String);
+  return (voos.length > 1 && voos.length < 4 ? junta(voos) : 'Meus Voos') + ': ' + avisos.length + ' avisos';
 }
 
 /** Grava os avisos, manda um e-mail com todos e uma notificação (sem conteúdo) aos aparelhos. */
@@ -696,9 +728,7 @@ function notificar_(avisos) {
   try {
     var p = propsScript_();
     var para = p.getProperty('ALERT_EMAIL') || allowedEmails_()[0];
-    var assunto = avisos.length === 1
-      ? 'Meus Voos: ' + (avisos[0].voo ? avisos[0].voo + ' · ' : '') + ({ cancelado: 'cancelado', horario: 'horário mudou', atraso: 'atrasado', portao: 'portão', desviado: 'desviado', sumiu: 'conferir', email: 'e-mail da companhia', conexao: 'conexão em risco', decolou: 'decolou', pousou: 'pousou', esteira: 'esteira da bagagem', checkin: 'check-in aberto', saida: 'hora de ir para o aeroporto', importado: 'voo novo do e-mail', completado: 'histórico completado', preco: 'passagem no preço que você queria', cambio: 'câmbio no valor que você queria' }[avisos[0].tipo] || 'aviso')
-      : 'Meus Voos: ' + avisos.length + ' avisos';
+    var assunto = assuntoEmail_(avisos);
     var corpo = textoEmail_(avisos)
       + '\n\nAbrir o app: ' + APP_URL + (avisos.every(function (a) { return a.tipo === 'preco'; }) ? '#/passagens' : '#/proximos');
     MailApp.sendEmail({ to: para, subject: assunto, body: corpo, name: 'Meus Voos' });

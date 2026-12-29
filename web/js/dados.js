@@ -2,8 +2,8 @@
 // distância, duração, fusos, estatísticas do Passaporte e agrupamento de viagens.
 // Tudo roda no aparelho; a API só guarda e devolve os voos.
 
-import { hojeIso } from './ui.js?v=1.22.1';
-import { malaEntre } from './malas.js?v=1.22.1';
+import { hojeIso } from './ui.js?v=1.23.0';
+import { malaEntre } from './malas.js?v=1.23.0';
 
 let AEROS = null;
 let carregando = null;

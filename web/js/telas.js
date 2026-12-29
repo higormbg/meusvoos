@@ -2,22 +2,22 @@
 // Cada tela devolve { html, depois(raiz) }: o HTML é montado de uma vez e "depois" liga o que
 // precisa de JavaScript (globo, larguras das barras, campos com sugestão).
 
-import { direitos } from './direitos.js?v=1.22.1';
-import { CONFIG } from './config.js?v=1.22.1';
-import { api, conferidoEm, versaoPublicada } from './api.js?v=1.22.1';
-import { esc, icon, dataCurta, mesesAte, diaSemana, duracao, num, toast } from './ui.js?v=1.22.1';
+import { direitos } from './direitos.js?v=1.23.0';
+import { CONFIG } from './config.js?v=1.23.0';
+import { api, conferidoEm, versaoPublicada } from './api.js?v=1.23.0';
+import { esc, icon, dataCurta, mesesAte, diaSemana, duracao, num, toast } from './ui.js?v=1.23.0';
 import { talvezNoAr,
   aero, buscarAeroportos, enriquecer, ordenarPorData, viagens, diasAte, estatisticas, paraGlobo, partesVoo,
   nomeAeronave, nomePais, STATUS, utcDe, dicaVoo, conexao, cidadeCasa, agruparViagens, marcarConexoes, ordenarTrechos,
   fusoTxt, difFuso, continente, offsetMin, pessoasDe, quemTxt, viajantes, CIAS,
-} from './dados.js?v=1.22.1';
-import { criarGlobo, juntarCeu } from './globo.js?v=1.22.1';
-import { logoCia } from './logos.js?v=1.22.1';
-import { abrirMapa, MODOS_MAPA } from './mapa.js?v=1.22.1';
-import { pill, badge, horaEm, difTxt, cartaoTrecho, relogioAoVivo, aviaoDe } from './cartao.js?v=1.22.1';
-import { estadias, ligarClima } from './clima.js?v=1.22.1';
-import { moedaViagem, ligarCambio } from './cambio.js?v=1.22.1';
-import { silhueta, statsAeronaves, paisMatricula } from './aeronaves.js?v=1.22.1';
+} from './dados.js?v=1.23.0';
+import { criarGlobo, juntarCeu } from './globo.js?v=1.23.0';
+import { logoCia } from './logos.js?v=1.23.0';
+import { abrirMapa, MODOS_MAPA } from './mapa.js?v=1.23.0';
+import { pill, badge, horaEm, difTxt, cartaoTrecho, relogioAoVivo, aviaoDe } from './cartao.js?v=1.23.0';
+import { estadias, ligarClima } from './clima.js?v=1.23.0';
+import { moedaViagem, ligarCambio } from './cambio.js?v=1.23.0';
+import { silhueta, statsAeronaves, paisMatricula } from './aeronaves.js?v=1.23.0';
 
 /** As estatísticas agrupam pela companhia (nome); o logo precisa do código IATA. */
 const logoNome = (nome, tam = 'peq') => logoCia(Object.keys(CIAS).find((c) => CIAS[c] === nome) || nome, tam);
@@ -232,7 +232,7 @@ function seletorAno(lista, atual, rota, sufixo = '') {
   return `<nav class="anos scroll" aria-label="Filtrar por ano">${['todos', ...lista].map((a) => `<a class="ano ${a === atual ? 'is-on' : ''}" ${a === atual ? 'aria-current="page"' : ''} href="#/${rota}/${encodeURIComponent(a)}${sufixo}">${a === 'todos' ? 'Todos' : esc(a)}</a>`).join('')}</nav>`;
 }
 
-const ICONE_AVISO = { checkin: 'ticket', saida: 'clock', importado: 'mail', completado: 'mail', email: 'mail', conexao: 'alert', decolou: 'plane', pousou: 'plane', esteira: 'bag', preco: 'ticket', cambio: 'bell' };
+const ICONE_AVISO = { checkin: 'ticket', saida: 'clock', resumo: 'list', importado: 'mail', completado: 'mail', email: 'mail', conexao: 'alert', decolou: 'plane', pousou: 'plane', esteira: 'bag', preco: 'ticket', cambio: 'bell' };
 const ORIGEM_AVISO = { email: 'e-mail', lembrete: 'lembrete', api: 'API de voos', vigia: 'vigia de horário', 'google flights': 'Google Flights', cambio: 'cotação' };
 
 function avisosHtml(avisos) {
@@ -1152,6 +1152,7 @@ export async function telaMais() {
         <ul class="lista-info">
           <li>${icon('ticket')}<span><b>Check-in aberto</b><span class="muted">LATAM e GOL abrem 48 h antes, Azul 72 h, outras 24 h. Um aviso por viagem, com as conexões.</span></span></li>
           <li>${icon('clock')}<span><b>Hora de ir para o aeroporto</b><span class="muted">3 h antes em voo nacional, 4 h em internacional.</span></span></li>
+          <li>${icon('list')}<span><b>Resumo da viagem</b><span class="muted">Às 7 h do dia: hora de sair, terminal, portão, conexão, mala e tempo no destino. Se for sair de casa antes das 8h30, chega às 19 h da véspera.</span></span></li>
         </ul>
         <p class="fine muted">${d.lembretes === false ? 'Desligados na API (propriedade LEMBRETES).' : 'Chegam como os outros avisos: no celular e por e-mail.'}</p>
       </section>
