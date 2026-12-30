@@ -632,3 +632,5 @@ body.publica .trecho { cursor: default; }
 .mon-caiu { color: var(--ok); }
 .mon-det { flex: 0 0 100%; gap: 3px; padding-bottom: 4px; }
 .mon .link-btn { justify-self: start; min-height: 36px; font-size: var(--t-footnote); }
+.mon-botoes { display: flex; gap: 24px; }
+.mon-botoes .link-btn { min-height: 44px; font-size: var(--t-footnote); }

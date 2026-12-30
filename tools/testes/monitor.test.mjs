@@ -1319,4 +1319,10 @@ test('preço monitorado: registra só quando muda, e "Já comprei" para tudo sem
   ctx.handlePrecoComprado_({ id }, 'a@b.com'); const n = buscas; preco = 1000;
   assert.equal(ctx.vigiaPrecos_(t + 20 * D).length, 0); assert.equal(buscas, n, 'comprado não gasta busca'); assert.equal(ctx.lerAlvos_()[0].menor.preco, 3990);
   ctx.handlePrecoComprado_({ id, comprado: false }, 'a@b.com'); assert.equal(ctx.vigiaPrecos_(t + 20 * D).length, 1, 'voltou a conferir');
+  // Pausar: não busca nem avisa, guarda tudo; retomar volta a conferir.
+  const p = ctx.handlePrecoPausar_({ id }, 'a@b.com').precos[0], g = buscas; preco = 900;
+  assert.ok(p.pausado); assert.equal(p.menor.preco, 1000); assert.ok(p.reg.length > 2);
+  assert.equal(ctx.vigiaPrecos_(t + 40 * D).length, 0); assert.equal(buscas, g, 'pausado não gasta busca');
+  assert.equal(ctx.handlePrecoPausar_({ id, pausado: false }, 'a@b.com').precos[0].pausado, undefined);
+  assert.match(ctx.vigiaPrecos_(t + 40 * D)[0].mensagem, /900.*menor preço já visto/); assert.ok(buscas > g);
 });

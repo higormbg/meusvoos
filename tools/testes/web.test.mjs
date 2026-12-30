@@ -494,7 +494,11 @@ test('Monitorar: confere o formulário, mostra o melhor preço e quando a venda 
     menor: { preco: 8500, quando: '2030-01-05T17:40:00Z', ida: '2030-05-05', volta: '2030-05-15' }, reg: [['2030-01-02T15:00:00Z', 8972], ['2030-01-05T17:40:00Z', 8500], ['2030-01-10T15:00:00Z', 9400]] };
   const c = monitoradoHtml(y, '2030-01-10');
   assert.match(c, /Menor já visto: <b>R\$\s?8\.500<\/b>, em 05\/01 às \d\d:40/); assert.match(c, /R\$\s?900 mais caro/); assert.match(c, /▼ R\$\s?472/); assert.match(c, /▲ R\$\s?900/);
-  const k = monitoradoHtml({ ...y, comprado: '2030-01-11T15:00:00Z' }, '2030-01-12'); assert.match(k, /Comprado em 11\/01/); assert.match(k, /Voltar a conferir/); assert.ok(!/Ver voos|Aviso toda vez/.test(k));
+  const k = monitoradoHtml({ ...y, comprado: '2030-01-11T15:00:00Z' }, '2030-01-12'); assert.match(k, /<b>Comprado<\/b> em 11\/01/); assert.ok(!/preco-pausar/.test(k)); assert.match(k, /Voltar a conferir/); assert.ok(!/Ver voos|Aviso toda vez/.test(k));
+  const pz = monitoradoHtml({ ...y, pausado: '2030-01-11T15:00:00Z' }, '2030-01-12');
+  assert.match(pz, /<b>Pausado<\/b> em 11\/01/); assert.match(pz, /Retomar/); assert.match(pz, /Último preço/); assert.match(pz, /Mudanças de preço/); assert.match(pz, /Já comprei/);
+  assert.ok(!/Agora|Aviso toda vez|Ver voos/.test(pz)); assert.match(c, />Pausar</);
+  assert.equal(diasFlex([1, 2, 3].map((i) => ({ flex: 1, dmin: 5, dmax: 7, pausado: i > 1 ? 'x' : '' }))), 2, 'pausado não entra na conta');
   assert.equal(diasFlex([{ flex: 1, dmin: 5, dmax: 9 }, { flex: 1, dmin: 5, dmax: 9, comprado: 'x' }]), 2);
   assert.equal(diasFlex([{ flex: 1, dmin: 5, dmax: 7 }]), 2); assert.equal(diasFlex([1, 2, 3].map(() => ({ flex: 1, dmin: 5, dmax: 7 }))), 5);
   assert.match(lerMonitor({ de: '', para: 'JFK' }).erro, /origem/);

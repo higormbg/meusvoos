@@ -1,10 +1,10 @@
 // Passagens: busca por rota e data, aviso de preço e promoções saindo de Porto Alegre (preços do Google Flights).
 
-import { api } from './api.js?v=1.23.0';
-import { esc, icon, dataCurta, diaSemana, duracao, num, hojeIso } from './ui.js?v=1.23.0';
-import { aero } from './dados.js?v=1.23.0';
-import { feriadoes } from './feriados.js?v=1.23.0';
-import { logoCia } from './logos.js?v=1.23.0';
+import { api } from './api.js?v=1.24.0';
+import { esc, icon, dataCurta, diaSemana, duracao, num, hojeIso } from './ui.js?v=1.24.0';
+import { aero } from './dados.js?v=1.24.0';
+import { feriadoes } from './feriados.js?v=1.24.0';
+import { logoCia } from './logos.js?v=1.24.0';
 
 const PERIODOS = [['fds', '2 a 4 dias'], ['semana', '1 semana'], ['quinzena', '2 semanas'], ['feriado', 'Feriadão']];
 const PESSOAS_KEY = 'mv_passagens_pessoas';
@@ -106,19 +106,19 @@ export function alvosHtml(l) {
   const hoje = hojeIso(), validos = l.filter((x) => !x.ida || x.ida >= hoje);
   const flex = validos.filter((x) => x.flex), fixos = validos.filter((x) => !x.flex);
   return `${flex.length ? `<section class="bloco"><h2>Monitorando</h2><div class="ofertas">${flex.map((x) => monitoradoHtml(x, hoje)).join('')}</div>
-    <p class="fine muted">Confere a cada ${diasFlex(l)} dias, de 8h às 21h, e avisa no celular e por e-mail. Entre uma conferência e outra, uma promoção relâmpago pode passar.</p></section>` : ''}
+    ${flex.every(parado) ? '' : `<p class="fine muted">Confere a cada ${diasFlex(l)} dias, de 8h às 21h, e avisa no celular e por e-mail. Entre uma conferência e outra, uma promoção relâmpago pode passar.</p>`}</section>` : ''}
   ${fixos.length ? `<section class="bloco"><h2>Avisos de preço</h2><div class="ofertas">${fixos.map((x) => `<div class="oferta">
-      <span class="oferta-txt"><b>${esc(x.de)} → ${esc(x.para)}</b><span class="fine muted">${esc(periodo(x.ida, x.volta))}${x.direto ? ' · direto' : ''}${x.pessoas > 1 ? ' · 2 pessoas' : ''}</span><span class="fine muted">${x.comprado ? `Comprado em ${esc(diaHora(x.comprado))}. Parei de conferir.` : x.preco ? `Agora: ${reais(x.preco)}, em ${esc(diaHora(x.quando))}` : 'ainda sem preço'}</span>${historicoPreco(x)}${botaoComprei(x)}</span>
+      <span class="oferta-txt"><b>${esc(x.de)} → ${esc(x.para)}</b><span class="fine muted">${esc(periodo(x.ida, x.volta))}${x.direto ? ' · direto' : ''}${x.pessoas > 1 ? ' · 2 pessoas' : ''}</span><span class="fine muted">${parado(x) ? `${paradoTxt(x)}${x.preco ? ` Último preço: ${reais(x.preco)}, em ${esc(diaHora(x.quando))}` : ''}` : x.preco ? `Agora: ${reais(x.preco)}, em ${esc(diaHora(x.quando))}` : 'ainda sem preço'}</span>${historicoPreco(x)}${botoesMon(x)}</span>
       <span class="oferta-preco"><span class="fine muted">avisar em</span><b>${reais(x.max)}</b></span>
       <button class="btn-ico" type="button" data-action="preco-excluir" data-id="${esc(x.id)}" aria-label="Apagar aviso ${esc(x.de)} para ${esc(x.para)}">${icon('trash')}</button></div>`).join('')}</div>
-    <p class="fine muted">Confere uma vez por semana e avisa no celular e por e-mail.</p></section>` : ''}`;
+    ${fixos.every(parado) ? '' : '<p class="fine muted">Confere uma vez por semana e avisa no celular e por e-mail.</p>'}</section>` : ''}`;
 }
 
 // ---------- Monitorar um destino ----------
 
 const EXTRA = 2, HORIZONTE = 330; // iguais a FLEX_ em api/Passagens.gs
 /** De quantos em quantos dias o servidor confere (mesma conta de diasFlex_). */
-export const diasFlex = (l) => Math.max(2, Math.ceil(l.filter((x) => x.flex && !x.comprado).reduce((s, x) => s + x.dmax - x.dmin + 1 + EXTRA, 0) * 30 / 110));
+export const diasFlex = (l) => Math.max(2, Math.ceil(l.filter((x) => x.flex && !parado(x)).reduce((s, x) => s + x.dmax - x.dmin + 1 + EXTRA, 0) * 30 / 110));
 const maisDias = (iso, n) => new Date(Date.parse(`${iso}T12:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
 const diasTxt = (a, b) => (a === b ? `${a} dias` : `${a} a ${b} dias`);
 
@@ -132,7 +132,7 @@ export function historicoPreco(x) {
   const m = x.menor && x.menor.preco ? x.menor : x.preco && x.quando ? { preco: x.preco, quando: x.quando, ida: p.ida, volta: p.volta } : null;
   if (!m) return '';
   const reg = x.reg || [], dif = x.preco ? x.preco - m.preco : 0;
-  const agora = !x.preco ? '' : dif > 0 ? ` Agora está <b>${reais(dif)} mais caro</b>.` : ' É o preço de agora.';
+  const agora = !x.preco ? '' : dif > 0 ? ` ${parado(x) ? 'O último estava' : 'Agora está'} <b>${reais(dif)} mais caro</b>.` : parado(x) ? ' É o último preço visto.' : ' É o preço de agora.';
   const linhas = reg.map(([q, v], i) => {
     const d = i ? v - reg[i - 1][1] : 0;
     return `<li><span class="muted">${esc(diaHora(q))}</span> <b>${reais(v)}</b>${d ? ` <span class="${d < 0 ? 'mon-caiu' : 'muted'}">${d < 0 ? '▼' : '▲'} ${reais(Math.abs(d))}</span>` : ''}</li>`;
@@ -141,6 +141,11 @@ export function historicoPreco(x) {
     ${linhas.length > 1 ? `<details class="mon-reg"><summary>Mudanças de preço</summary><ul>${linhas.join('')}</ul></details>` : ''}`;
 }
 
+/** Fora da conferência: comprado ou pausado (igual a parado_ em api/Passagens.gs). */
+const parado = (x) => Boolean(x.comprado || x.pausado);
+const paradoTxt = (x) => (x.comprado ? `<b>Comprado</b> em ${esc(diaHora(x.comprado))}. Parei de conferir e de avisar.` : `<b>Pausado</b> em ${esc(diaHora(x.pausado))}. Não confere, não avisa e não gasta buscas.`);
+const botaoPausar = (x) => `<button type="button" class="link-btn" data-action="preco-pausar" data-id="${esc(x.id)}" data-pausar="${x.pausado ? '' : '1'}">${x.pausado ? 'Retomar' : 'Pausar'}</button>`;
+const botoesMon = (x) => `<span class="mon-botoes">${x.comprado ? '' : botaoPausar(x)}${botaoComprei(x)}</span>`;
 const botaoComprei = (x) => `<button type="button" class="link-btn" data-action="preco-comprei" data-id="${esc(x.id)}" data-comprado="${x.comprado ? '' : '1'}">${x.comprado ? 'Voltar a conferir' : 'Já comprei'}</button>`;
 
 /** Um destino monitorado: o menor preço visto, as datas dele e, se compensar, a opção com mais dias. */
@@ -148,7 +153,7 @@ export function monitoradoHtml(x, hoje = hojeIso()) {
   const d = aero(x.para), abre = x.sai1 ? maisDias(x.sai1, x.dmin - HORIZONTE) : '';
   const ver = (p, rot) => `<button type="button" class="link-btn" data-action="mon-ver" data-id="${esc(x.id)}" data-ida="${esc(p.ida)}" data-volta="${esc(p.volta)}">${rot}</button>`;
   const menor = x.melhor || x.mais;
-  const estado = x.comprado ? `Comprado em ${esc(diaHora(x.comprado))}. Parei de conferir e de avisar.` : abre > hoje ? `As companhias abrem a venda por volta de ${esc(dataCurta(abre))}. Começo a conferir nesse dia.`
+  const estado = parado(x) ? paradoTxt(x) : abre > hoje ? `As companhias abrem a venda por volta de ${esc(dataCurta(abre))}. Começo a conferir nesse dia.`
     : !x.quando ? 'Ainda não consegui ver os preços. Tento de novo em até 1 hora (entre 8h e 21h).'
       : !menor ? 'Nenhum preço nessas datas por enquanto.' : '';
   return `<div class="oferta mon"><span class="oferta-txt"><b>${esc((aero(x.de) || {}).cidade || x.de)} → ${esc((d || {}).cidade || x.para)}</b></span>
@@ -156,13 +161,13 @@ export function monitoradoHtml(x, hoje = hojeIso()) {
     <span class="oferta-txt mon-det">
       <span class="fine muted">${esc(diasTxt(x.dmin, x.dmax))} · ${x.ida ? `saindo de ${esc(dataCurta(x.sai1, false))} a ${esc(dataCurta(x.ida))}` : 'qualquer data nos próximos 6 meses'}${x.direto ? ' · direto' : ''}${x.pessoas > 1 ? ' · 2 pessoas' : ''}</span>
       ${estado ? `<span class="fine">${estado}</span>` : ''}
-      ${!x.comprado && menor && x.max && menor.preco <= x.max ? '<span class="fine"><b>Já está no seu limite!</b></span>' : ''}
-      ${menor ? `<span class="fine">Agora: <b>${reais(menor.preco)}</b>, ${esc(periodo(menor.ida, menor.volta))} (${menor.dias} dias)${x.quando ? `. Conferido em ${esc(diaHora(x.quando))}` : ''}</span>` : ''}
+      ${!parado(x) && menor && x.max && menor.preco <= x.max ? '<span class="fine"><b>Já está no seu limite!</b></span>' : ''}
+      ${menor ? `<span class="fine">${parado(x) ? 'Último preço' : 'Agora'}: <b>${reais(menor.preco)}</b>, ${esc(periodo(menor.ida, menor.volta))} (${menor.dias} dias)${x.quando ? `. Conferido em ${esc(diaHora(x.quando))}` : ''}</span>` : ''}
       ${historicoPreco(x)}
-      ${menor && !x.comprado ? ver(menor, 'Ver voos') : ''}
-      ${x.mais && x.melhor && !x.comprado ? `<span class="fine">Com ${x.mais.dias} dias: <b>${reais(x.mais.preco)}</b>, ${esc(periodo(x.mais.ida, x.mais.volta))}</span>${ver(x.mais, `Ver com ${x.mais.dias} dias`)}` : ''}
-      ${x.comprado ? '' : `<span class="fine muted">Aviso toda vez que bater o menor já visto${x.max ? ` e quando chegar a ${reais(x.max)}` : ''}.</span>`}
-      ${botaoComprei(x)}</span></div>`;
+      ${menor && !parado(x) ? ver(menor, 'Ver voos') : ''}
+      ${x.mais && x.melhor && !parado(x) ? `<span class="fine">Com ${x.mais.dias} dias: <b>${reais(x.mais.preco)}</b>, ${esc(periodo(x.mais.ida, x.mais.volta))}</span>${ver(x.mais, `Ver com ${x.mais.dias} dias`)}` : ''}
+      ${parado(x) ? '' : `<span class="fine muted">Aviso toda vez que bater o menor já visto${x.max ? ` e quando chegar a ${reais(x.max)}` : ''}.</span>`}
+      ${botoesMon(x)}</span></div>`;
 }
 
 /**
@@ -278,6 +283,12 @@ export async function excluirAlvo(raiz, el) {
 export async function comprei(raiz, el) {
   el.disabled = true;
   try { mostrarAlvos(raiz, await api.precos('comprado', { id: el.dataset.id, comprado: Boolean(el.dataset.comprado) })); } catch { el.disabled = false; }
+}
+
+/** Pausar ou retomar: pausado não confere nem gasta buscas; o histórico fica. */
+export async function pausar(raiz, el) {
+  el.disabled = true;
+  try { mostrarAlvos(raiz, await api.precos('pausar', { id: el.dataset.id, pausado: Boolean(el.dataset.pausar) })); } catch { el.disabled = false; }
 }
 
 const carregando = '<div class="carregando carregando-p" role="status"><span class="spinner"></span></div>';

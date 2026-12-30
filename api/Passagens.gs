@@ -263,7 +263,7 @@ function handlePassagensVendedores_(params) {
 // Cada aviso é uma rota com datas e um valor máximo (propriedade PRECO_ALVOS, até 5). O monitor
 // confere uma vez por semana e só avisa quando o preço chega no valor; depois, a cada preço menor.
 // Toda mudança de preço vai para a aba "Precos" da planilha, e o aviso guarda o menor já visto (valor,
-// dia e hora). "Já comprei" para as conferências e os avisos, sem apagar o que foi visto.
+// dia e hora). "Já comprei" e "Pausar" param as conferências e os avisos, sem apagar o que foi visto.
 
 var PRECO_MAX_ = 5;
 var PRECO_DIAS_ = 7;
@@ -310,10 +310,21 @@ function handlePrecoExcluir_(params, email) {
 /** "Já comprei" (ou voltar a conferir). O histórico fica. */
 function handlePrecoComprado_(params, email) {
   var id = str_(params.id), sim = params.comprado !== false;
-  var l = mudarAlvos_(function (l) { l.forEach(function (x) { if (x.id === id) { if (sim) x.comprado = agoraIso_(); else { delete x.comprado; x.avisado = 0; } } }); return l; });
+  var l = mudarAlvos_(function (l) { l.forEach(function (x) { if (x.id === id) { if (sim) { x.comprado = agoraIso_(); delete x.pausado; } else { delete x.comprado; x.avisado = 0; } } }); return l; });
   audit_(email, 'preco.comprado', id + (sim ? '' : ' (voltou a conferir)'));
   return { precos: l };
 }
+
+/** Pausar ou retomar: pausado não confere, não avisa e não gasta busca. O histórico fica. Ao retomar, confere na próxima rodada se já passou do prazo. */
+function handlePrecoPausar_(params, email) {
+  var id = str_(params.id), sim = params.pausado !== false;
+  var l = mudarAlvos_(function (l) { l.forEach(function (x) { if (x.id === id) { if (sim) x.pausado = agoraIso_(); else delete x.pausado; } }); return l; });
+  audit_(email, 'preco.pausar', id + (sim ? '' : ' (retomou)'));
+  return { precos: l };
+}
+
+/** Não está em conferência: comprado ou pausado. */
+function parado_(x) { return !!(x.comprado || x.pausado); }
 
 var COLS_PRECOS = ['quando', 'id', 'rota', 'preco', 'ida', 'volta', 'antes', 'menor_visto'];
 
@@ -356,7 +367,7 @@ function vigiaPrecos_(agora) {
   if (hora < 8 || hora > 21) return []; // ninguém quer aviso de preço de madrugada
   var cota = usoPassagens_(), livres = cota.limite - cota.usadas, cada = diasFlex_(l);
   var x = l.filter(function (y) {
-    if (y.comprado) return false;
+    if (parado_(y)) return false;
     if (y.flex && (!janelaFlex_(y, hoje) || livres - duracoesFlex_(y).length < FLEX_.folga)) return false;
     return !y.quando || agora - Date.parse(y.quando) >= (y.flex ? cada : PRECO_DIAS_) * 864e5 - 1800e3;
   })[0];
@@ -426,7 +437,7 @@ function salvarFlex_(params, email) {
   var chave = function (y) { return [y.de, y.para, y.sai1, y.ida, y.dmin, y.dmax, y.direto, y.pessoas].join(); };
   var l = mudarAlvos_(function (l) {
     var igual = l.filter(function (y) { return y.flex && chave(y) === chave(x); })[0];
-    if (igual) { igual.max = x.max; igual.avisado = 0; return l; } // mesmo monitoramento: só troca o valor, sem perder o que já viu
+    if (igual) { igual.max = x.max; igual.avisado = 0; delete igual.pausado; return l; } // mesmo monitoramento: só troca o valor, sem perder o que já viu
     if (l.length >= PRECO_MAX_) throw apiError_('BAD_REQUEST', 'Já são ' + PRECO_MAX_ + ' avisos de preço. Apague um para criar outro.');
     x.id = Utilities.getUuid().slice(0, 8); x.preco = null; x.quando = ''; x.avisado = 0; x.hist = [];
     l.push(x);
@@ -450,7 +461,7 @@ function duracoesFlex_(x) { var out = []; for (var d = x.dmin; d <= x.dmax + FLE
 
 /** De quantos em quantos dias conferir, para todos caberem na verba do mês (no mínimo 2). */
 function diasFlex_(l) {
-  var custo = l.filter(function (x) { return x.flex && !x.comprado; }).reduce(function (s, x) { return s + duracoesFlex_(x).length; }, 0);
+  var custo = l.filter(function (x) { return x.flex && !parado_(x); }).reduce(function (s, x) { return s + duracoesFlex_(x).length; }, 0);
   return Math.max(2, Math.ceil(custo * 30 / FLEX_.verba));
 }
 
