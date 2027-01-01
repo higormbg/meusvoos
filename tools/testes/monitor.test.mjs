@@ -1112,7 +1112,10 @@ test('pedido de monitoramento pela planilha: cria uma vez, marca a situação e 
   assert.equal(ctx.lerPedidos_(), 1);
   const a = ctx.lerAlvos_(); assert.equal(a.length, 1); assert.equal(a[0].para, 'XQX'); assert.equal(a[0].dmin, 3); assert.equal(a[0].dmax, 5); assert.equal(a[0].pessoas, 2); assert.equal(a[0].direto, false);
   assert.match(ls[0][9], /^criado em /); assert.match(ls[1][9], /^erro: /);
-  assert.equal(ctx.lerPedidos_(), 0, 'não repete'); assert.equal(ctx.lerAlvos_().length, 1);
+  assert.equal(ctx.lerPedidos_(), 0, 'não repete'); assert.equal(ctx.lerAlvos_().length, 1); assert.match(ls[0][9], /; ainda não conferido$/);
+  const muda = (c) => { ctx.mudarAlvos_((l) => { Object.assign(l[0], c); return l; }); ctx.lerPedidos_(); return ls[0][9]; };
+  assert.match(muda({ quando: '2030-01-01T10:00:00Z', preco: null }), /^criado em [^;]+; conferido em .*sem preço nessas datas$/);
+  assert.match(muda({ falha: 'não respondeu' }), /^criado em [^;]+; falhou: não respondeu$/); assert.match(muda({ falha: '', preco: 1780 }), /: R\$ 1\.780$/);
 });
 
 test('teste de notificação vai só para quem pediu, e o registro diz isso; aviso de voo vai para todos', () => {

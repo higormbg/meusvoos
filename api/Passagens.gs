@@ -377,11 +377,11 @@ function vigiaPrecos_(agora) {
   };
   if (x.flex) {
     try { r = conferirFlex_(x, hoje, new Date(agora).toISOString()); } catch (e) {
-      atualiza({ quando: new Date(agora - (cada - 1) * 864e5).toISOString() }); // tenta de novo amanhã
+      atualiza({ quando: new Date(agora - (cada - 1) * 864e5).toISOString(), falha: str_(e.message).slice(0, 120) }); // tenta de novo amanhã
       registrarSync_('precos', false, e.message);
       return [];
     }
-    r.campos.quando = new Date(agora).toISOString();
+    r.campos.quando = new Date(agora).toISOString(); r.campos.falha = '';
     atualiza(r.campos);
     registrarSync_('precos', true, 'monitorou ' + x.de + '-' + x.para + (r.avisos.length ? ', 1 aviso' : ''), true);
     return r.avisos;
@@ -470,15 +470,24 @@ function lerPedidos_() {
   linhas.forEach(function (l, i) {
     var x = {};
     COLS_PEDIDOS.forEach(function (c, j) { x[c] = str_(l[j]).trim(); });
+    var marca = function (t) { if (t !== x.situacao) sh.getRange(i + 2, n, 1, 1).setValues([[seguro_(t)]]); };
+    if (/^criado/.test(x.situacao)) { marca(situacaoPedido_(x)); return; } // acompanha: último preço ou o motivo de não ter
     if (x.situacao || !x.de || !x.para) return;
-    var marca = function (t) { sh.getRange(i + 2, n, 1, 1).setValues([[seguro_(t)]]); };
     marca('criando');
     try {
       salvarFlex_({ flex: true, de: x.de, para: x.para, dmin: x.dmin, dmax: x.dmax || x.dmin, sai1: x.sai1, sai2: x.sai2, pessoas: x.pessoas, direto: x.direto === 'sim', max: x.max }, 'planilha');
-      marca('criado em ' + agoraIso_()); feitos += 1;
+      x.situacao = 'criando'; marca('criado em ' + agoraIso_()); feitos += 1;
     } catch (e) { marca('erro: ' + e.message); }
   });
   return feitos;
+}
+
+/** "criado em …; conferido em …: R$ 1.780" / ": sem preço nessas datas" / ": falhou (motivo)". Não gasta busca. */
+function situacaoPedido_(x) {
+  var y = lerAlvos_().filter(function (a) { return a.flex && a.de === iata3_(x.de) && a.para === iata3_(x.para) && a.dmin === Number(x.dmin) && a.dmax === Number(x.dmax || x.dmin); })[0];
+  var base = x.situacao.split(';')[0];
+  if (!y) return base + '; apagado no app';
+  return base + '; ' + (y.pausado ? 'pausado; ' : '') + (!y.quando ? 'ainda não conferido' : y.falha ? 'falhou: ' + y.falha : 'conferido em ' + y.quando + ': ' + (y.preco ? reais_(y.preco) : 'sem preço nessas datas'));
 }
 
 function duracoesFlex_(x) { var out = []; for (var d = x.dmin; d <= x.dmax + FLEX_.extra; d++) out.push(d); return out; }

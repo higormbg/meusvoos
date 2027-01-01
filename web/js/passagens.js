@@ -1,10 +1,10 @@
 // Passagens: busca por rota e data, aviso de preço e promoções saindo de Porto Alegre (preços do Google Flights).
 
-import { api } from './api.js?v=1.24.1';
-import { esc, icon, dataCurta, diaSemana, duracao, num, hojeIso } from './ui.js?v=1.24.1';
-import { aero } from './dados.js?v=1.24.1';
-import { feriadoes } from './feriados.js?v=1.24.1';
-import { logoCia } from './logos.js?v=1.24.1';
+import { api } from './api.js?v=1.24.2';
+import { esc, icon, dataCurta, diaSemana, duracao, num, hojeIso } from './ui.js?v=1.24.2';
+import { aero } from './dados.js?v=1.24.2';
+import { feriadoes } from './feriados.js?v=1.24.2';
+import { logoCia } from './logos.js?v=1.24.2';
 
 const PERIODOS = [['fds', '2 a 4 dias'], ['semana', '1 semana'], ['quinzena', '2 semanas'], ['feriado', 'Feriadão']];
 const PESSOAS_KEY = 'mv_passagens_pessoas';
@@ -155,7 +155,7 @@ export function monitoradoHtml(x, hoje = hojeIso()) {
   const menor = x.melhor || x.mais;
   const estado = parado(x) ? paradoTxt(x) : abre > hoje ? `As companhias abrem a venda por volta de ${esc(dataCurta(abre))}. Começo a conferir nesse dia.`
     : !x.quando ? 'Ainda não consegui ver os preços. Tento de novo em até 1 hora (entre 8h e 21h).'
-      : !menor ? 'Nenhum preço nessas datas por enquanto.' : '';
+      : x.falha ? 'A última conferência falhou. Tento de novo amanhã.' : !menor ? 'Nenhum preço nessas datas por enquanto.' : '';
   return `<div class="oferta mon"><span class="oferta-txt"><b>${esc((aero(x.de) || {}).cidade || x.de)} → ${esc((d || {}).cidade || x.para)}</b></span>
     <button class="btn-ico" type="button" data-action="preco-excluir" data-id="${esc(x.id)}" aria-label="Parar de monitorar ${esc((d || {}).cidade || x.para)}">${icon('trash')}</button>
     <span class="oferta-txt mon-det">

@@ -1,6 +1,6 @@
 // Pede os voos do link antes de tudo: a API é a parte mais demorada da página da família, então o
 // pedido sai enquanto o resto do código e as fotos do mapa ainda estão chegando.
-import { CONFIG } from './config.js?v=1.24.1';
+import { CONFIG } from './config.js?v=1.24.2';
 
 export const token = new URLSearchParams(location.hash.slice(1)).get('t') || '';
 export const valido = /^[a-f0-9]{32}$/.test(token);
