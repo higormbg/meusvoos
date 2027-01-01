@@ -1104,6 +1104,31 @@ test('e-mail com vários avisos do mesmo voo: rota uma vez só e assunto que diz
   assert.equal(ctx.textoEmail_([portao, a('decolou', 'x', { id: 'v2', voo: 'G3 9002' })]).split('\n\n').length, 2, 'voos diferentes seguem separados');
 });
 
+test('rota sem calendário: confere por datas em rodízio, repete a melhor e avisa o novo menor', () => {
+  const { ctx, props } = ambiente([]); props.SERPAPI_KEY = 'x'; props.PRECO_SOMADO_voos = '1';
+  let cal = 0, pedidos = [], preco = () => 1800;
+  ctx.serpapiTodas_ = (l) => l.map((q) => {
+    if (q.engine === 'google_flights_calendar') { cal += 1; return {}; }
+    pedidos.push(q); const p = preco(q);
+    return p ? { best_flights: [{ price: p * 2, total_duration: 300, flights: [{ airline: 'Azul', flight_number: 'AD 1', departure_airport: { id: 'POA', time: q.outbound_date + ' 08:00' }, arrival_airport: { id: 'XQX', time: q.outbound_date + ' 13:00' } }] }] } : {};
+  });
+  const D = 864e5, t = Date.parse('2030-02-10T15:00:00Z');
+  ctx.mudarAlvos_(() => [{ id: 'p', flex: 1, de: 'POA', para: 'XQX', sai1: '', ida: '', volta: '', dmin: 3, dmax: 5, direto: false, pessoas: 2, max: 0, preco: null, quando: '2030-02-10T14:32:00Z', avisado: 0, hist: [] }]);
+  // Já tinha vindo vazio: confere por datas na hora, sem perguntar o calendário de novo.
+  assert.equal(ctx.vigiaPrecos_(t).length, 0); let x = ctx.lerAlvos_()[0];
+  assert.equal(cal, 0); assert.equal(pedidos.length, 5); assert.equal(x.preco, 1800, 'por pessoa'); assert.ok(x.semCal); assert.equal(pedidos[0].adults, '2');
+  assert.ok(new Set(pedidos.map((q) => q.outbound_date)).size === 5); pedidos.forEach((q) => { const d = (Date.parse(q.return_date) - Date.parse(q.outbound_date)) / D; assert.ok(d >= 3 && d <= 5); });
+  assert.equal(ctx.vigiaPrecos_(t + 3600e3).length, 0); assert.equal(pedidos.length, 5, 'espera o prazo');
+  // Próxima: a melhor data de novo + 4 novas; uma delas mais barata avisa sem gastar busca de confirmação.
+  const antes = pedidos.map((q) => q.outbound_date), m = x.melhor.ida; pedidos = []; preco = (q) => (q.outbound_date === m ? 1900 : 1500);
+  const a = ctx.vigiaPrecos_(t + 3 * D); assert.equal(pedidos.length, 5); assert.equal(pedidos[0].outbound_date, m);
+  assert.ok(pedidos.slice(1).every((q) => !antes.includes(q.outbound_date)));
+  assert.match(a[0].mensagem, /R\$ 1\.500 por pessoa, com 2 lugares, Azul.*menor preço já visto\. Antes: R\$ 1\.800/);
+  // Nada à venda: guarda o menor e não entra em laço.
+  preco = () => 0; pedidos = []; ctx.vigiaPrecos_(t + 6 * D); ctx.vigiaPrecos_(t + 6 * D + 3600e3); assert.equal(pedidos.length, 5); assert.equal(ctx.lerAlvos_()[0].menor.preco, 1500);
+  ctx.vigiaPrecos_(t + 40 * D); assert.equal(cal, 5, 'um mês depois pergunta o calendário de novo');
+});
+
 test('pedido de monitoramento pela planilha: cria uma vez, marca a situação e mostra o erro', () => {
   const { ctx, abas } = ambiente([]);
   assert.equal(ctx.lerPedidos_(), 0, 'sem a aba, nada acontece');

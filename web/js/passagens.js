@@ -1,10 +1,10 @@
 // Passagens: busca por rota e data, aviso de preço e promoções saindo de Porto Alegre (preços do Google Flights).
 
-import { api } from './api.js?v=1.24.2';
-import { esc, icon, dataCurta, diaSemana, duracao, num, hojeIso } from './ui.js?v=1.24.2';
-import { aero } from './dados.js?v=1.24.2';
-import { feriadoes } from './feriados.js?v=1.24.2';
-import { logoCia } from './logos.js?v=1.24.2';
+import { api } from './api.js?v=1.25.0';
+import { esc, icon, dataCurta, diaSemana, duracao, num, hojeIso } from './ui.js?v=1.25.0';
+import { aero } from './dados.js?v=1.25.0';
+import { feriadoes } from './feriados.js?v=1.25.0';
+import { logoCia } from './logos.js?v=1.25.0';
 
 const PERIODOS = [['fds', '2 a 4 dias'], ['semana', '1 semana'], ['quinzena', '2 semanas'], ['feriado', 'Feriadão']];
 const PESSOAS_KEY = 'mv_passagens_pessoas';
@@ -167,6 +167,7 @@ export function monitoradoHtml(x, hoje = hojeIso()) {
       ${menor && !parado(x) ? ver(menor, 'Ver voos') : ''}
       ${x.mais && x.melhor && !parado(x) ? `<span class="fine">Com ${x.mais.dias} dias: <b>${reais(x.mais.preco)}</b>, ${esc(periodo(x.mais.ida, x.mais.volta))}</span>${ver(x.mais, `Ver com ${x.mais.dias} dias`)}` : ''}
       ${parado(x) ? '' : `<span class="fine muted">Aviso toda vez que bater o menor já visto${x.max ? ` e quando chegar a ${reais(x.max)}` : ''}.</span>`}
+      ${x.semCal && !parado(x) ? '<span class="fine muted">O Google não tem o calendário de preços desta rota: confiro algumas datas por vez, em rodízio.</span>' : ''}
       ${botoesMon(x)}</span></div>`;
 }
 

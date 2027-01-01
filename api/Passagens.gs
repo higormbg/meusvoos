@@ -177,11 +177,16 @@ function voosSomados_(l, f) {
 }
 
 /** Passagens de uma rota e data, da mais barata para a mais cara (gasta 1 busca). */
-function buscarRota_(f) {
+function buscarRota_(f) { return lerRota_(serpapi_(pedidoRota_(f)), f); }
+
+function pedidoRota_(f) {
   var q = { engine: 'google_flights', departure_id: f.de, arrival_id: f.cidade ? destinoFlex_(f.para) : f.para, outbound_date: f.ida, type: f.volta ? '1' : '2', sort_by: '2', adults: String(pessoas_(f.pessoas)) };
   if (f.volta) q.return_date = f.volta;
   if (f.direto) q.stops = '1';
-  var j = serpapi_(q);
+  return q;
+}
+
+function lerRota_(j, f) {
   var l = voosDaBusca_(j), n = pessoas_(f.pessoas);
   if (n > 1) porPessoa_(l, n, voosSomados_(l, f));
   var pi = j.price_insights || {}, faixa = pi.typical_price_range || [];
@@ -369,6 +374,7 @@ function vigiaPrecos_(agora) {
   var x = l.filter(function (y) {
     if (parado_(y)) return false;
     if (y.flex && (!janelaFlex_(y, hoje) || livres - duracoesFlex_(y).length < FLEX_.folga)) return false;
+    if (y.flex && y.quando && !y.preco && !y.semCal && !y.falha) return true; // calendário veio vazio: já tenta por datas
     return !y.quando || agora - Date.parse(y.quando) >= (y.flex ? cada : PRECO_DIAS_) * 864e5 - 1800e3;
   })[0];
   if (!x) return [];
@@ -530,15 +536,47 @@ function recorde_(antes, preco) {
   return antes && preco < antes.preco ? ' É o menor preço já visto. Antes: ' + reais_(antes.preco) + ', em ' + diaHora_(antes.quando) + '.' : '';
 }
 
+/**
+ * Rota que o calendário do Google não cobre (cidade pequena, como POA → PTO em 01/01/2027: 5 buscas, tudo vazio).
+ * Aí confere por datas, com buscas normais e o mesmo gasto: a melhor data já conhecida e outras, em rodízio,
+ * espalhadas pela janela inteira e pelos dias da semana. Devolve { achados, vez (posição do rodízio) }.
+ */
+function porDatasFlex_(x, j, hoje) {
+  var n = duracoesFlex_(x).length, vez = Number(x.vez) || 0, span = diasEntre_(j.de, j.ate) + 1, datas = [], tem = {};
+  var poe = function (ida, dias) { var k = ida + dias; if (!tem[k]) { tem[k] = 1; datas.push({ ida: ida, volta: somarDias_(ida, dias), dias: dias }); } };
+  var m = x.melhor || null;
+  if (m && m.ida > hoje && m.ida >= (x.sai1 || '') && m.ida <= j.ate) poe(m.ida, m.dias);
+  for (var i = 0; datas.length < n && i < n * 4; i++, vez++) poe(somarDias_(j.de, (vez * 37) % span), x.dmin + vez % (x.dmax - x.dmin + 1));
+  var rota = function (p) { return { de: x.de, para: x.para, cidade: true, ida: p.ida, volta: p.volta, direto: x.direto, pessoas: x.pessoas }; };
+  var rs = serpapiTodas_(datas.map(function (p) { return pedidoRota_(rota(p)); })), achados = [];
+  datas.forEach(function (p, k) {
+    var v = lerRota_(rs[k], rota(p)).itens[0];
+    if (v) achados.push({ ida: p.ida, volta: p.volta, dias: p.dias, preco: v.preco, cia: v.cias.join(', ') });
+  });
+  achados.sort(function (a, b) { return a.preco - b.preco; });
+  return { achados: achados, vez: vez };
+}
+
+/** O calendário já veio vazio há menos de 30 dias? Então nem pergunta (depois disso, tenta de novo). */
+function semCalendario_(x, quando) {
+  if (x.semCal) return Date.parse(quando) - Date.parse(x.semCal) < 30 * 864e5;
+  return !!(x.quando && !x.preco && !x.falha);
+}
+
 /** Confere um monitoramento. Devolve { campos (para guardar), avisos }. */
 function conferirFlex_(x, hoje, quando) {
   var j = janelaFlex_(x, hoje), melhor = null, mais = null;
-  var ds = duracoesFlex_(x), respostas = serpapiTodas_(ds.map(function (d) { return pedidoFlex_(x, j, d); }));
+  var sem = semCalendario_(x, quando), semCal = sem ? x.semCal || quando : '', vez = Number(x.vez) || 0;
+  var ds = sem ? [] : duracoesFlex_(x), respostas = sem ? [] : serpapiTodas_(ds.map(function (d) { return pedidoFlex_(x, j, d); }));
   ds.forEach(function (d, i) {
     var p = calendarioFlex_(respostas[i], j, d)[0];
     if (!p) return;
     if (d <= x.dmax) { if (!melhor || p.preco < melhor.preco) melhor = p; } else if (!mais || p.preco < mais.preco) mais = p;
   });
+  if (!melhor && !mais) {
+    var pd = porDatasFlex_(x, j, hoje);
+    melhor = pd.achados[0] || null; vez = pd.vez; semCal = semCal || quando;
+  }
   if (melhor && mais && mais.preco > melhor.preco * 0.9) mais = null; // dias a mais só se compensar mesmo (10%)
   var hist = (x.hist || []).slice(-19), topo = melhor || mais, antes = menorVisto_(x);
   var costuma = hist.length >= FLEX_.minimo ? mediana_(hist) : 0;
@@ -550,7 +588,8 @@ function conferirFlex_(x, hoje, quando) {
   if (alvo) {
     // O calendário pode estar atrasado: confirma o preço de verdade, já com o número de pessoas.
     var v = null;
-    try { v = buscarRota_({ de: x.de, para: x.para, cidade: true, ida: alvo.ida, volta: alvo.volta, direto: x.direto, pessoas: x.pessoas }).itens[0]; } catch (e) { console.warn('Monitorar: ' + e.message); }
+    if (semCal) v = { preco: alvo.preco, cias: [alvo.cia], para: x.para }; // por datas, o preço já é o da busca normal
+    else try { v = buscarRota_({ de: x.de, para: x.para, cidade: true, ida: alvo.ida, volta: alvo.volta, direto: x.direto, pessoas: x.pessoas }).itens[0]; } catch (e) { console.warn('Monitorar: ' + e.message); }
     if (v) { alvo.preco = v.preco; alvo.cia = v.cias.join(', '); }
     var noLimite = limite && alvo.preco <= limite * 1.03 && (!avisado || alvo.preco < avisado * 0.97), recorde = antes && alvo === topo && alvo.preco < antes.preco;
     if (noLimite || recorde) {
@@ -564,5 +603,5 @@ function conferirFlex_(x, hoje, quando) {
     }
   } else if (![melhor, mais].some(function (p) { return p && p.preco <= limite; })) avisado = 0; // saiu do limite: a próxima queda avisa de novo
   var nota = anotarPreco_(x, topo, quando);
-  return { campos: { preco: topo ? topo.preco : null, melhor: melhor, mais: mais, hist: topo ? hist.concat(topo.preco) : hist, costuma: costuma, avisado: avisado, menor: nota.menor, reg: nota.reg }, avisos: avisos };
+  return { campos: { preco: topo ? topo.preco : null, melhor: melhor, mais: mais, hist: topo ? hist.concat(topo.preco) : hist, costuma: costuma, avisado: avisado, menor: nota.menor, reg: nota.reg, semCal: semCal, vez: vez }, avisos: avisos };
 }
