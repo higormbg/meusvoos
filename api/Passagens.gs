@@ -457,6 +457,30 @@ function salvarFlex_(params, email) {
   return { precos: l };
 }
 
+/**
+ * Monitoramento pedido pela planilha: uma linha na aba "Pedidos" (de, para, dmin, dmax; o resto é opcional)
+ * vira um monitoramento na próxima rodada, com as mesmas conferências de quem cria no app. Só quem edita a
+ * planilha consegue pedir. A situação é escrita na própria linha, e linha com situação não roda de novo.
+ */
+var COLS_PEDIDOS = ['de', 'para', 'dmin', 'dmax', 'sai1', 'sai2', 'pessoas', 'direto', 'max', 'situacao'];
+function lerPedidos_() {
+  var sh = planilha_().getSheetByName('Pedidos');
+  if (!sh || sh.getLastRow() < 2) return 0;
+  var feitos = 0, n = COLS_PEDIDOS.length, linhas = sh.getRange(2, 1, Math.min(sh.getLastRow() - 1, 50), n).getValues();
+  linhas.forEach(function (l, i) {
+    var x = {};
+    COLS_PEDIDOS.forEach(function (c, j) { x[c] = str_(l[j]).trim(); });
+    if (x.situacao || !x.de || !x.para) return;
+    var marca = function (t) { sh.getRange(i + 2, n, 1, 1).setValues([[seguro_(t)]]); };
+    marca('criando');
+    try {
+      salvarFlex_({ flex: true, de: x.de, para: x.para, dmin: x.dmin, dmax: x.dmax || x.dmin, sai1: x.sai1, sai2: x.sai2, pessoas: x.pessoas, direto: x.direto === 'sim', max: x.max }, 'planilha');
+      marca('criado em ' + agoraIso_()); feitos += 1;
+    } catch (e) { marca('erro: ' + e.message); }
+  });
+  return feitos;
+}
+
 function duracoesFlex_(x) { var out = []; for (var d = x.dmin; d <= x.dmax + FLEX_.extra; d++) out.push(d); return out; }
 
 /** De quantos em quantos dias conferir, para todos caberem na verba do mês (no mínimo 2). */

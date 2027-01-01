@@ -1104,6 +1104,17 @@ test('e-mail com vários avisos do mesmo voo: rota uma vez só e assunto que diz
   assert.equal(ctx.textoEmail_([portao, a('decolou', 'x', { id: 'v2', voo: 'G3 9002' })]).split('\n\n').length, 2, 'voos diferentes seguem separados');
 });
 
+test('pedido de monitoramento pela planilha: cria uma vez, marca a situação e mostra o erro', () => {
+  const { ctx, abas } = ambiente([]);
+  assert.equal(ctx.lerPedidos_(), 0, 'sem a aba, nada acontece');
+  const ls = [['POA', 'XQX', '3', '5', '', '', '2', '', '', ''], ['POA', 'POA', '3', '5', '', '', '', '', '', ''], ['', '', '', '', '', '', '', '', '', '']];
+  abas.Pedidos = { getLastRow: () => 1 + ls.length, getRange: (r, c, nr, nc) => ({ getValues: () => ls.slice(r - 2, r - 2 + nr).map((l) => l.slice(c - 1, c - 1 + nc)), setValues: (v) => { ls[r - 2][c - 1] = v[0][0]; } }) };
+  assert.equal(ctx.lerPedidos_(), 1);
+  const a = ctx.lerAlvos_(); assert.equal(a.length, 1); assert.equal(a[0].para, 'XQX'); assert.equal(a[0].dmin, 3); assert.equal(a[0].dmax, 5); assert.equal(a[0].pessoas, 2); assert.equal(a[0].direto, false);
+  assert.match(ls[0][9], /^criado em /); assert.match(ls[1][9], /^erro: /);
+  assert.equal(ctx.lerPedidos_(), 0, 'não repete'); assert.equal(ctx.lerAlvos_().length, 1);
+});
+
 test('teste de notificação vai só para quem pediu, e o registro diz isso; aviso de voo vai para todos', () => {
   const { ctx, props } = ambiente([{ code: 201 }, { code: 201 }, { code: 201 }]);
   ctx.autorizacaoVapid_ = () => 'x'; ctx.chavesVapid_ = () => ({ d: '1', pub: 'p' });

@@ -652,6 +652,7 @@ function monitorar() {
       + (vigiados.length ? ', vigia: ' + plural_(vigiados.length, 'aviso', 'avisos') : '')
       + (erros.length ? '. Erro: ' + erros[0] : '');
   registrarSync_('monitor', !parou && !erros.length, msg, consultados > 0 || avisos.length > 0);
+  try { lerPedidos_(); } catch (e) { console.warn('Pedidos: ' + e.message); }
   // Aviso de preço (Passagens.gs): uma busca por semana para cada aviso criado.
   try { avisos = avisos.concat(vigiaPrecos_(agora)); } catch (e) { console.warn('Preços: ' + e.message); }
   try { avisos = avisos.concat(vigiaCambio_(agora)); } catch (e) { console.warn('Câmbio: ' + e.message); }
