@@ -74,7 +74,7 @@ web/                 PWA publicada no GitHub Pages
   vendor/maplibre/   MapLibre GL JS 5.24.2, versão "csp" (licença BSD-3, LICENSE.txt)
   js/telas.js        Próximos, Histórico, Passaporte, Voo, Cadastro, Mais
   js/app.js          Login, roteador e eventos
-  data/aeroportos.json  ~4.500 aeroportos (OurAirports + OpenFlights, domínio público / ODbL)
+  data/aeroportos.json  ~5.300 aeroportos (OurAirports + OpenFlights, domínio público / ODbL)
   data/terra-dia.jpg, terra-noite.jpg  Terra de dia e de noite, 2048×1024 (NASA Blue Marble e Black Marble, domínio público)
   data/terra.png     Máscara de terra, reserva se as fotos não carregarem (Natural Earth, domínio público)
 api/                 Apps Script (Main, Auth, Voos, Monitor, Gmail, Push, Setup)

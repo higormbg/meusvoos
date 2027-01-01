@@ -2,8 +2,8 @@
 // distância, duração, fusos, estatísticas do Passaporte e agrupamento de viagens.
 // Tudo roda no aparelho; a API só guarda e devolve os voos.
 
-import { hojeIso } from './ui.js?v=1.24.0';
-import { malaEntre } from './malas.js?v=1.24.0';
+import { hojeIso } from './ui.js?v=1.24.1';
+import { malaEntre } from './malas.js?v=1.24.1';
 
 let AEROS = null;
 let carregando = null;
@@ -35,13 +35,12 @@ export function buscarAeroportos(texto, max = 6) {
   if (!AEROS) return [];
   const q = semAcento(String(texto || '').trim().toLowerCase());
   if (q.length < 2) return [];
-  const exato = [], cidade = [], resto = [];
+  const exato = AEROS[q.toUpperCase()] ? [q.toUpperCase()] : [], cidade = [], resto = [];
   for (const [k, a] of Object.entries(AEROS)) {
-    const kk = k.toLowerCase();
-    if (kk === q) exato.push(k);
-    else if (semAcento(String(a[1]).toLowerCase()).startsWith(q)) cidade.push(k);
-    else if (q.length >= 3 && semAcento(String(a[0] || a[1]).toLowerCase()).includes(q)) resto.push(k);
-    if (exato.length + cidade.length >= max * 3) break;
+    if (k === exato[0]) continue;
+    if (semAcento(String(a[1]).toLowerCase()).startsWith(q)) cidade.push(k);
+    else if (q.length >= 3 && ` ${semAcento(`${a[1]} ${a[0]}`.toLowerCase()).replace(/[-/(]/g, ' ')}`.includes(` ${q}`)) resto.push(k); // começo de palavra: "pto" não traz "Tipton"
+    if (cidade.length >= max * 3) break;
   }
   return [...exato, ...cidade, ...resto].slice(0, max).map(aero);
 }

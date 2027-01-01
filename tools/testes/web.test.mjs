@@ -642,3 +642,14 @@ test('"chega em" acompanha a posição real: perto diz pousando, longe usa a dis
   const html = aoVivoHtml({ ...v, ...o, pos: { lat: -23.58, lon: -46.68 } });
   assert.match(html, /pousando/); assert.doesNotMatch(html, /chega em/);
 });
+
+test('aeroportos: todos com fuso, regionais do Brasil e busca por código ou começo de palavra', async () => {
+  const m = await import(new URL('js/dados.js', raiz)), base = JSON.parse(readFileSync(new URL('data/aeroportos.json', raiz), 'utf8'));
+  const antes = globalThis.fetch; globalThis.fetch = async () => ({ ok: true, json: async () => base });
+  try { await m.carregarAeroportos(); } finally { globalThis.fetch = antes; }
+  assert.deepEqual(Object.keys(base).filter((k) => !base[k][5]), []);
+  ['PTO', 'FBE', 'UMU', 'CFB', 'JDO', 'GVR', 'OPS', 'DOU', 'JJG', 'BYO'].forEach((k) => assert.ok(base[k] && base[k][6], k));
+  const cod = (t) => m.buscarAeroportos(t).map((a) => a.iata);
+  assert.equal(cod('pto')[0], 'PTO'); assert.ok(!cod('pto').includes('FME'), 'Tipton não');
+  assert.equal(cod('pato b')[0], 'PTO'); assert.ok(cod('salgado').includes('POA')); assert.equal(cod('gru')[0], 'GRU');
+});

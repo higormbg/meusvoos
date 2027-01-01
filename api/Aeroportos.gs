@@ -13,13 +13,13 @@ function aeroportos_() {
   if (AEROPORTOS_MEM_) return AEROPORTOS_MEM_;
   var cache = null;
   try { cache = CacheService.getScriptCache(); } catch (e) { cache = null; }
-  var compacto = cache ? cache.get('AEROPORTOS_V1') : null;
+  var compacto = cache ? cache.get('AEROPORTOS_V2') : null;
   if (!compacto) {
     try {
       var r = UrlFetchApp.fetch(APP_URL + 'data/aeroportos.json', { muteHttpExceptions: true, followRedirects: true });
       if (r.getResponseCode() === 200) {
         compacto = compactarAeroportos_(JSON.parse(r.getContentText()));
-        if (cache && compacto.length < 99000) cache.put('AEROPORTOS_V1', compacto, 21600);
+        if (cache && compacto.length < 99000) cache.put('AEROPORTOS_V2', compacto, 21600);
       }
     } catch (e) {
       console.warn('Aeroportos: ' + e);
